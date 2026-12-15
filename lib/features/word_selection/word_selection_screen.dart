@@ -172,12 +172,10 @@ class WordSelectionScreen extends ConsumerWidget {
                                 if (ok) {
                                   Navigator.of(context).push(
                                     PageRouteBuilder<void>(
-                                      transitionDuration: ref
-                                          .read(appConfigProvider)
-                                          .soruGecis,
-                                      reverseTransitionDuration: ref
-                                          .read(appConfigProvider)
-                                          .soruGecis,
+                                      transitionDuration:
+                                          const Duration(milliseconds: 520),
+                                      reverseTransitionDuration:
+                                          const Duration(milliseconds: 450),
                                       pageBuilder: (_, _, _) => FlashcardScreen(
                                         word: word,
                                         words: words,
@@ -191,7 +189,7 @@ class WordSelectionScreen extends ConsumerWidget {
                                         ).animate(
                                           CurvedAnimation(
                                             parent: anim,
-                                            curve: Curves.easeOutCubic,
+                                            curve: Curves.easeInOutCubic,
                                           ),
                                         ),
                                         child: child,

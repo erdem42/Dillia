@@ -8,7 +8,7 @@ class PhotoSlideSwitcher extends StatelessWidget {
   const PhotoSlideSwitcher({
     super.key,
     required this.child,
-    this.duration = const Duration(milliseconds: 320),
+    this.duration = const Duration(milliseconds: 580),
     this.reverse = false,
   });
 
@@ -23,8 +23,8 @@ class PhotoSlideSwitcher extends StatelessWidget {
     return ClipRect(
       child: AnimatedSwitcher(
         duration: duration,
-        switchInCurve: Curves.easeOutCubic,
-        switchOutCurve: Curves.easeOutCubic,
+        switchInCurve: Curves.easeInOutCubic,
+        switchOutCurve: Curves.easeInOutCubic,
         layoutBuilder: (currentChild, previousChildren) => Stack(
           fit: StackFit.expand,
           children: [
