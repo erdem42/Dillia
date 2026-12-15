@@ -1,0 +1,80 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- İzinler paketlerin README'lerinden çıkarıldı (Aralık 2026). -->
+
+    <!-- İnternet: içerik paketi indirme, Firebase, RevenueCat, AdMob,
+         speech_to_text (README: "speech recognition may use remote services") -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+
+    <!-- Mikrofon: speech_to_text (Söyle, cümle telaffuz) ve kendi ses kaydı (bölüm 13) -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+
+    <!-- speech_to_text README: Bluetooth kulaklıkla konuşma tanıma için -->
+    <uses-permission android:name="android.permission.BLUETOOTH"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
+
+    <!-- Bildirim: günlük hatırlatma (Android 13+ çalışma zamanı izni) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+
+    <!-- Kamera ve galeri için izin EKLENMEDİ: image_picker README'sine göre
+         Android'de yapılandırma gerekmez (sistem seçici ve kamera intent'i).
+         CAMERA izni bildirilirse ve verilmezse kamera intent'i hata verir. -->
+
+    <application
+        android:label="Dillia"
+        android:name="${applicationName}"
+        android:icon="@mipmap/ic_launcher">
+
+        <!-- AdMob uygulama kimliği. google_mobile_ads bu satır olmadan açılışta
+             çöker. Değer build.gradle.kts içinden gelir; şu an Google'ın
+             herkese açık TEST kimliği. Yayından önce gerçek kimlik konur. -->
+        <meta-data
+            android:name="com.google.android.gms.ads.APPLICATION_ID"
+            android:value="${admobAppId}"/>
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:taskAffinity=""
+            android:theme="@style/LaunchTheme"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
+            android:hardwareAccelerated="true"
+            android:windowSoftInputMode="adjustResize">
+            <!-- Specifies an Android theme to apply to this Activity as soon as
+                 the Android process has started. This theme is visible to the user
+                 while the Flutter UI initializes. After that, this theme continues
+                 to determine the Window background behind the Flutter UI. -->
+            <meta-data
+              android:name="io.flutter.embedding.android.NormalTheme"
+              android:resource="@style/NormalTheme"
+              />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+        <!-- Don't delete the meta-data below.
+             This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
+        <meta-data
+            android:name="flutterEmbedding"
+            android:value="2" />
+    </application>
+
+    <queries>
+        <!-- Flutter metin işleme -->
+        <intent>
+            <action android:name="android.intent.action.PROCESS_TEXT"/>
+            <data android:mimeType="text/plain"/>
+        </intent>
+        <!-- speech_to_text README: targetSdk 30+ için -->
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+        <!-- flutter_tts README: Android 11+ için -->
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
+</manifest>

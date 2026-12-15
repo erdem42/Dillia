@@ -1,0 +1,122 @@
+import 'dart:convert';
+
+import 'package:flutter/services.dart';
+
+/// Spec'teki sabit sayılar. Değerler `assets/config/app_config.json`
+/// dosyasından okunur; kodda sayı yazılmaz.
+class AppConfig {
+  const AppConfig({
+    required this.gunlukYeniKelimeHakki,
+    required this.reklamBonusKelime,
+    required this.gunlukReklamSiniri,
+    required this.zorKelimeYanlisEsigi,
+    required this.dinlenmeYanlisEsigi,
+    required this.dinlenmeGunSayisi,
+    required this.oturumZorKelimeSiniri,
+    required this.oturumMinKelime,
+    required this.premiumGrupMin,
+    required this.premiumGrupMax,
+    required this.eslestirmeMaxCift,
+    required this.setCalismaMinKelime,
+    required this.soruGecis,
+    required this.cevapSonrasiBekleme,
+    required this.eslestirmeYanlis,
+    required this.kelimeMaxKarakter,
+    required this.cumleMaxKarakter,
+    required this.sunucuZamaniFarkEsigiGun,
+    required this.yedekleKartiIlkKelime,
+    required this.yedekleKartiTekrarGun,
+  });
+
+  static const String assetPath = 'assets/config/app_config.json';
+
+  /// Bölüm 3, 11, 17: günlük yeni kelime hakkı.
+  final int gunlukYeniKelimeHakki;
+
+  /// Bölüm 11: reklam izleyince eklenen hak.
+  final int reklamBonusKelime;
+
+  /// Bölüm 21: günde en çok ödüllü reklam.
+  final int gunlukReklamSiniri;
+
+  /// Bölüm 6: zor kelime eşiği (toplam yanlış).
+  final int zorKelimeYanlisEsigi;
+
+  /// Bölüm 6: dinlenme eşiği (toplam yanlış).
+  final int dinlenmeYanlisEsigi;
+
+  /// Bölüm 6: dinlenme süresi (gün).
+  final int dinlenmeGunSayisi;
+
+  /// Bölüm 6: oturum başına en fazla zor kelime.
+  final int oturumZorKelimeSiniri;
+
+  /// Bölüm 3: oturumdaki en az kelime.
+  final int oturumMinKelime;
+
+  /// Bölüm 3: premium grup alt ve üst sınırı.
+  final int premiumGrupMin;
+  final int premiumGrupMax;
+
+  /// Bölüm 5, 13: eşleştirmede en çok çift.
+  final int eslestirmeMaxCift;
+
+  /// Bölüm 13: setin çalışılabilmesi için en az kelime.
+  final int setCalismaMinKelime;
+
+  /// Bölüm 3, 7: animasyon ve bekleme süreleri.
+  final Duration soruGecis;
+  final Duration cevapSonrasiBekleme;
+  final Duration eslestirmeYanlis;
+
+  /// Bölüm 20-21: kullanıcı metni uzunluk sınırları.
+  final int kelimeMaxKarakter;
+  final int cumleMaxKarakter;
+
+  /// Bölüm 17, 21: sunucu zamanı fark eşiği (gün).
+  final int sunucuZamaniFarkEsigiGun;
+
+  /// Bölüm 21: "İlerlemeni yedekle" kartı.
+  final int yedekleKartiIlkKelime;
+  final int yedekleKartiTekrarGun;
+
+  factory AppConfig.fromJson(Map<String, dynamic> json) {
+    int oku(String anahtar) {
+      final deger = json[anahtar];
+      if (deger is! int) {
+        throw FormatException('Ayar eksik veya hatalı: $anahtar');
+      }
+      return deger;
+    }
+
+    return AppConfig(
+      gunlukYeniKelimeHakki: oku('gunlukYeniKelimeHakki'),
+      reklamBonusKelime: oku('reklamBonusKelime'),
+      gunlukReklamSiniri: oku('gunlukReklamSiniri'),
+      zorKelimeYanlisEsigi: oku('zorKelimeYanlisEsigi'),
+      dinlenmeYanlisEsigi: oku('dinlenmeYanlisEsigi'),
+      dinlenmeGunSayisi: oku('dinlenmeGunSayisi'),
+      oturumZorKelimeSiniri: oku('oturumZorKelimeSiniri'),
+      oturumMinKelime: oku('oturumMinKelime'),
+      premiumGrupMin: oku('premiumGrupMin'),
+      premiumGrupMax: oku('premiumGrupMax'),
+      eslestirmeMaxCift: oku('eslestirmeMaxCift'),
+      setCalismaMinKelime: oku('setCalismaMinKelime'),
+      soruGecis: Duration(milliseconds: oku('soruGecisMs')),
+      cevapSonrasiBekleme: Duration(milliseconds: oku('cevapSonrasiBeklemeMs')),
+      eslestirmeYanlis: Duration(milliseconds: oku('eslestirmeYanlisMs')),
+      kelimeMaxKarakter: oku('kelimeMaxKarakter'),
+      cumleMaxKarakter: oku('cumleMaxKarakter'),
+      sunucuZamaniFarkEsigiGun: oku('sunucuZamaniFarkEsigiGun'),
+      yedekleKartiIlkKelime: oku('yedekleKartiIlkKelime'),
+      yedekleKartiTekrarGun: oku('yedekleKartiTekrarGun'),
+    );
+  }
+
+  factory AppConfig.fromJsonString(String source) =>
+      AppConfig.fromJson(jsonDecode(source) as Map<String, dynamic>);
+
+  /// Uygulama açılırken bir kez çağrılır.
+  static Future<AppConfig> load(AssetBundle bundle) async =>
+      AppConfig.fromJsonString(await bundle.loadString(assetPath));
+}

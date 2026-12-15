@@ -1,0 +1,32 @@
+{
+  "@@locale": "tr",
+
+  "appTitle": "Dillia",
+  "@appTitle": { "description": "Uygulama adı, ana sayfa başlığı" },
+
+  "tabHome": "Ana sayfa",
+  "tabAddWord": "Kelime ekle",
+  "tabLists": "Listeler",
+
+  "profileButtonTooltip": "Profil ve ayarlar",
+  "profileTitle": "Profil ve ayarlar",
+  "addWordTitle": "Kelime ekle",
+  "listsTitle": "Listeler",
+
+  "errorUnexpectedTitle": "Bir şey ters gitti",
+  "errorUnexpectedBody": "Merak etme, kaydettiğin ilerleme duruyor. Ana sayfaya dönebilirsin.",
+  "errorBackToHome": "Ana sayfaya dön",
+
+  "errorNoInternetFirstLaunchTitle": "İnternet gerekli",
+  "errorNoInternetFirstLaunchBody": "İlk açılışta kelime paketi indirilir. Sonrasında internetsiz çalışır.",
+  "errorUserDbRebuilding": "Verilerin yeniden kuruluyor.",
+  "errorUserDbUnavailable": "Verilerine ulaşılamadı.",
+  "errorSaveFailed": "Kaydedilemedi. Tekrar dene.",
+  "errorSignInFailed": "Giriş yapılamadı. Tekrar dene.",
+  "errorMicPermission": "Telaffuz için mikrofon izni gerekir.",
+  "errorStorageFull": "Yeterli yer yok.",
+  "errorPurchaseFailed": "Satın alma tamamlanamadı.",
+
+  "actionRetry": "Tekrar dene",
+  "actionGoToSettings": "Ayarlara git"
+}

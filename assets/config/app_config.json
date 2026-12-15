@@ -1,0 +1,30 @@
+{
+  "_aciklama": "Spec'teki sayılar burada durur, koda gömülmez. Bölüm numaraları Master Spec'e göre.",
+
+  "gunlukYeniKelimeHakki": 5,
+  "reklamBonusKelime": 5,
+  "gunlukReklamSiniri": 1,
+
+  "zorKelimeYanlisEsigi": 4,
+  "dinlenmeYanlisEsigi": 8,
+  "dinlenmeGunSayisi": 7,
+  "oturumZorKelimeSiniri": 3,
+
+  "oturumMinKelime": 5,
+  "premiumGrupMin": 5,
+  "premiumGrupMax": 9,
+  "eslestirmeMaxCift": 5,
+  "setCalismaMinKelime": 5,
+
+  "soruGecisMs": 250,
+  "cevapSonrasiBeklemeMs": 600,
+  "eslestirmeYanlisMs": 700,
+
+  "kelimeMaxKarakter": 60,
+  "cumleMaxKarakter": 200,
+
+  "sunucuZamaniFarkEsigiGun": 1,
+
+  "yedekleKartiIlkKelime": 20,
+  "yedekleKartiTekrarGun": 7
+}
