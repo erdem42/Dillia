@@ -1,13 +1,15 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/quota/debug_premium_override.dart';
 import '../../core/theme/app_colors.dart';
 import '../../l10n/app_localizations.dart';
+import '../exercises/exercise_playground_screen.dart';
 import '../monetization/premium_screen.dart';
 import '../onboarding/onboarding_flow_screen.dart';
 
-/// Profil ve ayarlar (P15, çizim: sayfa 16 & 46).
+/// Profil ve ayarlar (çizim: ekran çizimleri MVP, sayfa 16 & 46).
 /// Kural: Ayarlardan açılan bir premium test anahtarı yoktur (bölüm 16).
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
@@ -36,6 +38,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
+          // Hesap yok kartı (çizim sayfa 46)
           Card(
             child: Padding(
               padding: const EdgeInsets.all(18),
@@ -46,12 +49,15 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     'Hesap yok',
                     style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 6),
                   const Text(
                     'İlerlemen sadece bu telefonda. Hesap açarsan yedeklenir.',
-                    style: TextStyle(color: AppColors.textSecondary),
+                    style: TextStyle(
+                      color: AppColors.textSecondary,
+                      height: 1.4,
+                    ),
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 16),
                   Row(
                     children: [
                       OutlinedButton(
@@ -60,6 +66,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             builder: (_) => OnboardingFlowScreen(
                               onComplete: () => Navigator.of(context).pop(),
                             ),
+                          ),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(128, 44),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
                           ),
                         ),
                         child: const Text('Hesap oluştur'),
@@ -85,6 +97,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             ),
           ),
           const SizedBox(height: 14),
+
+          // Premium kartı (çizim sayfa 16 & 46)
           Card(
             child: Padding(
               padding: const EdgeInsets.all(18),
@@ -104,17 +118,17 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       ),
                       Container(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
+                          horizontal: 12,
+                          vertical: 5,
                         ),
                         decoration: BoxDecoration(
-                          color: AppColors.background,
-                          borderRadius: BorderRadius.circular(10),
+                          color: const Color(0xFF3E4229),
+                          borderRadius: BorderRadius.circular(12),
                         ),
                         child: Text(
                           isPremium ? 'Premium' : 'Ücretsiz plan',
                           style: const TextStyle(
-                            color: Color(0xFFEAB308),
+                            color: Color(0xFFD9C766),
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
                           ),
@@ -125,9 +139,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   const SizedBox(height: 6),
                   const Text(
                     'Sınırsız yeni kelime, kendi kelimelerinde sınır yok.',
-                    style: TextStyle(color: AppColors.textSecondary),
+                    style: TextStyle(
+                      color: AppColors.textSecondary,
+                      height: 1.4,
+                    ),
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 16),
                   FilledButton(
                     onPressed: () => Navigator.of(context).push(
                       MaterialPageRoute<void>(
@@ -138,7 +155,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       ),
                     ),
                     style: FilledButton.styleFrom(
-                      minimumSize: const Size(150, 44),
+                      minimumSize: const Size(148, 46),
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
                     ),
                     child: const Text("Premium'a geç"),
                   ),
@@ -147,29 +168,62 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             ),
           ),
           const SizedBox(height: 14),
+
+          // Ayarlar kartı (çizim sayfa 16 & 46)
           Card(
             child: Column(
               children: [
                 SwitchListTile(
-                  title: const Text('Ses'),
+                  title: const Text(
+                    'Ses',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  activeTrackColor: AppColors.accent,
+                  activeThumbColor: AppColors.onAccent,
                   value: _soundEnabled,
                   onChanged: (v) => setState(() => _soundEnabled = v),
                 ),
                 const Divider(height: 1, color: AppColors.divider),
                 SwitchListTile(
-                  title: const Text('Günlük hatırlatma'),
+                  title: const Text(
+                    'Günlük hatırlatma',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  activeTrackColor: AppColors.accent,
+                  activeThumbColor: AppColors.onAccent,
                   value: _reminderEnabled,
                   onChanged: (v) => setState(() => _reminderEnabled = v),
                 ),
                 const Divider(height: 1, color: AppColors.divider),
                 const SwitchListTile(
-                  title: Text('Koyu tema'),
+                  title: Text(
+                    'Koyu tema',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  activeTrackColor: AppColors.accent,
+                  activeThumbColor: AppColors.onAccent,
                   value: true,
                   onChanged: null,
                 ),
               ],
             ),
           ),
+
+          if (kDebugMode) ...[
+            const SizedBox(height: 18),
+            TextButton(
+              key: const Key('profile_playground_button'),
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const ExercisePlaygroundScreen(),
+                ),
+              ),
+              child: Text(
+                l10n.exercisePlaygroundOpen,
+                style: const TextStyle(color: AppColors.textSecondary),
+              ),
+            ),
+          ],
         ],
       ),
     );

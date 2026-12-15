@@ -91,11 +91,10 @@ class _PlayScreenState extends ConsumerState<PlayScreen> {
                   child: Row(
                     children: [
                       for (final d in days) ...[
-                        ChoiceChip(
-                          label: Text(dayLabel(d)),
+                        _DayPill(
+                          label: dayLabel(d),
                           selected: d == activeDay,
-                          selectedColor: AppColors.accent,
-                          onSelected: (_) => setState(() => _selectedDay = d),
+                          onTap: () => setState(() => _selectedDay = d),
                         ),
                         const SizedBox(width: 8),
                       ],
@@ -298,6 +297,45 @@ final _learnedEventsProvider = FutureProvider((ref) async {
       .toList();
 });
 
+class _DayPill extends StatelessWidget {
+  const _DayPill({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: selected ? AppColors.accent : AppColors.card,
+      shape: StadiumBorder(
+        side: BorderSide(
+          color: selected ? AppColors.accent : AppColors.divider,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+          child: Text(
+            label,
+            style: TextStyle(
+              color: selected ? AppColors.onAccent : AppColors.textSecondary,
+              fontWeight: FontWeight.w700,
+              fontSize: 14,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _GameCard extends StatelessWidget {
   const _GameCard({
     super.key,
@@ -347,9 +385,14 @@ class _GameCard extends StatelessWidget {
                   const SizedBox(height: 2),
                   Text(
                     subtitle,
-                    style: const TextStyle(
-                      color: AppColors.textSecondary,
+                    style: TextStyle(
+                      color: subtitle.startsWith('✓')
+                          ? AppColors.correct
+                          : AppColors.textSecondary,
                       fontSize: 13,
+                      fontWeight: subtitle.startsWith('✓')
+                          ? FontWeight.w600
+                          : FontWeight.w400,
                     ),
                   ),
                 ],
@@ -362,6 +405,9 @@ class _GameCard extends StatelessWidget {
                 style: FilledButton.styleFrom(
                   minimumSize: const Size(88, 42),
                   padding: const EdgeInsets.symmetric(horizontal: 14),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
                 ),
                 child: Text(buttonLabel),
               )
@@ -371,6 +417,16 @@ class _GameCard extends StatelessWidget {
                 style: OutlinedButton.styleFrom(
                   minimumSize: const Size(88, 42),
                   padding: const EdgeInsets.symmetric(horizontal: 14),
+                  disabledForegroundColor:
+                      AppColors.textSecondary.withValues(alpha: 0.5),
+                  side: BorderSide(
+                    color: onTap != null
+                        ? AppColors.accentLight
+                        : AppColors.divider.withValues(alpha: 0.6),
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
                 ),
                 child: Text(buttonLabel),
               ),

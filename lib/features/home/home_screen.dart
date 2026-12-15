@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -9,13 +8,12 @@ import '../../core/navigation/navigation_providers.dart';
 import '../../core/repositories/review_repository.dart';
 import '../../core/theme/app_colors.dart';
 import '../../l10n/app_localizations.dart';
-import '../exercises/exercise_playground_screen.dart';
 import '../play/play_screen.dart';
 import '../profile/profile_screen.dart';
 import '../review/review_session_screen.dart';
 import '../word_selection/word_selection_screen.dart';
 
-/// Ana sayfa (çizim: Ana sayfa & Ana sayfa boş, sayfa 1 & 30).
+/// Ana sayfa (çizim: ekran çizimleri MVP, sayfa 1 & 30).
 /// Ekran veritabanına doğrudan erişmez; tüm sayılar Riverpod sağlayıcılarından
 /// (repository üzerinden) gelir.
 class HomeScreen extends ConsumerWidget {
@@ -74,7 +72,7 @@ class HomeScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 18),
 
-          // Sistem kelimeleri ilerleme kartı
+          // 1. Sistem kelimeleri kartı (çizim sayfa 1 & 30)
           Card(
             child: Padding(
               padding: const EdgeInsets.all(18),
@@ -86,10 +84,10 @@ class HomeScreen extends ConsumerWidget {
                       Expanded(
                         child: Text(
                           l10n.systemWordsTitle,
-                          style: Theme.of(context)
-                              .textTheme
-                              .titleMedium
-                              ?.copyWith(fontWeight: FontWeight.w700),
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
                       Text(
@@ -101,9 +99,10 @@ class HomeScreen extends ConsumerWidget {
                           loading: () => '—',
                           error: (_, _) => '—',
                         ),
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                              color: AppColors.textSecondary,
-                            ),
+                        style: const TextStyle(
+                          color: AppColors.textSecondary,
+                          fontSize: 14,
+                        ),
                       ),
                     ],
                   ),
@@ -115,7 +114,7 @@ class HomeScreen extends ConsumerWidget {
                           ? (learnedSystem / totalSystemWords).clamp(0.0, 1.0)
                           : 0,
                       minHeight: 7,
-                      backgroundColor: AppColors.background,
+                      backgroundColor: AppColors.divider.withValues(alpha: 0.5),
                       color: AppColors.accent,
                     ),
                   ),
@@ -125,7 +124,7 @@ class HomeScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 14),
 
-          // Yeni kelimeler kartı (hak noktaları + Sistem + Kendi kelimelerim)
+          // 2. Yeni kelimeler kartı (hak noktaları + Sistem + Kendi kelimelerim)
           Card(
             child: Padding(
               padding: const EdgeInsets.all(18),
@@ -137,10 +136,10 @@ class HomeScreen extends ConsumerWidget {
                       Expanded(
                         child: Text(
                           l10n.newWordsSectionTitle,
-                          style: Theme.of(context)
-                              .textTheme
-                              .titleMedium
-                              ?.copyWith(fontWeight: FontWeight.w700),
+                          style: const TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
                       if (!isPremium) ...[
@@ -150,7 +149,7 @@ class HomeScreen extends ConsumerWidget {
                               Container(
                                 width: 8,
                                 height: 8,
-                                margin: const EdgeInsets.only(right: 4),
+                                margin: const EdgeInsets.only(right: 5),
                                 decoration: BoxDecoration(
                                   shape: BoxShape.circle,
                                   color: i < remainingQuota
@@ -165,13 +164,17 @@ class HomeScreen extends ConsumerWidget {
                       Text(
                         quotaText,
                         key: const Key('home_quota_badge'),
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: AppColors.textSecondary,
-                            ),
+                        style: const TextStyle(
+                          color: AppColors.textSecondary,
+                          fontSize: 13,
+                        ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 16),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 14),
+                    child: Divider(height: 1, color: AppColors.divider),
+                  ),
                   Row(
                     children: [
                       Expanded(
@@ -185,6 +188,7 @@ class HomeScreen extends ConsumerWidget {
                                 fontSize: 15,
                               ),
                             ),
+                            const SizedBox(height: 2),
                             Text(
                               'Bugünün grubu: $remainingQuota kelime',
                               style: const TextStyle(
@@ -203,15 +207,18 @@ class HomeScreen extends ConsumerWidget {
                           ),
                         ),
                         style: FilledButton.styleFrom(
-                          minimumSize: const Size(104, 44),
+                          minimumSize: const Size(98, 44),
                           padding: const EdgeInsets.symmetric(horizontal: 18),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
                         ),
                         child: Text(l10n.actionStart),
                       ),
                     ],
                   ),
                   const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 12),
+                    padding: EdgeInsets.symmetric(vertical: 14),
                     child: Divider(height: 1, color: AppColors.divider),
                   ),
                   Row(
@@ -227,6 +234,7 @@ class HomeScreen extends ConsumerWidget {
                                 fontSize: 15,
                               ),
                             ),
+                            const SizedBox(height: 2),
                             Text(
                               pendingOwnNew > 0
                                   ? '$pendingOwnNew kelime bekliyor'
@@ -246,8 +254,11 @@ class HomeScreen extends ConsumerWidget {
                               pendingOwnNew > 0 ? AppTab.lists : AppTab.addWord,
                             ),
                         style: OutlinedButton.styleFrom(
-                          minimumSize: const Size(104, 44),
+                          minimumSize: const Size(98, 44),
                           padding: const EdgeInsets.symmetric(horizontal: 18),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
                         ),
                         child: Text(pendingOwnNew > 0 ? l10n.actionStart : 'Ekle'),
                       ),
@@ -259,21 +270,21 @@ class HomeScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 14),
 
-          // Tekrar kartı (Sistem ve Kendi kelimelerim ayrı oturum)
+          // 3. Tekrar kartı (çizim sayfa 1 & 30)
           Card(
             child: Padding(
               padding: const EdgeInsets.all(18),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(
+                  const Text(
                     'Tekrar',
-                    style: Theme.of(context)
-                        .textTheme
-                        .titleMedium
-                        ?.copyWith(fontWeight: FontWeight.w700),
+                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
                   ),
-                  const SizedBox(height: 14),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 14),
+                    child: Divider(height: 1, color: AppColors.divider),
+                  ),
                   Row(
                     children: [
                       Expanded(
@@ -287,6 +298,7 @@ class HomeScreen extends ConsumerWidget {
                                 fontSize: 15,
                               ),
                             ),
+                            const SizedBox(height: 2),
                             Text(
                               dueSystem > 0
                                   ? '$dueSystem kelime zamanı geldi'
@@ -299,8 +311,9 @@ class HomeScreen extends ConsumerWidget {
                           ],
                         ),
                       ),
-                      OutlinedButton(
+                      _PassiveAwareOutlinedButton(
                         key: const Key('home_review_system_button'),
+                        label: 'Tekrar et',
                         onPressed: dueSystem > 0
                             ? () async {
                                 final words = await ref
@@ -326,15 +339,11 @@ class HomeScreen extends ConsumerWidget {
                                 );
                               }
                             : null,
-                        style: OutlinedButton.styleFrom(
-                          minimumSize: const Size(104, 44),
-                        ),
-                        child: const Text('Tekrar et'),
                       ),
                     ],
                   ),
                   const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 12),
+                    padding: EdgeInsets.symmetric(vertical: 14),
                     child: Divider(height: 1, color: AppColors.divider),
                   ),
                   Row(
@@ -350,6 +359,7 @@ class HomeScreen extends ConsumerWidget {
                                 fontSize: 15,
                               ),
                             ),
+                            const SizedBox(height: 2),
                             Text(
                               dueOwn > 0
                                   ? '$dueOwn kelime zamanı geldi'
@@ -362,13 +372,10 @@ class HomeScreen extends ConsumerWidget {
                           ],
                         ),
                       ),
-                      OutlinedButton(
+                      _PassiveAwareOutlinedButton(
                         key: const Key('home_review_own_button'),
+                        label: 'Tekrar et',
                         onPressed: dueOwn > 0 ? () {} : null,
-                        style: OutlinedButton.styleFrom(
-                          minimumSize: const Size(104, 44),
-                        ),
-                        child: const Text('Tekrar et'),
                       ),
                     ],
                   ),
@@ -378,47 +385,89 @@ class HomeScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 14),
 
-          // Oyna kartı
+          // 4. Oyna kartı (çizim sayfa 1 & 30)
           Card(
-            child: ListTile(
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
               key: const Key('home_play_card'),
-              enabled: todayLearned > 0 || learnedSystem > 0 || kDebugMode,
-              contentPadding:
-                  const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
-              title: const Text(
-                'Oyna',
-                style: TextStyle(fontWeight: FontWeight.w700),
-              ),
-              subtitle: Text(
-                todayLearned > 0
-                    ? 'Bugün öğrendiğin $todayLearned kelimeyle'
-                    : 'Önce birkaç kelime öğren',
-                style: const TextStyle(color: AppColors.textSecondary),
-              ),
-              trailing: const Icon(
-                Icons.chevron_right,
-                color: AppColors.textSecondary,
-              ),
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(builder: (_) => const PlayScreen()),
               ),
-            ),
-          ),
-
-          if (kDebugMode) ...[
-            const SizedBox(height: 14),
-            OutlinedButton(
-              key: const Key('home_playground_button'),
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const ExercisePlaygroundScreen(),
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Oyna',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            todayLearned > 0
+                                ? 'Bugün öğrendiğin $todayLearned kelimeyle'
+                                : 'Önce birkaç kelime öğren',
+                            style: const TextStyle(
+                              color: AppColors.textSecondary,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Icon(
+                      Icons.chevron_right,
+                      color: AppColors.textSecondary,
+                    ),
+                  ],
                 ),
               ),
-              child: Text(l10n.exercisePlaygroundOpen),
             ),
-          ],
+          ),
         ],
       ),
+    );
+  }
+}
+
+class _PassiveAwareOutlinedButton extends StatelessWidget {
+  const _PassiveAwareOutlinedButton({
+    super.key,
+    required this.label,
+    required this.onPressed,
+  });
+
+  final String label;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onPressed != null;
+    return OutlinedButton(
+      onPressed: onPressed,
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(104, 44),
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        foregroundColor:
+            enabled ? AppColors.accentLight : AppColors.textSecondary,
+        disabledForegroundColor: AppColors.textSecondary.withValues(alpha: 0.5),
+        side: BorderSide(
+          color: enabled
+              ? AppColors.accentLight
+              : AppColors.divider.withValues(alpha: 0.7),
+        ),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+        ),
+      ),
+      child: Text(label),
     );
   }
 }
