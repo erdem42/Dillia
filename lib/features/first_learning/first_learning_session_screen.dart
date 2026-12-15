@@ -277,6 +277,7 @@ class _FirstLearningSessionScreenState
         final word = _wordMap[_progress.currentWordId]!;
         return SpeakExercise(
           promptText: word.en,
+          autoSkipWhenUnavailable: true,
           onCompleted: () => _advance(wasCorrect: true),
         );
 

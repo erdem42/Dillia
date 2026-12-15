@@ -18,9 +18,17 @@ class TtsPronunciationPlayer implements PronunciationPlayer {
   Future<void> speakEnglish(String text) async {
     try {
       if (!_configured) {
-        await _tts.setLanguage('en-US');
+        for (final lang in const ['en-US', 'en-GB', 'en']) {
+          final ok = await _tts.isLanguageAvailable(lang);
+          if (ok == true || ok == 1) {
+            await _tts.setLanguage(lang);
+            break;
+          }
+        }
+        await _tts.setSpeechRate(0.48);
         _configured = true;
       }
+      await _tts.stop();
       await _tts.speak(text);
     } catch (_) {
       // Spec bölüm 19: ses çalınamazsa uygulama çökmez, sessiz kalır.

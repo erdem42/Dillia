@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/config/app_config_provider.dart';
 import '../../core/database/content_database.dart';
 import '../../core/theme/app_colors.dart';
 import '../../l10n/app_localizations.dart';
@@ -10,27 +11,62 @@ import 'pronunciation_player.dart';
 ///
 /// - Üstte görsel (emoji, renk veya sayı; soyut kelimede görsel alanı yok).
 /// - Altta İngilizce kelime (okunuş yazısı yok, telaffuz Dinle düğmesiyle).
-/// - Karta dokununca alt alan çevrilir: Türkçe anlam + örnek cümle.
-/// - Dokununca görsel alanında renk veya vurgu çıkmaz.
+/// - Karta dokununca alt alan kayarak çevrilir: Türkçe anlam + örnek cümle.
+/// - Birden fazla kelime verildiğinde kartlar arasında sağa/sola kayarak geçiş
+///   yapılır (`PageView` + kayma animasyonu).
 class FlashcardScreen extends ConsumerStatefulWidget {
-  const FlashcardScreen({super.key, required this.word});
+  const FlashcardScreen({
+    super.key,
+    required this.word,
+    this.words,
+    this.initialIndex = 0,
+  });
 
   final ContentWord word;
+
+  /// Opsiyonel: birden fazla kelime verilirse kartlar kayarak değişir.
+  final List<ContentWord>? words;
+  final int initialIndex;
 
   @override
   ConsumerState<FlashcardScreen> createState() => _FlashcardScreenState();
 }
 
 class _FlashcardScreenState extends ConsumerState<FlashcardScreen> {
-  bool _isFlipped = false;
+  late final List<ContentWord> _deck;
+  late final PageController _pageController;
+  late int _currentIndex;
+  final Set<int> _flippedIndices = {};
 
-  void _toggleFlip() => setState(() => _isFlipped = !_isFlipped);
+  @override
+  void initState() {
+    super.initState();
+    _deck = (widget.words != null && widget.words!.isNotEmpty)
+        ? widget.words!
+        : [widget.word];
+    _currentIndex = widget.initialIndex.clamp(0, _deck.length - 1);
+    _pageController = PageController(initialPage: _currentIndex);
+  }
+
+  @override
+  void dispose() {
+    _pageController.dispose();
+    super.dispose();
+  }
+
+  void _toggleFlip(int index) {
+    setState(() {
+      if (!_flippedIndices.remove(index)) {
+        _flippedIndices.add(index);
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final word = widget.word;
-    final hasVisual = word.gorselTip != null && word.gorsel != null;
+    final flipDuration = ref.watch(appConfigProvider).soruGecis;
+    final activeWord = _deck[_currentIndex];
 
     return Scaffold(
       key: const Key('screen_flashcard'),
@@ -40,52 +76,106 @@ class _FlashcardScreenState extends ConsumerState<FlashcardScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Align(
-                alignment: Alignment.centerLeft,
-                child: IconButton(
-                  key: const Key('flashcard_close_button'),
-                  onPressed: () => Navigator.of(context).pop(),
-                  icon: const Icon(Icons.close, color: AppColors.textPrimary),
-                ),
+              Row(
+                children: [
+                  IconButton(
+                    key: const Key('flashcard_close_button'),
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(Icons.close, color: AppColors.textPrimary),
+                  ),
+                  const Spacer(),
+                  if (_deck.length > 1)
+                    Text(
+                      '${_currentIndex + 1} / ${_deck.length}',
+                      style: const TextStyle(
+                        color: AppColors.textSecondary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                ],
               ),
               const SizedBox(height: 8),
               Expanded(
-                child: GestureDetector(
-                  key: const Key('flashcard_card'),
-                  behavior: HitTestBehavior.opaque,
-                  onTap: _toggleFlip,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: AppColors.card,
-                      borderRadius: BorderRadius.circular(24),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(20),
-                      child: Column(
-                        children: [
-                          if (hasVisual)
-                            Expanded(
-                              flex: 6,
-                              child: _VisualBox(
-                                gorselTip: word.gorselTip!,
-                                gorsel: word.gorsel!,
-                              ),
-                            ),
-                          Expanded(
-                            flex: hasVisual ? 4 : 10,
-                            child: Center(
-                              child: _isFlipped
-                                  ? _CardBackContent(word: word)
-                                  : _CardFrontContent(
-                                      englishWord: word.en,
-                                      tapHint: l10n.flashcardTapToFlip,
+                child: PageView.builder(
+                  key: const Key('flashcard_page_view'),
+                  controller: _pageController,
+                  itemCount: _deck.length,
+                  onPageChanged: (index) =>
+                      setState(() => _currentIndex = index),
+                  itemBuilder: (context, index) {
+                    final word = _deck[index];
+                    final isFlipped = _flippedIndices.contains(index);
+                    final hasVisual =
+                        word.gorselTip != null && word.gorsel != null;
+
+                    return GestureDetector(
+                      key: index == _currentIndex
+                          ? const Key('flashcard_card')
+                          : Key('flashcard_card_$index'),
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => _toggleFlip(index),
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: AppColors.card,
+                          borderRadius: BorderRadius.circular(24),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.all(20),
+                          child: Column(
+                            children: [
+                              if (hasVisual)
+                                Expanded(
+                                  flex: 6,
+                                  child: _VisualBox(
+                                    gorselTip: word.gorselTip!,
+                                    gorsel: word.gorsel!,
+                                  ),
+                                ),
+                              Expanded(
+                                flex: hasVisual ? 4 : 10,
+                                child: ClipRect(
+                                  child: Center(
+                                    child: AnimatedSwitcher(
+                                      duration: flipDuration,
+                                      switchInCurve: Curves.easeOutCubic,
+                                      switchOutCurve: Curves.easeInCubic,
+                                      transitionBuilder: (child, animation) {
+                                        final isIncoming =
+                                            child.key == ValueKey(isFlipped);
+                                        final beginOffset = isIncoming
+                                            ? const Offset(0.35, 0)
+                                            : const Offset(-0.35, 0);
+                                        return FadeTransition(
+                                          opacity: animation,
+                                          child: SlideTransition(
+                                            position: Tween<Offset>(
+                                              begin: beginOffset,
+                                              end: Offset.zero,
+                                            ).animate(animation),
+                                            child: child,
+                                          ),
+                                        );
+                                      },
+                                      child: KeyedSubtree(
+                                        key: ValueKey(isFlipped),
+                                        child: isFlipped
+                                            ? _CardBackContent(word: word)
+                                            : _CardFrontContent(
+                                                englishWord: word.en,
+                                                tapHint:
+                                                    l10n.flashcardTapToFlip,
+                                              ),
+                                      ),
                                     ),
-                            ),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
-                        ],
+                        ),
                       ),
-                    ),
-                  ),
+                    );
+                  },
                 ),
               ),
               const SizedBox(height: 16),
@@ -98,7 +188,7 @@ class _FlashcardScreenState extends ConsumerState<FlashcardScreen> {
                         key: const Key('flashcard_listen_button'),
                         onPressed: () => ref
                             .read(pronunciationPlayerProvider)
-                            .speakEnglish(word.en),
+                            .speakEnglish(activeWord.en),
                         icon: const Icon(Icons.volume_up_outlined, size: 20),
                         label: Text(l10n.flashcardListen),
                       ),

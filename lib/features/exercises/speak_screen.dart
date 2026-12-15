@@ -17,12 +17,17 @@ class SpeakExercise extends ConsumerStatefulWidget {
     super.key,
     required this.promptText,
     this.isSentence = false,
+    this.autoSkipWhenUnavailable = false,
     this.onOpenSettings,
     required this.onCompleted,
   });
 
   final String promptText;
   final bool isSentence;
+
+  /// Oturum içinde (İlk öğrenme / Tekrar) `true` verilirse hazır olmayan
+  /// cihazda egzersiz hiç gösterilmeden geçilir.
+  final bool autoSkipWhenUnavailable;
   final VoidCallback? onOpenSettings;
   final VoidCallback onCompleted;
 
@@ -47,8 +52,7 @@ class _SpeakExerciseState extends ConsumerState<SpeakExercise> {
     final status = await _speechService.checkAvailability();
     if (!mounted) return;
     setState(() => _status = status);
-    if (status == SpeechStatus.unavailable) {
-      // Konuşma tanıma hazır değilse egzersiz gösterilmez; hemen geç.
+    if (status == SpeechStatus.unavailable && widget.autoSkipWhenUnavailable) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) widget.onCompleted();
       });
@@ -61,11 +65,18 @@ class _SpeakExerciseState extends ConsumerState<SpeakExercise> {
     super.dispose();
   }
 
-  Future<void> _startListening() async {
+  Future<void> _toggleListening() async {
     if (_isListening) {
       await _speechService.stopListening();
       if (mounted) setState(() => _isListening = false);
       return;
+    }
+
+    if (_status != SpeechStatus.ready) {
+      final refreshed = await _speechService.checkAvailability();
+      if (!mounted) return;
+      setState(() => _status = refreshed);
+      if (refreshed != SpeechStatus.ready) return;
     }
 
     setState(() {
@@ -81,6 +92,10 @@ class _SpeakExerciseState extends ConsumerState<SpeakExercise> {
           if (isFinal) _isListening = false;
         });
       },
+      onDone: () {
+        if (!mounted) return;
+        setState(() => _isListening = false);
+      },
       onError: () {
         if (!mounted) return;
         setState(() => _isListening = false);
@@ -91,7 +106,9 @@ class _SpeakExerciseState extends ConsumerState<SpeakExercise> {
   bool get _isUnderstood {
     final heard = _heard;
     if (heard == null || heard.trim().isEmpty) return false;
-    final normHeard = normalizeEnglishAnswer(heard);
+    final normHeard = normalizeEnglishAnswer(heard)
+        .replaceAll(RegExp(r'[.?!,;]+'), '')
+        .trim();
     final normPrompt = normalizeEnglishAnswer(widget.promptText)
         .replaceAll(RegExp(r'[.?!,;]+'), '')
         .trim();
@@ -102,73 +119,36 @@ class _SpeakExerciseState extends ConsumerState<SpeakExercise> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
 
+    if (_status == null) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
     if (_status == SpeechStatus.permissionDenied) {
-      return Padding(
+      return _buildMessageView(
+        context,
         key: const Key('speak_permission_denied'),
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              widget.promptText,
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.displaySmall?.copyWith(
-                    fontWeight: FontWeight.w800,
-                  ),
-            ),
-            const Spacer(),
-            Center(
-              child: Container(
-                width: 96,
-                height: 96,
-                decoration: const BoxDecoration(
-                  color: AppColors.card,
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(
-                  Icons.mic_off_outlined,
-                  size: 40,
-                  color: AppColors.textSecondary,
-                ),
-              ),
-            ),
-            const SizedBox(height: 20),
-            Text(
-              l10n.exerciseMicDeniedTitle,
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.w800,
-                  ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              l10n.errorMicPermission,
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                    color: AppColors.textSecondary,
-                  ),
-            ),
-            const Spacer(),
-            FilledButton(
-              key: const Key('speak_open_settings_button'),
-              onPressed: widget.onOpenSettings ?? () {},
-              child: Text(l10n.actionGoToSettings),
-            ),
-            const SizedBox(height: 12),
-            SizedBox(
-              height: 52,
-              child: OutlinedButton(
-                key: const Key('speak_skip_button'),
-                onPressed: widget.onCompleted,
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: AppColors.textPrimary,
-                  side: const BorderSide(color: AppColors.divider),
-                ),
-                child: Text(l10n.exerciseSpeakSkip),
-              ),
-            ),
-          ],
-        ),
+        icon: Icons.mic_off_outlined,
+        title: l10n.exerciseMicDeniedTitle,
+        body: l10n.errorMicPermission,
+        primaryLabel: l10n.actionGoToSettings,
+        primaryKey: const Key('speak_open_settings_button'),
+        onPrimary: widget.onOpenSettings ?? _initSpeech,
+        skipLabel: l10n.exerciseSpeakSkip,
+      );
+    }
+
+    if (_status == SpeechStatus.unavailable) {
+      return _buildMessageView(
+        context,
+        key: const Key('speak_unavailable'),
+        icon: Icons.mic_off_outlined,
+        title: 'Konuşma tanıma hazır değil',
+        body:
+            'Telaffuz için internet ve telefonun İngilizce konuşma paketi gerekir.',
+        primaryLabel: l10n.actionRetry,
+        primaryKey: const Key('speak_retry_init_button'),
+        onPrimary: _initSpeech,
+        skipLabel: l10n.exerciseSpeakSkip,
       );
     }
 
@@ -282,7 +262,7 @@ class _SpeakExerciseState extends ConsumerState<SpeakExercise> {
             Center(
               child: GestureDetector(
                 key: const Key('speak_mic_button'),
-                onTap: _startListening,
+                onTap: _toggleListening,
                 child: Container(
                   width: 120,
                   height: 120,
@@ -300,7 +280,7 @@ class _SpeakExerciseState extends ConsumerState<SpeakExercise> {
                       shape: BoxShape.circle,
                     ),
                     child: Icon(
-                      Icons.mic_none,
+                      _isListening ? Icons.mic : Icons.mic_none,
                       size: 44,
                       color: _isListening
                           ? AppColors.onAccent
@@ -313,7 +293,9 @@ class _SpeakExerciseState extends ConsumerState<SpeakExercise> {
             const SizedBox(height: 20),
             Text(
               _isListening
-                  ? l10n.exerciseSpeakListening
+                  ? (_heard != null && _heard!.isNotEmpty
+                      ? _heard!
+                      : l10n.exerciseSpeakListening)
                   : l10n.exerciseSpeakTapToStart,
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.titleLarge?.copyWith(
@@ -338,7 +320,7 @@ class _SpeakExerciseState extends ConsumerState<SpeakExercise> {
                     height: 54,
                     child: OutlinedButton(
                       key: const Key('speak_retry_button'),
-                      onPressed: _startListening,
+                      onPressed: _toggleListening,
                       style: OutlinedButton.styleFrom(
                         foregroundColor: AppColors.textPrimary,
                         side: const BorderSide(color: AppColors.divider),
@@ -370,6 +352,82 @@ class _SpeakExerciseState extends ConsumerState<SpeakExercise> {
                 child: Text(l10n.exerciseSpeakSkip),
               ),
             ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMessageView(
+    BuildContext context, {
+    required Key key,
+    required IconData icon,
+    required String title,
+    required String body,
+    required String primaryLabel,
+    required Key primaryKey,
+    required VoidCallback onPrimary,
+    required String skipLabel,
+  }) {
+    return Padding(
+      key: key,
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            widget.promptText,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.displaySmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+          ),
+          const Spacer(),
+          Center(
+            child: Container(
+              width: 96,
+              height: 96,
+              decoration: const BoxDecoration(
+                color: AppColors.card,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, size: 40, color: AppColors.textSecondary),
+            ),
+          ),
+          const SizedBox(height: 20),
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            body,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                  color: AppColors.textSecondary,
+                ),
+          ),
+          const Spacer(),
+          FilledButton(
+            key: primaryKey,
+            onPressed: onPrimary,
+            child: Text(primaryLabel),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            height: 52,
+            child: OutlinedButton(
+              key: const Key('speak_skip_button'),
+              onPressed: widget.onCompleted,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.textPrimary,
+                side: const BorderSide(color: AppColors.divider),
+              ),
+              child: Text(skipLabel),
+            ),
+          ),
         ],
       ),
     );

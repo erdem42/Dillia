@@ -171,9 +171,31 @@ class WordSelectionScreen extends ConsumerWidget {
                                     );
                                 if (ok) {
                                   Navigator.of(context).push(
-                                    MaterialPageRoute<void>(
-                                      builder: (_) =>
-                                          FlashcardScreen(word: word),
+                                    PageRouteBuilder<void>(
+                                      transitionDuration: ref
+                                          .read(appConfigProvider)
+                                          .soruGecis,
+                                      reverseTransitionDuration: ref
+                                          .read(appConfigProvider)
+                                          .soruGecis,
+                                      pageBuilder: (_, _, _) => FlashcardScreen(
+                                        word: word,
+                                        words: words,
+                                        initialIndex: index,
+                                      ),
+                                      transitionsBuilder:
+                                          (_, anim, _, child) => SlideTransition(
+                                        position: Tween<Offset>(
+                                          begin: const Offset(1, 0),
+                                          end: Offset.zero,
+                                        ).animate(
+                                          CurvedAnimation(
+                                            parent: anim,
+                                            curve: Curves.easeOutCubic,
+                                          ),
+                                        ),
+                                        child: child,
+                                      ),
                                     ),
                                   );
                                 }

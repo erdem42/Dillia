@@ -33,6 +33,7 @@ class _FakeSpeechService implements SpeechRecognitionService {
   @override
   Future<void> startListening({
     required void Function(String recognizedWords, bool finalResult) onResult,
+    void Function()? onDone,
     void Function()? onError,
   }) async {}
 

@@ -205,21 +205,12 @@ class _PlayScreenState extends ConsumerState<PlayScreen> {
                 onTap: speechReady
                     ? () => Navigator.of(context).push(
                           MaterialPageRoute<void>(
-                            builder: (_) => Scaffold(
-                              appBar: AppBar(
-                                title: const Text('Telaffuz kontrol'),
-                              ),
-                              body: SafeArea(
-                                child: SpeakExercise(
-                                  promptText: dayWords.first.en,
-                                  onCompleted: () {
-                                    setState(
-                                      () => _completedGames.add('speak'),
-                                    );
-                                    Navigator.of(context).pop();
-                                  },
-                                ),
-                              ),
+                            builder: (_) => _SpeakPlaySessionPage(
+                              words: dayWords,
+                              onDone: () {
+                                setState(() => _completedGames.add('speak'));
+                                Navigator.of(context).pop();
+                              },
                             ),
                           ),
                         )
@@ -431,6 +422,47 @@ class _GameCard extends StatelessWidget {
                 child: Text(buttonLabel),
               ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SpeakPlaySessionPage extends StatefulWidget {
+  const _SpeakPlaySessionPage({required this.words, required this.onDone});
+
+  final List<ContentWord> words;
+  final VoidCallback onDone;
+
+  @override
+  State<_SpeakPlaySessionPage> createState() => _SpeakPlaySessionPageState();
+}
+
+class _SpeakPlaySessionPageState extends State<_SpeakPlaySessionPage> {
+  int _index = 0;
+
+  void _next() {
+    if (_index + 1 >= widget.words.length) {
+      widget.onDone();
+    } else {
+      setState(() => _index++);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final word = widget.words[_index];
+    return Scaffold(
+      appBar: AppBar(
+        title: Text('Telaffuz kontrol · ${_index + 1} / ${widget.words.length}'),
+      ),
+      body: SafeArea(
+        child: KeyedSubtree(
+          key: ValueKey('play_speak_${word.id}_$_index'),
+          child: SpeakExercise(
+            promptText: word.en,
+            onCompleted: _next,
+          ),
         ),
       ),
     );
