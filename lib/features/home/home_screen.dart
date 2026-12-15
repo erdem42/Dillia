@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -5,6 +6,7 @@ import '../../core/config/app_config_provider.dart';
 import '../../core/database/database_providers.dart';
 import '../../core/theme/app_colors.dart';
 import '../../l10n/app_localizations.dart';
+import '../exercises/exercise_playground_screen.dart';
 import '../profile/profile_screen.dart';
 import '../word_selection/word_selection_screen.dart';
 
@@ -150,6 +152,18 @@ class HomeScreen extends ConsumerWidget {
                 ),
               ),
             ),
+            if (kDebugMode) ...[
+              const SizedBox(height: 16),
+              OutlinedButton(
+                key: const Key('home_playground_button'),
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const ExercisePlaygroundScreen(),
+                  ),
+                ),
+                child: Text(l10n.exercisePlaygroundOpen),
+              ),
+            ],
           ],
         ),
       ),

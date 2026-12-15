@@ -5,6 +5,7 @@ import '../quota/daily_quota_calculator.dart';
 import '../quota/debug_premium_override.dart';
 import '../quota/quota_repository.dart';
 import '../repositories/content_repository.dart';
+import '../repositories/first_learning_repository.dart';
 import '../repositories/review_repository.dart';
 import 'content_database.dart';
 import 'user_database.dart';
@@ -40,6 +41,13 @@ final reviewRepositoryProvider = Provider<ReviewRepository>(
 
 final quotaRepositoryProvider = Provider<QuotaRepository>(
   (ref) => QuotaRepository(
+    ref.watch(userDatabaseProvider),
+    ref.watch(appConfigProvider),
+  ),
+);
+
+final firstLearningRepositoryProvider = Provider<FirstLearningRepository>(
+  (ref) => FirstLearningRepository(
     ref.watch(userDatabaseProvider),
     ref.watch(appConfigProvider),
   ),

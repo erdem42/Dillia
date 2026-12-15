@@ -56,6 +56,70 @@
   "flashcardListen": "Dinle",
   "flashcardDone": "Tamam",
 
+  "exerciseWhichEnglish": "İngilizcesi hangisi?",
+  "exerciseWhichTurkish": "Türkçesi hangisi?",
+  "exerciseMatchingTitle": "Eşleştirme",
+  "exerciseMatchingRemaining": "Kalan çift: {count}",
+  "@exerciseMatchingRemaining": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "exerciseMatchingHint": "Soldan bir kelime, sağdan anlamını seç",
+  "exerciseFillBlankTitle": "Cümlede boşluk",
+
+  "exerciseTypingTitle": "Yazma",
+  "exerciseTypingHint": "İngilizce kelimeyi yaz",
+  "exerciseTypingEmptyWarning": "Bir kelime yaz",
+  "exerciseDontKnow": "Bilmiyorum",
+  "exerciseCheck": "Kontrol et",
+
+  "exerciseScrambleTitle": "Harf sırala",
+  "exerciseScrambleHint": "Harfleri sırala",
+
+  "exerciseSentenceBuildTitle": "Cümle kur",
+  "exerciseSentenceBuildHint": "Kelimelere dokunarak cümleyi kur",
+
+  "exerciseSpeakTitle": "Söyle",
+  "exerciseSentenceSpeakTitle": "Cümle telaffuz",
+  "exerciseSpeakListening": "Dinliyorum",
+  "exerciseSpeakTapToStart": "Konuşmak için mikrofona dokun",
+  "exerciseSpeakOptionalNote": "İsteğe bağlı, puan vermez",
+  "exerciseSpeakSkip": "Atla",
+  "exerciseSpeakUnderstood": "Anlaşıldı",
+  "exerciseSpeakNotMatched": "Tekrar deneyebilirsin",
+  "exerciseSpeakHeard": "Duyduğum",
+  "exerciseSpeakNoScore": "Puan vermez",
+  "exerciseSpeakRetry": "Tekrar söyle",
+  "exerciseSpeakContinue": "Devam",
+  "exerciseMicDeniedTitle": "Mikrofon izni kapalı",
+
+  "sessionRoundProgress": "Tur {round} · {current} / {total}",
+  "@sessionRoundProgress": {
+    "placeholders": {
+      "round": { "type": "int" },
+      "current": { "type": "int" },
+      "total": { "type": "int" }
+    }
+  },
+  "sessionExamplesTitle": "Örnek cümleler",
+  "sessionPauseLater": "Sonra devam",
+  "sessionResumeButton": "Devam et",
+  "sessionSummaryTitle": "Oturum tamam",
+  "sessionSummarySubtitle": "{count} kelime çalıştın",
+  "@sessionSummarySubtitle": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "sessionStageNew": "Yeni",
+  "sessionStageReinforcing": "Pekişiyor",
+  "sessionStageMastered": "Oturmuş",
+  "sessionSummaryFinish": "Bitir",
+
+  "exercisePlaygroundTitle": "Egzersiz deneme",
+  "exercisePlaygroundOpen": "Egzersizleri dene",
+
   "errorUnexpectedTitle": "Bir şey ters gitti",
   "errorUnexpectedBody": "Merak etme, kaydettiğin ilerleme duruyor. Ana sayfaya dönebilirsin.",
   "errorBackToHome": "Ana sayfaya dön",

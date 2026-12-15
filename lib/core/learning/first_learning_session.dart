@@ -1,0 +1,271 @@
+import 'dart:convert';
+
+import '../config/app_config.dart';
+
+/// İlk öğrenme sabit tur sırası (spec bölüm 5).
+enum FirstLearningRound {
+  /// Tur 1: görsel + Türkçe → İngilizce + ses, 2 şık
+  tur1Choice2,
+
+  /// Tur 2: İngilizce + ses + görsel → Türkçe, 3 şık
+  tur2Choice3,
+
+  /// Tur 3: Eşleştirme (en çok 5 çift)
+  tur3Matching,
+
+  /// Tur 4: Söyle (isteğe bağlı; konuşma tanıma hazır değilse atlanır)
+  tur4Speak,
+
+  /// Son: Örnek cümlelerin tekrarı (sesle ve Türkçesiyle)
+  finalExamples,
+
+  /// Oturum tamamlandı
+  completed,
+}
+
+/// Kelime listesini spec bölüm 3 kurallarına göre günün gruplarına böler.
+///
+/// - Ücretsiz: tek grup, en fazla `freeQuota` kelime (5 veya reklamla 10).
+/// - Premium: 5–9 kelime arası gruplar; artan 1–4 kelime son gruba katılır
+///   (örn. 12 = 5 + 7, 14 = 5 + 9, 15 = 5 + 5 + 5).
+List<List<T>> splitIntoLearningGroups<T>(
+  List<T> words, {
+  required bool isPremium,
+  required int freeQuota,
+  required AppConfig config,
+}) {
+  if (words.isEmpty) return const [];
+
+  if (!isPremium) {
+    final limit = freeQuota.clamp(0, words.length);
+    if (limit == 0) return const [];
+    return [words.sublist(0, limit)];
+  }
+
+  final minSize = config.premiumGrupMin;
+  final maxSize = config.premiumGrupMax;
+
+  if (words.length <= maxSize) {
+    return [List<T>.from(words)];
+  }
+
+  final groups = <List<T>>[];
+  var index = 0;
+  while (index < words.length) {
+    final remaining = words.length - index;
+    if (remaining <= maxSize) {
+      groups.add(words.sublist(index));
+      break;
+    }
+    final afterChunk = remaining - minSize;
+    if (afterChunk < minSize) {
+      // Artan 1–4 kelime son gruba katılır (minSize + afterChunk <= maxSize).
+      groups.add(words.sublist(index));
+      break;
+    }
+    groups.add(words.sublist(index, index + minSize));
+    index += minSize;
+  }
+  return groups;
+}
+
+/// İlk öğrenme oturumunun kalıcı/devam ettirilebilir durumu (spec bölüm 5, P10).
+/// Yarıda bırakılınca (`Sonra devam` veya uygulama kapanınca) kaldığı tur ve
+/// sorudan devam eder; bitene kadar hak harcanmaz.
+class FirstLearningProgress {
+  const FirstLearningProgress({
+    required this.groupWordIds,
+    required this.round,
+    required this.roundQueue,
+    required this.retriedInRound,
+    required this.speechAvailable,
+    required this.exampleWordIds,
+  });
+
+  factory FirstLearningProgress.start({
+    required List<String> groupWordIds,
+    required bool speechAvailable,
+    required List<String> exampleWordIds,
+  }) {
+    if (groupWordIds.isEmpty) {
+      return FirstLearningProgress(
+        groupWordIds: const [],
+        round: FirstLearningRound.completed,
+        roundQueue: const [],
+        retriedInRound: const {},
+        speechAvailable: speechAvailable,
+        exampleWordIds: const [],
+      );
+    }
+    return FirstLearningProgress(
+      groupWordIds: List<String>.unmodifiable(groupWordIds),
+      round: FirstLearningRound.tur1Choice2,
+      roundQueue: List<String>.unmodifiable(groupWordIds),
+      retriedInRound: const {},
+      speechAvailable: speechAvailable,
+      exampleWordIds: List<String>.unmodifiable(exampleWordIds),
+    );
+  }
+
+  final List<String> groupWordIds;
+  final FirstLearningRound round;
+  final List<String> roundQueue;
+  final Set<String> retriedInRound;
+  final bool speechAvailable;
+  final List<String> exampleWordIds;
+
+  bool get isCompleted => round == FirstLearningRound.completed;
+
+  String? get currentWordId => roundQueue.isEmpty ? null : roundQueue.first;
+
+  int get currentStepIndex =>
+      (totalStepsInRound - roundQueue.length + 1).clamp(1, totalStepsInRound);
+
+  int get totalStepsInRound => switch (round) {
+        FirstLearningRound.tur1Choice2 ||
+        FirstLearningRound.tur2Choice3 ||
+        FirstLearningRound.tur4Speak =>
+          groupWordIds.length + retriedInRound.length,
+        FirstLearningRound.tur3Matching => 1,
+        FirstLearningRound.finalExamples => exampleWordIds.length,
+        FirstLearningRound.completed => 0,
+      };
+
+  /// Mevcut adım tamamlandığında bir sonraki adıma veya tura geçer.
+  /// Tur 1 ve Tur 2'de yanlış cevaplanan kelime turun sonunda bir kez daha sorulur.
+  FirstLearningProgress advance({required bool wasCorrect}) {
+    if (isCompleted) return this;
+
+    if (round == FirstLearningRound.tur3Matching) {
+      return _advanceToNextRound(FirstLearningRound.tur3Matching);
+    }
+
+    if (roundQueue.isEmpty) {
+      return _advanceToNextRound(round);
+    }
+
+    final current = roundQueue.first;
+    final nextQueue = List<String>.from(roundQueue.sublist(1));
+    final nextRetried = Set<String>.from(retriedInRound);
+
+    final supportsRetry = round == FirstLearningRound.tur1Choice2 ||
+        round == FirstLearningRound.tur2Choice3;
+    if (supportsRetry && !wasCorrect && !nextRetried.contains(current)) {
+      nextQueue.add(current);
+      nextRetried.add(current);
+    }
+
+    if (nextQueue.isEmpty) {
+      return _advanceToNextRound(round);
+    }
+
+    return FirstLearningProgress(
+      groupWordIds: groupWordIds,
+      round: round,
+      roundQueue: List<String>.unmodifiable(nextQueue),
+      retriedInRound: Set<String>.unmodifiable(nextRetried),
+      speechAvailable: speechAvailable,
+      exampleWordIds: exampleWordIds,
+    );
+  }
+
+  FirstLearningProgress _advanceToNextRound(FirstLearningRound finished) {
+    switch (finished) {
+      case FirstLearningRound.tur1Choice2:
+        return FirstLearningProgress(
+          groupWordIds: groupWordIds,
+          round: FirstLearningRound.tur2Choice3,
+          roundQueue: groupWordIds,
+          retriedInRound: const {},
+          speechAvailable: speechAvailable,
+          exampleWordIds: exampleWordIds,
+        );
+      case FirstLearningRound.tur2Choice3:
+        return FirstLearningProgress(
+          groupWordIds: groupWordIds,
+          round: FirstLearningRound.tur3Matching,
+          roundQueue: const [],
+          retriedInRound: const {},
+          speechAvailable: speechAvailable,
+          exampleWordIds: exampleWordIds,
+        );
+      case FirstLearningRound.tur3Matching:
+        if (speechAvailable) {
+          return FirstLearningProgress(
+            groupWordIds: groupWordIds,
+            round: FirstLearningRound.tur4Speak,
+            roundQueue: groupWordIds,
+            retriedInRound: const {},
+            speechAvailable: speechAvailable,
+            exampleWordIds: exampleWordIds,
+          );
+        }
+        return _enterExamplesOrComplete();
+      case FirstLearningRound.tur4Speak:
+        return _enterExamplesOrComplete();
+      case FirstLearningRound.finalExamples:
+      case FirstLearningRound.completed:
+        return FirstLearningProgress(
+          groupWordIds: groupWordIds,
+          round: FirstLearningRound.completed,
+          roundQueue: const [],
+          retriedInRound: const {},
+          speechAvailable: speechAvailable,
+          exampleWordIds: exampleWordIds,
+        );
+    }
+  }
+
+  FirstLearningProgress _enterExamplesOrComplete() {
+    if (exampleWordIds.isNotEmpty) {
+      return FirstLearningProgress(
+        groupWordIds: groupWordIds,
+        round: FirstLearningRound.finalExamples,
+        roundQueue: exampleWordIds,
+        retriedInRound: const {},
+        speechAvailable: speechAvailable,
+        exampleWordIds: exampleWordIds,
+      );
+    }
+    return FirstLearningProgress(
+      groupWordIds: groupWordIds,
+      round: FirstLearningRound.completed,
+      roundQueue: const [],
+      retriedInRound: const {},
+      speechAvailable: speechAvailable,
+      exampleWordIds: exampleWordIds,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'groupWordIds': groupWordIds,
+        'round': round.name,
+        'roundQueue': roundQueue,
+        'retriedInRound': retriedInRound.toList(),
+        'speechAvailable': speechAvailable,
+        'exampleWordIds': exampleWordIds,
+      };
+
+  String toJsonString() => jsonEncode(toJson());
+
+  factory FirstLearningProgress.fromJson(Map<String, dynamic> json) {
+    final roundName = json['round'] as String;
+    final round = FirstLearningRound.values.firstWhere(
+      (r) => r.name == roundName,
+      orElse: () => FirstLearningRound.tur1Choice2,
+    );
+    return FirstLearningProgress(
+      groupWordIds: List<String>.from(json['groupWordIds'] as List<dynamic>),
+      round: round,
+      roundQueue: List<String>.from(json['roundQueue'] as List<dynamic>),
+      retriedInRound:
+          Set<String>.from(json['retriedInRound'] as List<dynamic>),
+      speechAvailable: json['speechAvailable'] as bool? ?? false,
+      exampleWordIds:
+          List<String>.from(json['exampleWordIds'] as List<dynamic>),
+    );
+  }
+
+  factory FirstLearningProgress.fromJsonString(String raw) =>
+      FirstLearningProgress.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+}

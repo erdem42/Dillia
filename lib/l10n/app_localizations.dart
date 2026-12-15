@@ -247,6 +247,246 @@ abstract class AppLocalizations {
   /// **'Tamam'**
   String get flashcardDone;
 
+  /// No description provided for @exerciseWhichEnglish.
+  ///
+  /// In tr, this message translates to:
+  /// **'İngilizcesi hangisi?'**
+  String get exerciseWhichEnglish;
+
+  /// No description provided for @exerciseWhichTurkish.
+  ///
+  /// In tr, this message translates to:
+  /// **'Türkçesi hangisi?'**
+  String get exerciseWhichTurkish;
+
+  /// No description provided for @exerciseMatchingTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Eşleştirme'**
+  String get exerciseMatchingTitle;
+
+  /// No description provided for @exerciseMatchingRemaining.
+  ///
+  /// In tr, this message translates to:
+  /// **'Kalan çift: {count}'**
+  String exerciseMatchingRemaining(int count);
+
+  /// No description provided for @exerciseMatchingHint.
+  ///
+  /// In tr, this message translates to:
+  /// **'Soldan bir kelime, sağdan anlamını seç'**
+  String get exerciseMatchingHint;
+
+  /// No description provided for @exerciseFillBlankTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Cümlede boşluk'**
+  String get exerciseFillBlankTitle;
+
+  /// No description provided for @exerciseTypingTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Yazma'**
+  String get exerciseTypingTitle;
+
+  /// No description provided for @exerciseTypingHint.
+  ///
+  /// In tr, this message translates to:
+  /// **'İngilizce kelimeyi yaz'**
+  String get exerciseTypingHint;
+
+  /// No description provided for @exerciseTypingEmptyWarning.
+  ///
+  /// In tr, this message translates to:
+  /// **'Bir kelime yaz'**
+  String get exerciseTypingEmptyWarning;
+
+  /// No description provided for @exerciseDontKnow.
+  ///
+  /// In tr, this message translates to:
+  /// **'Bilmiyorum'**
+  String get exerciseDontKnow;
+
+  /// No description provided for @exerciseCheck.
+  ///
+  /// In tr, this message translates to:
+  /// **'Kontrol et'**
+  String get exerciseCheck;
+
+  /// No description provided for @exerciseScrambleTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Harf sırala'**
+  String get exerciseScrambleTitle;
+
+  /// No description provided for @exerciseScrambleHint.
+  ///
+  /// In tr, this message translates to:
+  /// **'Harfleri sırala'**
+  String get exerciseScrambleHint;
+
+  /// No description provided for @exerciseSentenceBuildTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Cümle kur'**
+  String get exerciseSentenceBuildTitle;
+
+  /// No description provided for @exerciseSentenceBuildHint.
+  ///
+  /// In tr, this message translates to:
+  /// **'Kelimelere dokunarak cümleyi kur'**
+  String get exerciseSentenceBuildHint;
+
+  /// No description provided for @exerciseSpeakTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Söyle'**
+  String get exerciseSpeakTitle;
+
+  /// No description provided for @exerciseSentenceSpeakTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Cümle telaffuz'**
+  String get exerciseSentenceSpeakTitle;
+
+  /// No description provided for @exerciseSpeakListening.
+  ///
+  /// In tr, this message translates to:
+  /// **'Dinliyorum'**
+  String get exerciseSpeakListening;
+
+  /// No description provided for @exerciseSpeakTapToStart.
+  ///
+  /// In tr, this message translates to:
+  /// **'Konuşmak için mikrofona dokun'**
+  String get exerciseSpeakTapToStart;
+
+  /// No description provided for @exerciseSpeakOptionalNote.
+  ///
+  /// In tr, this message translates to:
+  /// **'İsteğe bağlı, puan vermez'**
+  String get exerciseSpeakOptionalNote;
+
+  /// No description provided for @exerciseSpeakSkip.
+  ///
+  /// In tr, this message translates to:
+  /// **'Atla'**
+  String get exerciseSpeakSkip;
+
+  /// No description provided for @exerciseSpeakUnderstood.
+  ///
+  /// In tr, this message translates to:
+  /// **'Anlaşıldı'**
+  String get exerciseSpeakUnderstood;
+
+  /// No description provided for @exerciseSpeakNotMatched.
+  ///
+  /// In tr, this message translates to:
+  /// **'Tekrar deneyebilirsin'**
+  String get exerciseSpeakNotMatched;
+
+  /// No description provided for @exerciseSpeakHeard.
+  ///
+  /// In tr, this message translates to:
+  /// **'Duyduğum'**
+  String get exerciseSpeakHeard;
+
+  /// No description provided for @exerciseSpeakNoScore.
+  ///
+  /// In tr, this message translates to:
+  /// **'Puan vermez'**
+  String get exerciseSpeakNoScore;
+
+  /// No description provided for @exerciseSpeakRetry.
+  ///
+  /// In tr, this message translates to:
+  /// **'Tekrar söyle'**
+  String get exerciseSpeakRetry;
+
+  /// No description provided for @exerciseSpeakContinue.
+  ///
+  /// In tr, this message translates to:
+  /// **'Devam'**
+  String get exerciseSpeakContinue;
+
+  /// No description provided for @exerciseMicDeniedTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Mikrofon izni kapalı'**
+  String get exerciseMicDeniedTitle;
+
+  /// No description provided for @sessionRoundProgress.
+  ///
+  /// In tr, this message translates to:
+  /// **'Tur {round} · {current} / {total}'**
+  String sessionRoundProgress(int round, int current, int total);
+
+  /// No description provided for @sessionExamplesTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Örnek cümleler'**
+  String get sessionExamplesTitle;
+
+  /// No description provided for @sessionPauseLater.
+  ///
+  /// In tr, this message translates to:
+  /// **'Sonra devam'**
+  String get sessionPauseLater;
+
+  /// No description provided for @sessionResumeButton.
+  ///
+  /// In tr, this message translates to:
+  /// **'Devam et'**
+  String get sessionResumeButton;
+
+  /// No description provided for @sessionSummaryTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Oturum tamam'**
+  String get sessionSummaryTitle;
+
+  /// No description provided for @sessionSummarySubtitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'{count} kelime çalıştın'**
+  String sessionSummarySubtitle(int count);
+
+  /// No description provided for @sessionStageNew.
+  ///
+  /// In tr, this message translates to:
+  /// **'Yeni'**
+  String get sessionStageNew;
+
+  /// No description provided for @sessionStageReinforcing.
+  ///
+  /// In tr, this message translates to:
+  /// **'Pekişiyor'**
+  String get sessionStageReinforcing;
+
+  /// No description provided for @sessionStageMastered.
+  ///
+  /// In tr, this message translates to:
+  /// **'Oturmuş'**
+  String get sessionStageMastered;
+
+  /// No description provided for @sessionSummaryFinish.
+  ///
+  /// In tr, this message translates to:
+  /// **'Bitir'**
+  String get sessionSummaryFinish;
+
+  /// No description provided for @exercisePlaygroundTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Egzersiz deneme'**
+  String get exercisePlaygroundTitle;
+
+  /// No description provided for @exercisePlaygroundOpen.
+  ///
+  /// In tr, this message translates to:
+  /// **'Egzersizleri dene'**
+  String get exercisePlaygroundOpen;
+
   /// No description provided for @errorUnexpectedTitle.
   ///
   /// In tr, this message translates to:

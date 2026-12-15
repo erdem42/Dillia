@@ -98,6 +98,132 @@ class AppLocalizationsTr extends AppLocalizations {
   String get flashcardDone => 'Tamam';
 
   @override
+  String get exerciseWhichEnglish => 'İngilizcesi hangisi?';
+
+  @override
+  String get exerciseWhichTurkish => 'Türkçesi hangisi?';
+
+  @override
+  String get exerciseMatchingTitle => 'Eşleştirme';
+
+  @override
+  String exerciseMatchingRemaining(int count) {
+    return 'Kalan çift: $count';
+  }
+
+  @override
+  String get exerciseMatchingHint => 'Soldan bir kelime, sağdan anlamını seç';
+
+  @override
+  String get exerciseFillBlankTitle => 'Cümlede boşluk';
+
+  @override
+  String get exerciseTypingTitle => 'Yazma';
+
+  @override
+  String get exerciseTypingHint => 'İngilizce kelimeyi yaz';
+
+  @override
+  String get exerciseTypingEmptyWarning => 'Bir kelime yaz';
+
+  @override
+  String get exerciseDontKnow => 'Bilmiyorum';
+
+  @override
+  String get exerciseCheck => 'Kontrol et';
+
+  @override
+  String get exerciseScrambleTitle => 'Harf sırala';
+
+  @override
+  String get exerciseScrambleHint => 'Harfleri sırala';
+
+  @override
+  String get exerciseSentenceBuildTitle => 'Cümle kur';
+
+  @override
+  String get exerciseSentenceBuildHint => 'Kelimelere dokunarak cümleyi kur';
+
+  @override
+  String get exerciseSpeakTitle => 'Söyle';
+
+  @override
+  String get exerciseSentenceSpeakTitle => 'Cümle telaffuz';
+
+  @override
+  String get exerciseSpeakListening => 'Dinliyorum';
+
+  @override
+  String get exerciseSpeakTapToStart => 'Konuşmak için mikrofona dokun';
+
+  @override
+  String get exerciseSpeakOptionalNote => 'İsteğe bağlı, puan vermez';
+
+  @override
+  String get exerciseSpeakSkip => 'Atla';
+
+  @override
+  String get exerciseSpeakUnderstood => 'Anlaşıldı';
+
+  @override
+  String get exerciseSpeakNotMatched => 'Tekrar deneyebilirsin';
+
+  @override
+  String get exerciseSpeakHeard => 'Duyduğum';
+
+  @override
+  String get exerciseSpeakNoScore => 'Puan vermez';
+
+  @override
+  String get exerciseSpeakRetry => 'Tekrar söyle';
+
+  @override
+  String get exerciseSpeakContinue => 'Devam';
+
+  @override
+  String get exerciseMicDeniedTitle => 'Mikrofon izni kapalı';
+
+  @override
+  String sessionRoundProgress(int round, int current, int total) {
+    return 'Tur $round · $current / $total';
+  }
+
+  @override
+  String get sessionExamplesTitle => 'Örnek cümleler';
+
+  @override
+  String get sessionPauseLater => 'Sonra devam';
+
+  @override
+  String get sessionResumeButton => 'Devam et';
+
+  @override
+  String get sessionSummaryTitle => 'Oturum tamam';
+
+  @override
+  String sessionSummarySubtitle(int count) {
+    return '$count kelime çalıştın';
+  }
+
+  @override
+  String get sessionStageNew => 'Yeni';
+
+  @override
+  String get sessionStageReinforcing => 'Pekişiyor';
+
+  @override
+  String get sessionStageMastered => 'Oturmuş';
+
+  @override
+  String get sessionSummaryFinish => 'Bitir';
+
+  @override
+  String get exercisePlaygroundTitle => 'Egzersiz deneme';
+
+  @override
+  String get exercisePlaygroundOpen => 'Egzersizleri dene';
+
+  @override
   String get errorUnexpectedTitle => 'Bir şey ters gitti';
 
   @override

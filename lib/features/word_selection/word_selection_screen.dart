@@ -7,6 +7,7 @@ import '../../core/database/database_providers.dart';
 import '../../core/quota/debug_premium_override.dart';
 import '../../core/theme/app_colors.dart';
 import '../../l10n/app_localizations.dart';
+import '../first_learning/first_learning_session_screen.dart';
 import 'flashcard_screen.dart';
 import 'word_selection_controller.dart';
 
@@ -64,7 +65,20 @@ class WordSelectionScreen extends ConsumerWidget {
                   const Spacer(),
                   OutlinedButton(
                     key: const Key('word_selection_done_button'),
-                    onPressed: () => Navigator.of(context).pop(),
+                    onPressed: () async {
+                      final words = wordsAsync.asData?.value;
+                      if (selection.queuedCount > 0 && words != null) {
+                        await launchFirstLearningSession(
+                          context: context,
+                          ref: ref,
+                          groupWordIds: selection.queuedWordIds,
+                          allWords: words,
+                        );
+                        if (context.mounted) Navigator.of(context).pop();
+                      } else {
+                        Navigator.of(context).pop();
+                      }
+                    },
                     style: OutlinedButton.styleFrom(
                       shape: const StadiumBorder(),
                       padding: const EdgeInsets.symmetric(
