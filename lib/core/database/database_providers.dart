@@ -7,6 +7,8 @@ import '../quota/quota_repository.dart';
 import '../repositories/content_repository.dart';
 import '../repositories/first_learning_repository.dart';
 import '../repositories/review_repository.dart';
+import '../repositories/review_session_repository.dart';
+import '../repositories/user_words_repository.dart';
 import 'content_database.dart';
 import 'user_database.dart';
 
@@ -51,6 +53,30 @@ final firstLearningRepositoryProvider = Provider<FirstLearningRepository>(
     ref.watch(userDatabaseProvider),
     ref.watch(appConfigProvider),
   ),
+);
+
+final reviewSessionRepositoryProvider = Provider<ReviewSessionRepository>(
+  (ref) => ReviewSessionRepository(
+    ref.watch(userDatabaseProvider),
+    ref.watch(appConfigProvider),
+  ),
+);
+
+final userWordsRepositoryProvider = Provider<UserWordsRepository>(
+  (ref) => UserWordsRepository(
+    ref.watch(userDatabaseProvider),
+    ref.watch(appConfigProvider),
+  ),
+);
+
+final homeDashboardStatsProvider = FutureProvider<HomeDashboardStats>(
+  (ref) => ref
+      .watch(reviewSessionRepositoryProvider)
+      .loadHomeStats(nowLocal: DateTime.now()),
+);
+
+final userListSummariesProvider = FutureProvider<List<UserListSummary>>(
+  (ref) => ref.watch(userWordsRepositoryProvider).getListSummaries(),
 );
 
 /// Sistem kelimelerinin toplam sayısı (`content.db` üzerinden).

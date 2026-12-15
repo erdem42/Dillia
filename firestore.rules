@@ -1,0 +1,110 @@
+rules_version = '2';
+
+// Dillia Firestore Güvenlik Kuralları (Master Spec bölüm 16, 20, 22)
+// - Kullanıcı sadece kendi users/{uid} altını okuyabilir/yazabilir.
+// - Tekrar olayları sadece oluşturulur (güncelleme ve silme yasak).
+// - Premium veya rol alanı kesinlikle yoktur.
+// - Sistem içeriğine istemciden yazma yoktur.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isOwner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    function hasNoForbiddenFields(data) {
+      return !('premium' in data)
+          && !('isPremium' in data)
+          && !('role' in data)
+          && !('admin' in data)
+          && !('kullanici_id' in data);
+    }
+
+    function isValidEvent(data, olayId) {
+      let allowed = [
+        'olay_id', 'cihaz_id', 'cihaz_sira', 'cihaz_zamani', 'yerel_gun',
+        'sunucu_zamani', 'kelime_id', 'kaynak', 'tur', 'egzersiz',
+        'sonuc', 'fsrs_notu', 'fsrs_surumu'
+      ];
+      return data.keys().hasOnly(allowed)
+          && hasNoForbiddenFields(data)
+          && data.olay_id is string && data.olay_id == olayId && data.olay_id.size() <= 64
+          && data.cihaz_id is string && data.cihaz_id.size() > 0 && data.cihaz_id.size() <= 64
+          && data.cihaz_sira is int && data.cihaz_sira >= 1
+          && data.cihaz_zamani is int
+          && data.yerel_gun is string && data.yerel_gun.size() == 10
+          && data.tur in ['ilk_ogrenme_tamam', 'tekrar', 'reklam_odulu']
+          && (!('kelime_id' in data) || data.kelime_id == null || (data.kelime_id is string && data.kelime_id.size() <= 64))
+          && (!('kaynak' in data) || data.kaynak == null || data.kaynak in ['sistem', 'kendi'])
+          && (!('sonuc' in data) || data.sonuc == null || data.sonuc in ['dogru', 'yanlis', 'bilmiyorum'])
+          && (!('fsrs_notu' in data) || data.fsrs_notu == null || data.fsrs_notu in ['good', 'again']);
+    }
+
+    function isValidUserWord(data) {
+      let allowed = [
+        'id', 'liste_id', 'en', 'tr', 'ornek_en', 'ornek_tr',
+        'olusturma_zamani', 'guncelleme_zamani', 'silindi'
+      ];
+      return data.keys().hasOnly(allowed)
+          && hasNoForbiddenFields(data)
+          && data.id is string && data.id.size() <= 64
+          && data.en is string && data.en.size() > 0 && data.en.size() <= 60
+          && data.tr is string && data.tr.size() > 0 && data.tr.size() <= 60
+          && (!('ornek_en' in data) || data.ornek_en == null || (data.ornek_en is string && data.ornek_en.size() <= 200))
+          && (!('ornek_tr' in data) || data.ornek_tr == null || (data.ornek_tr is string && data.ornek_tr.size() <= 200))
+          && data.guncelleme_zamani is int
+          && data.silindi is bool;
+    }
+
+    function isValidUserList(data) {
+      let allowed = ['id', 'ad', 'olusturma_zamani', 'guncelleme_zamani', 'silindi'];
+      return data.keys().hasOnly(allowed)
+          && hasNoForbiddenFields(data)
+          && data.id is string && data.id.size() <= 64
+          && data.ad is string && data.ad.size() > 0 && data.ad.size() <= 60
+          && data.guncelleme_zamani is int
+          && data.silindi is bool;
+    }
+
+    match /users/{uid} {
+      allow read, delete: if isOwner(uid);
+      allow create, update: if isOwner(uid)
+          && request.resource.data.keys().hasOnly(['olusturma_zamani', 'destek_dili'])
+          && hasNoForbiddenFields(request.resource.data);
+
+      // Tekrar olayları: SADECE oluşturma. Güncelleme ve silme yasak.
+      match /olaylar/{olayId} {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) && isValidEvent(request.resource.data, olayId);
+        allow update, delete: if false;
+      }
+
+      // Kendi kelimeleri (sadece metin; yerel ses/görsel yolları yok)
+      match /kelimeler/{wordId} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid) && isValidUserWord(request.resource.data);
+      }
+
+      // Listeler
+      match /listeler/{listId} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid) && isValidUserList(request.resource.data);
+      }
+
+      // Ayarlar
+      match /ayarlar/{key} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+            && request.resource.data.keys().hasOnly(['anahtar', 'deger', 'guncelleme_zamani'])
+            && hasNoForbiddenFields(request.resource.data)
+            && request.resource.data.deger is string
+            && request.resource.data.deger.size() <= 500;
+      }
+    }
+
+    // Diğer tüm yollar kapalı
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
