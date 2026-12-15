@@ -6,11 +6,11 @@ import 'sync_service.dart';
 /// Tüm yazımlar yalnızca `users/{uid}` altına yapılır.
 class FirestoreCloudSyncStore implements CloudSyncStore {
   FirestoreCloudSyncStore({FirebaseFirestore? firestore})
-      : _firestore = firestore;
+      : _instance = firestore;
 
-  final FirebaseFirestore? _firestore;
+  final FirebaseFirestore? _instance;
 
-  FirebaseFirestore get _db => _firestore ?? FirebaseFirestore.instance;
+  FirebaseFirestore get _db => _instance ?? FirebaseFirestore.instance;
 
   DocumentReference<Map<String, dynamic>> _userDoc(String uid) =>
       _db.collection('users').doc(uid);

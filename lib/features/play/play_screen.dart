@@ -6,6 +6,7 @@ import '../../core/database/database_providers.dart';
 import '../../core/quota/local_day.dart';
 import '../../core/repositories/review_repository.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/widgets/photo_slide_switcher.dart';
 import '../exercises/matching_screen.dart';
 import '../exercises/speak_screen.dart';
 import '../exercises/speech_service.dart';
@@ -457,11 +458,13 @@ class _SpeakPlaySessionPageState extends State<_SpeakPlaySessionPage> {
         title: Text('Telaffuz kontrol · ${_index + 1} / ${widget.words.length}'),
       ),
       body: SafeArea(
-        child: KeyedSubtree(
-          key: ValueKey('play_speak_${word.id}_$_index'),
-          child: SpeakExercise(
-            promptText: word.en,
-            onCompleted: _next,
+        child: PhotoSlideSwitcher(
+          child: KeyedSubtree(
+            key: ValueKey('play_speak_${word.id}_$_index'),
+            child: SpeakExercise(
+              promptText: word.en,
+              onCompleted: _next,
+            ),
           ),
         ),
       ),

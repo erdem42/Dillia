@@ -74,7 +74,7 @@ void main() {
 
     expect(find.byKey(const Key('screen_flashcard')), findsOneWidget);
     expect(find.text('coffee'), findsOneWidget);
-    expect(find.text('Türkçesi için dokun'), findsOneWidget);
+    expect(find.text('Türkçesi için dokun'), findsAtLeastNWidgets(1));
 
     // Dinle dugmesi telaffuzu calar.
     await tester.tap(find.byKey(const Key('flashcard_listen_button')));

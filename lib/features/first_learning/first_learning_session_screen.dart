@@ -3,13 +3,13 @@ import 'dart:math';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/config/app_config_provider.dart';
 import '../../core/database/content_database.dart';
 import '../../core/database/database_providers.dart';
 import '../../core/learning/distractor_picker.dart';
 import '../../core/learning/first_learning_session.dart';
 import '../../core/repositories/review_repository.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/widgets/photo_slide_switcher.dart';
 import '../../l10n/app_localizations.dart';
 import '../exercises/matching_screen.dart';
 import '../exercises/multiple_choice_screen.dart';
@@ -125,7 +125,6 @@ class _FirstLearningSessionScreenState
     }
 
     final l10n = AppLocalizations.of(context);
-    final transitionDuration = ref.watch(appConfigProvider).soruGecis;
 
     final headerText = switch (_progress.round) {
       FirstLearningRound.tur1Choice2 => l10n.sessionRoundProgress(
@@ -201,18 +200,7 @@ class _FirstLearningSessionScreenState
             ),
             const SizedBox(height: 8),
             Expanded(
-              child: AnimatedSwitcher(
-                duration: transitionDuration,
-                transitionBuilder: (child, anim) => FadeTransition(
-                  opacity: anim,
-                  child: SlideTransition(
-                    position: Tween<Offset>(
-                      begin: const Offset(0.08, 0),
-                      end: Offset.zero,
-                    ).animate(anim),
-                    child: child,
-                  ),
-                ),
+              child: PhotoSlideSwitcher(
                 child: KeyedSubtree(
                   key: ValueKey('step_${_progress.round.name}_$_stepNonce'),
                   child: _buildCurrentExercise(),

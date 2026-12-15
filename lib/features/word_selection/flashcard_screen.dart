@@ -1,9 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/config/app_config_provider.dart';
 import '../../core/database/content_database.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/widgets/photo_slide_switcher.dart';
 import '../../l10n/app_localizations.dart';
 import 'pronunciation_player.dart';
 
@@ -45,7 +45,10 @@ class _FlashcardScreenState extends ConsumerState<FlashcardScreen> {
         ? widget.words!
         : [widget.word];
     _currentIndex = widget.initialIndex.clamp(0, _deck.length - 1);
-    _pageController = PageController(initialPage: _currentIndex);
+    _pageController = PageController(
+      initialPage: _currentIndex,
+      viewportFraction: _deck.length > 1 ? 0.92 : 1.0,
+    );
   }
 
   @override
@@ -65,40 +68,48 @@ class _FlashcardScreenState extends ConsumerState<FlashcardScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final flipDuration = ref.watch(appConfigProvider).soruGecis;
     final activeWord = _deck[_currentIndex];
 
     return Scaffold(
       key: const Key('screen_flashcard'),
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+          padding: const EdgeInsets.fromLTRB(0, 12, 0, 20),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                children: [
-                  IconButton(
-                    key: const Key('flashcard_close_button'),
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.close, color: AppColors.textPrimary),
-                  ),
-                  const Spacer(),
-                  if (_deck.length > 1)
-                    Text(
-                      '${_currentIndex + 1} / ${_deck.length}',
-                      style: const TextStyle(
-                        color: AppColors.textSecondary,
-                        fontWeight: FontWeight.w600,
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Row(
+                  children: [
+                    IconButton(
+                      key: const Key('flashcard_close_button'),
+                      onPressed: () => Navigator.of(context).pop(),
+                      icon: const Icon(
+                        Icons.close,
+                        color: AppColors.textPrimary,
                       ),
                     ),
-                ],
+                    const Spacer(),
+                    if (_deck.length > 1)
+                      Text(
+                        '${_currentIndex + 1} / ${_deck.length}',
+                        style: const TextStyle(
+                          color: AppColors.textSecondary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                  ],
+                ),
               ),
               const SizedBox(height: 8),
               Expanded(
                 child: PageView.builder(
                   key: const Key('flashcard_page_view'),
                   controller: _pageController,
+                  physics: const BouncingScrollPhysics(
+                    parent: PageScrollPhysics(),
+                  ),
                   itemCount: _deck.length,
                   onPageChanged: (index) =>
                       setState(() => _currentIndex = index),
@@ -108,69 +119,50 @@ class _FlashcardScreenState extends ConsumerState<FlashcardScreen> {
                     final hasVisual =
                         word.gorselTip != null && word.gorsel != null;
 
-                    return GestureDetector(
-                      key: index == _currentIndex
-                          ? const Key('flashcard_card')
-                          : Key('flashcard_card_$index'),
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () => _toggleFlip(index),
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: AppColors.card,
-                          borderRadius: BorderRadius.circular(24),
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.all(20),
-                          child: Column(
-                            children: [
-                              if (hasVisual)
-                                Expanded(
-                                  flex: 6,
-                                  child: _VisualBox(
-                                    gorselTip: word.gorselTip!,
-                                    gorsel: word.gorsel!,
+                    return Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: _deck.length > 1 ? 8 : 20,
+                      ),
+                      child: GestureDetector(
+                        key: index == _currentIndex
+                            ? const Key('flashcard_card')
+                            : Key('flashcard_card_$index'),
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => _toggleFlip(index),
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: AppColors.card,
+                            borderRadius: BorderRadius.circular(24),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.all(20),
+                            child: Column(
+                              children: [
+                                if (hasVisual)
+                                  Expanded(
+                                    flex: 6,
+                                    child: _VisualBox(
+                                      gorselTip: word.gorselTip!,
+                                      gorsel: word.gorsel!,
+                                    ),
                                   ),
-                                ),
-                              Expanded(
-                                flex: hasVisual ? 4 : 10,
-                                child: ClipRect(
-                                  child: Center(
-                                    child: AnimatedSwitcher(
-                                      duration: flipDuration,
-                                      switchInCurve: Curves.easeOutCubic,
-                                      switchOutCurve: Curves.easeInCubic,
-                                      transitionBuilder: (child, animation) {
-                                        final isIncoming =
-                                            child.key == ValueKey(isFlipped);
-                                        final beginOffset = isIncoming
-                                            ? const Offset(0.35, 0)
-                                            : const Offset(-0.35, 0);
-                                        return FadeTransition(
-                                          opacity: animation,
-                                          child: SlideTransition(
-                                            position: Tween<Offset>(
-                                              begin: beginOffset,
-                                              end: Offset.zero,
-                                            ).animate(animation),
-                                            child: child,
-                                          ),
-                                        );
-                                      },
-                                      child: KeyedSubtree(
-                                        key: ValueKey(isFlipped),
-                                        child: isFlipped
-                                            ? _CardBackContent(word: word)
-                                            : _CardFrontContent(
-                                                englishWord: word.en,
-                                                tapHint:
-                                                    l10n.flashcardTapToFlip,
-                                              ),
-                                      ),
+                                Expanded(
+                                  flex: hasVisual ? 4 : 10,
+                                  child: PhotoSlideSwitcher(
+                                    reverse: !isFlipped,
+                                    child: Center(
+                                      key: ValueKey('face_${index}_$isFlipped'),
+                                      child: isFlipped
+                                          ? _CardBackContent(word: word)
+                                          : _CardFrontContent(
+                                              englishWord: word.en,
+                                              tapHint: l10n.flashcardTapToFlip,
+                                            ),
                                     ),
                                   ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                       ),
@@ -179,30 +171,33 @@ class _FlashcardScreenState extends ConsumerState<FlashcardScreen> {
                 ),
               ),
               const SizedBox(height: 16),
-              Row(
-                children: [
-                  Expanded(
-                    child: SizedBox(
-                      height: 56,
-                      child: OutlinedButton.icon(
-                        key: const Key('flashcard_listen_button'),
-                        onPressed: () => ref
-                            .read(pronunciationPlayerProvider)
-                            .speakEnglish(activeWord.en),
-                        icon: const Icon(Icons.volume_up_outlined, size: 20),
-                        label: Text(l10n.flashcardListen),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: SizedBox(
+                        height: 56,
+                        child: OutlinedButton.icon(
+                          key: const Key('flashcard_listen_button'),
+                          onPressed: () => ref
+                              .read(pronunciationPlayerProvider)
+                              .speakEnglish(activeWord.en),
+                          icon: const Icon(Icons.volume_up_outlined, size: 20),
+                          label: Text(l10n.flashcardListen),
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: FilledButton(
-                      key: const Key('flashcard_done_button'),
-                      onPressed: () => Navigator.of(context).pop(),
-                      child: Text(l10n.flashcardDone),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: FilledButton(
+                        key: const Key('flashcard_done_button'),
+                        onPressed: () => Navigator.of(context).pop(),
+                        child: Text(l10n.flashcardDone),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ],
           ),

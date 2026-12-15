@@ -13,6 +13,7 @@ import '../../core/learning/review_session.dart';
 import '../../core/learning/word_state.dart';
 import '../../core/repositories/review_repository.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/widgets/photo_slide_switcher.dart';
 import '../../l10n/app_localizations.dart';
 import '../exercises/fill_in_blank_screen.dart';
 import '../exercises/letter_scramble_screen.dart';
@@ -185,23 +186,25 @@ class _ReviewSessionScreenState extends ConsumerState<ReviewSessionScreen> {
                 ),
               ),
             Expanded(
-              child: KeyedSubtree(
-                key: ValueKey('review_$_stepNonce'),
-                child: _showingMidMatching
-                    ? MatchingExercise(
-                        words: _session.completedWordIds
-                            .map((id) => _wordMap[id])
-                            .whereType<ContentWord>()
-                            .take(5)
-                            .toList(),
-                        onCompleted: () => setState(() {
-                          _showingMidMatching = false;
-                          _stepNonce++;
-                        }),
-                      )
-                    : (word != null
-                        ? _buildExerciseForWord(word)
-                        : const SizedBox.shrink()),
+              child: PhotoSlideSwitcher(
+                child: KeyedSubtree(
+                  key: ValueKey('review_$_stepNonce'),
+                  child: _showingMidMatching
+                      ? MatchingExercise(
+                          words: _session.completedWordIds
+                              .map((id) => _wordMap[id])
+                              .whereType<ContentWord>()
+                              .take(5)
+                              .toList(),
+                          onCompleted: () => setState(() {
+                            _showingMidMatching = false;
+                            _stepNonce++;
+                          }),
+                        )
+                      : (word != null
+                          ? _buildExerciseForWord(word)
+                          : const SizedBox.shrink()),
+                ),
               ),
             ),
           ],
