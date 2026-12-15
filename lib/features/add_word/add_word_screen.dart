@@ -8,9 +8,13 @@ import '../../core/theme/app_colors.dart';
 import '../../core/widgets/screen_title.dart';
 import '../../l10n/app_localizations.dart';
 
-/// Kelime ekle sekmesi (P12, çizim: sayfa 3).
-/// Elle ekleme: İngilizce, Türkçe, isteğe bağlı örnek cümle.
-/// Uzunluk sınırı: kelime 60, cümle 200 karakter (`AppConfig`'den).
+/// Kelime ekle sekmesi (çizim: ekran çizimleri MVP, sayfa 3).
+///
+/// - En üstte büyük "Kelime ekle" başlığı.
+/// - Altında "Eklenecek liste" iki satırlı kartı (sağda aşağı ok).
+/// - Dışarıdan üst etiketli, yuvarlatılmış 3 yazı alanı:
+///   İngilizce, Türkçe, Örnek cümle (isteğe bağlı).
+/// - Altında bilgilendirme notu ve en altta tam genişlikte turkuaz "Ekle" düğmesi.
 class AddWordScreen extends ConsumerStatefulWidget {
   const AddWordScreen({super.key});
 
@@ -34,10 +38,103 @@ class _AddWordScreenState extends ConsumerState<AddWordScreen> {
     super.dispose();
   }
 
-  Future<void> _submit() async {
+  Future<void> _openListPicker(List<UserListSummary> lists) async {
+    final chosen = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: AppColors.card,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Eklenecek liste',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 12),
+              if (lists.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 12),
+                  child: Text(
+                    'Henüz listen yok. Aşağıdan yeni liste oluşturabilirsin.',
+                    style: TextStyle(color: AppColors.textSecondary),
+                  ),
+                )
+              else
+                for (final s in lists)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                      s.list.ad,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    trailing: s.list.id == _selectedListId
+                        ? const Icon(Icons.check, color: AppColors.accentLight)
+                        : null,
+                    onTap: () => Navigator.of(ctx).pop(s.list.id),
+                  ),
+              const SizedBox(height: 8),
+              OutlinedButton(
+                onPressed: () => Navigator.of(ctx).pop('__new__'),
+                child: const Text('+ Yeni liste'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    if (!mounted || chosen == null) return;
+    if (chosen == '__new__') {
+      await _createNewList();
+    } else {
+      setState(() => _selectedListId = chosen);
+    }
+  }
+
+  Future<void> _createNewList() async {
+    final ctrl = TextEditingController();
+    final name = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.card,
+        title: const Text('Yeni liste'),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          decoration: const InputDecoration(hintText: 'Liste adı'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Vazgeç'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(ctrl.text),
+            child: const Text('Oluştur'),
+          ),
+        ],
+      ),
+    );
+    if (name == null || name.trim().isEmpty) return;
+    final created = await ref.read(userWordsRepositoryProvider).createList(name);
+    ref.invalidate(userListSummariesProvider);
+    if (mounted) setState(() => _selectedListId = created.id);
+  }
+
+  Future<void> _submit(List<UserListSummary> lists) async {
+    final effectiveListId = lists.any((l) => l.list.id == _selectedListId)
+        ? _selectedListId
+        : (lists.isNotEmpty ? lists.first.list.id : null);
+
     try {
       await ref.read(userWordsRepositoryProvider).addWord(
-            listeId: _selectedListId,
+            listeId: effectiveListId,
             en: _enCtrl.text,
             tr: _trCtrl.text,
             ornekEn: _exampleCtrl.text.trim().isEmpty
@@ -78,8 +175,10 @@ class _AddWordScreenState extends ConsumerState<AddWordScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final config = ref.watch(appConfigProvider);
-    final listsAsync = ref.watch(userListSummariesProvider);
-    final lists = listsAsync.asData?.value ?? const [];
+    final lists = ref.watch(userListSummariesProvider).asData?.value ?? const [];
+
+    final selectedList = lists.where((l) => l.list.id == _selectedListId).firstOrNull ??
+        lists.firstOrNull;
 
     return SafeArea(
       key: const Key('screen_add_word'),
@@ -93,65 +192,82 @@ class _AddWordScreenState extends ConsumerState<AddWordScreen> {
             Expanded(
               child: ListView(
                 children: [
-                  if (lists.isNotEmpty) ...[
-                    DropdownButtonFormField<String>(
-                      initialValue: lists.any((l) => l.list.id == _selectedListId)
-                          ? _selectedListId
-                          : lists.first.list.id,
-                      decoration: const InputDecoration(
-                        labelText: 'Eklenecek liste',
-                        filled: true,
-                        fillColor: AppColors.card,
+                  // Eklenecek liste kartı (çizim sayfa 3)
+                  Material(
+                    color: AppColors.card,
+                    borderRadius: BorderRadius.circular(16),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      key: const Key('add_word_list_picker'),
+                      onTap: () => _openListPicker(lists),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 14,
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text(
+                                    'Eklenecek liste',
+                                    style: TextStyle(
+                                      color: AppColors.textSecondary,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    selectedList?.list.ad ?? 'Liste seç',
+                                    style: const TextStyle(
+                                      color: AppColors.textPrimary,
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const Icon(
+                              Icons.keyboard_arrow_down,
+                              color: AppColors.textSecondary,
+                            ),
+                          ],
+                        ),
                       ),
-                      items: [
-                        for (final s in lists)
-                          DropdownMenuItem(
-                            value: s.list.id,
-                            child: Text(s.list.ad),
-                          ),
-                      ],
-                      onChanged: (v) => setState(() => _selectedListId = v),
                     ),
-                    const SizedBox(height: 16),
-                  ],
-                  TextField(
-                    key: const Key('add_word_en_input'),
+                  ),
+                  const SizedBox(height: 20),
+                  _LabeledInput(
+                    fieldKey: const Key('add_word_en_input'),
+                    label: 'İngilizce',
                     controller: _enCtrl,
                     maxLength: config.kelimeMaxKarakter,
-                    decoration: const InputDecoration(
-                      labelText: 'İngilizce',
-                      filled: true,
-                      fillColor: AppColors.card,
-                    ),
+                    autocorrect: false,
                   ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    key: const Key('add_word_tr_input'),
+                  const SizedBox(height: 18),
+                  _LabeledInput(
+                    fieldKey: const Key('add_word_tr_input'),
+                    label: 'Türkçe',
                     controller: _trCtrl,
                     maxLength: config.kelimeMaxKarakter,
-                    decoration: const InputDecoration(
-                      labelText: 'Türkçe',
-                      filled: true,
-                      fillColor: AppColors.card,
-                    ),
                   ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    key: const Key('add_word_example_input'),
+                  const SizedBox(height: 18),
+                  _LabeledInput(
+                    fieldKey: const Key('add_word_example_input'),
+                    label: 'Örnek cümle (isteğe bağlı)',
                     controller: _exampleCtrl,
                     maxLength: config.cumleMaxKarakter,
-                    decoration: const InputDecoration(
-                      labelText: 'Örnek cümle (isteğe bağlı)',
-                      filled: true,
-                      fillColor: AppColors.card,
-                    ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 16),
                   const Text(
                     'Görsel ve ses sonra kelimenin kartından eklenir.\nEklersen daha çok egzersiz açılır.',
                     style: TextStyle(
                       color: AppColors.textSecondary,
-                      fontSize: 13,
+                      fontSize: 13.5,
+                      height: 1.45,
                     ),
                   ),
                   if (_feedback != null) ...[
@@ -168,14 +284,88 @@ class _AddWordScreenState extends ConsumerState<AddWordScreen> {
                 ],
               ),
             ),
+            const SizedBox(height: 12),
             FilledButton(
               key: const Key('add_word_submit_button'),
-              onPressed: _submit,
+              onPressed: () => _submit(lists),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(56),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(18),
+                ),
+              ),
               child: const Text('Ekle'),
             ),
           ],
         ),
       ),
+    );
+  }
+}
+
+class _LabeledInput extends StatelessWidget {
+  const _LabeledInput({
+    required this.fieldKey,
+    required this.label,
+    required this.controller,
+    required this.maxLength,
+    this.autocorrect = true,
+  });
+
+  final Key fieldKey;
+  final String label;
+  final TextEditingController controller;
+  final int maxLength;
+  final bool autocorrect;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(
+            color: AppColors.textSecondary,
+            fontSize: 14,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+        const SizedBox(height: 8),
+        TextField(
+          key: fieldKey,
+          controller: controller,
+          maxLength: maxLength,
+          autocorrect: autocorrect,
+          buildCounter: (
+            _, {
+            required int currentLength,
+            required bool isFocused,
+            required int? maxLength,
+          }) =>
+              null,
+          style: const TextStyle(
+            color: AppColors.textPrimary,
+            fontSize: 17,
+          ),
+          decoration: InputDecoration(
+            filled: true,
+            fillColor: AppColors.card,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: 16,
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(color: AppColors.divider),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(color: AppColors.accent, width: 1.8),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
