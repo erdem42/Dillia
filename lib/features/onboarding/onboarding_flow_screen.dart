@@ -44,31 +44,49 @@ enum _Step {
 class _OnboardingFlowScreenState extends State<OnboardingFlowScreen> {
   _Step _step = _Step.welcome;
   String _reminderHour = '20:00';
+  String? _authError;
 
   Future<void> _trySignUp() async {
+    setState(() => _authError = null);
     if (widget.onGoogleSignUp == null) {
       setState(() => _step = _Step.howItWorks);
       return;
     }
-    final created = await widget.onGoogleSignUp!();
-    if (!mounted) return;
-    setState(
-      () => _step = created ? _Step.howItWorks : _Step.accountExists,
-    );
+    try {
+      final created = await widget.onGoogleSignUp!();
+      if (!mounted) return;
+      setState(
+        () => _step = created ? _Step.howItWorks : _Step.accountExists,
+      );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _authError = 'Giriş yapılamadı. Tekrar dene.');
+    }
   }
 
   Future<void> _trySignIn() async {
-    setState(() => _step = _Step.loadingProgress);
+    setState(() {
+      _authError = null;
+      _step = _Step.loadingProgress;
+    });
     if (widget.onGoogleSignIn == null) {
       widget.onComplete();
       return;
     }
-    final found = await widget.onGoogleSignIn!();
-    if (!mounted) return;
-    if (found) {
-      widget.onComplete();
-    } else {
-      setState(() => _step = _Step.accountNotFound);
+    try {
+      final found = await widget.onGoogleSignIn!();
+      if (!mounted) return;
+      if (found) {
+        widget.onComplete();
+      } else {
+        setState(() => _step = _Step.accountNotFound);
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _step = _Step.signIn;
+        _authError = 'Giriş yapılamadı. Tekrar dene.';
+      });
     }
   }
 
@@ -222,6 +240,14 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen> {
             style: TextStyle(color: AppColors.textSecondary),
           ),
           const Spacer(),
+          if (_authError != null) ...[
+            Text(
+              _authError!,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: AppColors.wrong),
+            ),
+            const SizedBox(height: 12),
+          ],
           SizedBox(
             height: 54,
             child: OutlinedButton(
@@ -309,6 +335,14 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen> {
             style: TextStyle(color: AppColors.textSecondary),
           ),
           const Spacer(),
+          if (_authError != null) ...[
+            Text(
+              _authError!,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: AppColors.wrong),
+            ),
+            const SizedBox(height: 12),
+          ],
           SizedBox(
             height: 54,
             child: OutlinedButton(

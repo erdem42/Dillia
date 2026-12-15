@@ -1,3 +1,4 @@
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -32,6 +33,12 @@ Future<void> main() async {
   // Tam ekran hata sayfasını AppErrorBoundary gösterir.
   ErrorWidget.builder =
       (_) => const ColoredBox(color: AppColors.background);
+
+  // Firebase yapılandırma dosyası (google-services.json) varsa başlat;
+  // yoksa uygulama offline-first olarak çalışmaya devam eder.
+  try {
+    await Firebase.initializeApp();
+  } catch (_) {}
 
   final config = await AppConfig.load(rootBundle);
   final supportDir = await getApplicationSupportDirectory();

@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/auth/google_auth_service.dart';
 import '../../core/quota/debug_premium_override.dart';
 import '../../core/theme/app_colors.dart';
 import '../../l10n/app_localizations.dart';
@@ -64,6 +65,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         onPressed: () => Navigator.of(context).push(
                           MaterialPageRoute<void>(
                             builder: (_) => OnboardingFlowScreen(
+                              onGoogleSignUp: () => ref
+                                  .read(googleAuthServiceProvider)
+                                  .signUpWithGoogle(),
+                              onGoogleSignIn: () => ref
+                                  .read(googleAuthServiceProvider)
+                                  .signInExistingWithGoogle(),
                               onComplete: () => Navigator.of(context).pop(),
                             ),
                           ),
@@ -81,6 +88,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         onPressed: () => Navigator.of(context).push(
                           MaterialPageRoute<void>(
                             builder: (_) => OnboardingFlowScreen(
+                              onGoogleSignUp: () => ref
+                                  .read(googleAuthServiceProvider)
+                                  .signUpWithGoogle(),
+                              onGoogleSignIn: () => ref
+                                  .read(googleAuthServiceProvider)
+                                  .signInExistingWithGoogle(),
                               onComplete: () => Navigator.of(context).pop(),
                             ),
                           ),
