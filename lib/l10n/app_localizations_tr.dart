@@ -42,6 +42,62 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
+  String get newWordsSectionTitle => 'Yeni kelimeler';
+
+  @override
+  String get systemWordsRowTitle => 'Sistem';
+
+  @override
+  String quotaBadge(int remaining, int total) {
+    return 'Hak $remaining / $total';
+  }
+
+  @override
+  String get quotaUnlimited => 'Sınırsız';
+
+  @override
+  String get actionStart => 'Başla';
+
+  @override
+  String get wordSelectionUndo => 'Geri';
+
+  @override
+  String get wordSelectionDone => 'Bitti';
+
+  @override
+  String wordSelectionSelectedCount(int count) {
+    return 'Seçilen $count';
+  }
+
+  @override
+  String wordSelectionRemainingQuota(int count) {
+    return 'Kalan hak $count';
+  }
+
+  @override
+  String get wordSelectionQuotaFullTitle =>
+      'Bugünlük hakkın doldu. Yeni kelimeler yarın açılır.';
+
+  @override
+  String get wordSelectionQuotaFullSubtitle =>
+      'Biliyorum ile kelimeleri yine de atlayabilirsin.';
+
+  @override
+  String get wordSelectionKnow => 'Biliyorum';
+
+  @override
+  String get wordSelectionLearn => 'Öğren';
+
+  @override
+  String get flashcardTapToFlip => 'Türkçesi için dokun';
+
+  @override
+  String get flashcardListen => 'Dinle';
+
+  @override
+  String get flashcardDone => 'Tamam';
+
+  @override
   String get errorUnexpectedTitle => 'Bir şey ters gitti';
 
   @override

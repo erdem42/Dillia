@@ -151,6 +151,102 @@ abstract class AppLocalizations {
   /// **'{count} kelime'**
   String systemWordsCount(int count);
 
+  /// No description provided for @newWordsSectionTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Yeni kelimeler'**
+  String get newWordsSectionTitle;
+
+  /// No description provided for @systemWordsRowTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Sistem'**
+  String get systemWordsRowTitle;
+
+  /// No description provided for @quotaBadge.
+  ///
+  /// In tr, this message translates to:
+  /// **'Hak {remaining} / {total}'**
+  String quotaBadge(int remaining, int total);
+
+  /// No description provided for @quotaUnlimited.
+  ///
+  /// In tr, this message translates to:
+  /// **'Sınırsız'**
+  String get quotaUnlimited;
+
+  /// No description provided for @actionStart.
+  ///
+  /// In tr, this message translates to:
+  /// **'Başla'**
+  String get actionStart;
+
+  /// No description provided for @wordSelectionUndo.
+  ///
+  /// In tr, this message translates to:
+  /// **'Geri'**
+  String get wordSelectionUndo;
+
+  /// No description provided for @wordSelectionDone.
+  ///
+  /// In tr, this message translates to:
+  /// **'Bitti'**
+  String get wordSelectionDone;
+
+  /// No description provided for @wordSelectionSelectedCount.
+  ///
+  /// In tr, this message translates to:
+  /// **'Seçilen {count}'**
+  String wordSelectionSelectedCount(int count);
+
+  /// No description provided for @wordSelectionRemainingQuota.
+  ///
+  /// In tr, this message translates to:
+  /// **'Kalan hak {count}'**
+  String wordSelectionRemainingQuota(int count);
+
+  /// No description provided for @wordSelectionQuotaFullTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Bugünlük hakkın doldu. Yeni kelimeler yarın açılır.'**
+  String get wordSelectionQuotaFullTitle;
+
+  /// No description provided for @wordSelectionQuotaFullSubtitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Biliyorum ile kelimeleri yine de atlayabilirsin.'**
+  String get wordSelectionQuotaFullSubtitle;
+
+  /// No description provided for @wordSelectionKnow.
+  ///
+  /// In tr, this message translates to:
+  /// **'Biliyorum'**
+  String get wordSelectionKnow;
+
+  /// No description provided for @wordSelectionLearn.
+  ///
+  /// In tr, this message translates to:
+  /// **'Öğren'**
+  String get wordSelectionLearn;
+
+  /// No description provided for @flashcardTapToFlip.
+  ///
+  /// In tr, this message translates to:
+  /// **'Türkçesi için dokun'**
+  String get flashcardTapToFlip;
+
+  /// No description provided for @flashcardListen.
+  ///
+  /// In tr, this message translates to:
+  /// **'Dinle'**
+  String get flashcardListen;
+
+  /// No description provided for @flashcardDone.
+  ///
+  /// In tr, this message translates to:
+  /// **'Tamam'**
+  String get flashcardDone;
+
   /// No description provided for @errorUnexpectedTitle.
   ///
   /// In tr, this message translates to:

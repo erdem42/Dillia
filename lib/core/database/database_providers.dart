@@ -1,5 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../config/app_config_provider.dart';
+import '../quota/daily_quota_calculator.dart';
+import '../quota/debug_premium_override.dart';
+import '../quota/quota_repository.dart';
 import '../repositories/content_repository.dart';
 import '../repositories/review_repository.dart';
 import 'content_database.dart';
@@ -34,7 +38,28 @@ final reviewRepositoryProvider = Provider<ReviewRepository>(
   (ref) => ReviewRepository(ref.watch(userDatabaseProvider)),
 );
 
+final quotaRepositoryProvider = Provider<QuotaRepository>(
+  (ref) => QuotaRepository(
+    ref.watch(userDatabaseProvider),
+    ref.watch(appConfigProvider),
+  ),
+);
+
 /// Sistem kelimelerinin toplam sayısı (`content.db` üzerinden).
 final contentWordCountProvider = FutureProvider<int>(
   (ref) => ref.watch(contentRepositoryProvider).countWords(),
 );
+
+/// Sistem kelimelerinin tamamı (`content.db` üzerinden).
+final contentWordsProvider = FutureProvider<List<ContentWord>>(
+  (ref) => ref.watch(contentRepositoryProvider).getAllWords(),
+);
+
+/// Bugünün günlük hak durumu (`user.db` olaylarından hesaplanır).
+final dailyQuotaProvider = FutureProvider<DailyQuotaStatus>((ref) {
+  final isPremium = ref.watch(isPremiumProvider);
+  return ref.watch(quotaRepositoryProvider).loadTodayStatus(
+        nowLocal: DateTime.now(),
+        isPremium: isPremium,
+      );
+});

@@ -21,6 +21,41 @@
     }
   },
 
+  "newWordsSectionTitle": "Yeni kelimeler",
+  "systemWordsRowTitle": "Sistem",
+  "quotaBadge": "Hak {remaining} / {total}",
+  "@quotaBadge": {
+    "placeholders": {
+      "remaining": { "type": "int" },
+      "total": { "type": "int" }
+    }
+  },
+  "quotaUnlimited": "Sınırsız",
+  "actionStart": "Başla",
+
+  "wordSelectionUndo": "Geri",
+  "wordSelectionDone": "Bitti",
+  "wordSelectionSelectedCount": "Seçilen {count}",
+  "@wordSelectionSelectedCount": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "wordSelectionRemainingQuota": "Kalan hak {count}",
+  "@wordSelectionRemainingQuota": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "wordSelectionQuotaFullTitle": "Bugünlük hakkın doldu. Yeni kelimeler yarın açılır.",
+  "wordSelectionQuotaFullSubtitle": "Biliyorum ile kelimeleri yine de atlayabilirsin.",
+  "wordSelectionKnow": "Biliyorum",
+  "wordSelectionLearn": "Öğren",
+
+  "flashcardTapToFlip": "Türkçesi için dokun",
+  "flashcardListen": "Dinle",
+  "flashcardDone": "Tamam",
+
   "errorUnexpectedTitle": "Bir şey ters gitti",
   "errorUnexpectedBody": "Merak etme, kaydettiğin ilerleme duruyor. Ana sayfaya dönebilirsin.",
   "errorBackToHome": "Ana sayfaya dön",

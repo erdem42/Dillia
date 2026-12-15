@@ -1,13 +1,15 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/config/app_config_provider.dart';
 import '../../core/database/database_providers.dart';
 import '../../core/theme/app_colors.dart';
 import '../../l10n/app_localizations.dart';
 import '../profile/profile_screen.dart';
+import '../word_selection/word_selection_screen.dart';
 
-/// Ana sayfa. P2: sadece başlık, sağ üstte profil düğmesi ve `content.db`
-/// üzerinden okunan sistem kelime sayısı (ekran veritabanına doğrudan erişmez).
+/// Ana sayfa. Ekran veritabanına doğrudan erişmez; Riverpod sağlayıcıları
+/// üzerinden repository verilerini okur.
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
 
@@ -15,6 +17,22 @@ class HomeScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final wordCountAsync = ref.watch(contentWordCountProvider);
+    final quotaAsync = ref.watch(dailyQuotaProvider);
+    final config = ref.watch(appConfigProvider);
+
+    final quotaText = quotaAsync.when(
+      data: (q) => q.isPremium
+          ? l10n.quotaUnlimited
+          : l10n.quotaBadge(q.remaining, q.totalAllowance),
+      loading: () => l10n.quotaBadge(
+        config.gunlukYeniKelimeHakki,
+        config.gunlukYeniKelimeHakki,
+      ),
+      error: (_, _) => l10n.quotaBadge(
+        config.gunlukYeniKelimeHakki,
+        config.gunlukYeniKelimeHakki,
+      ),
+    );
 
     return SafeArea(
       key: const Key('screen_home'),
@@ -68,6 +86,65 @@ class HomeScreen extends ConsumerWidget {
                       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                             color: AppColors.textSecondary,
                           ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(18),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            l10n.newWordsSectionTitle,
+                            style: Theme.of(context)
+                                .textTheme
+                                .titleMedium
+                                ?.copyWith(fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                        Text(
+                          quotaText,
+                          key: const Key('home_quota_badge'),
+                          style: Theme.of(context)
+                              .textTheme
+                              .bodySmall
+                              ?.copyWith(color: AppColors.textSecondary),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            l10n.systemWordsRowTitle,
+                            style: Theme.of(context)
+                                .textTheme
+                                .titleSmall
+                                ?.copyWith(fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                        FilledButton(
+                          key: const Key('home_start_selection_button'),
+                          onPressed: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => const WordSelectionScreen(),
+                            ),
+                          ),
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size(112, 44),
+                            padding: const EdgeInsets.symmetric(horizontal: 20),
+                          ),
+                          child: Text(l10n.actionStart),
+                        ),
+                      ],
                     ),
                   ],
                 ),

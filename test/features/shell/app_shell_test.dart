@@ -5,8 +5,10 @@ import 'package:dillia/core/config/app_config.dart';
 import 'package:dillia/core/config/app_config_provider.dart';
 import 'package:dillia/core/database/content_database.dart';
 import 'package:dillia/core/database/database_providers.dart';
+import 'package:dillia/core/database/user_database.dart';
 import 'package:dillia/core/navigation/navigation_providers.dart';
 import 'package:dillia/core/theme/app_colors.dart';
+import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -19,12 +21,17 @@ void main() {
       (tester) async {
     final contentDb =
         ContentDatabase.readOnlyFile(File('assets/content/content.db'));
-    addTearDown(contentDb.close);
+    final userDb = UserDatabase(NativeDatabase.memory());
+    addTearDown(() async {
+      await contentDb.close();
+      await userDb.close();
+    });
 
     final container = ProviderContainer.test(
       overrides: [
         appConfigProvider.overrideWithValue(_loadTestConfig()),
         contentDatabaseProvider.overrideWithValue(contentDb),
+        userDatabaseProvider.overrideWithValue(userDb),
       ],
     );
 
