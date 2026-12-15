@@ -1,0 +1,101 @@
+id,en,tr,pos,gorsel_tip,gorsel,kategori,seviye,ornek_en,ornek_tr,ornek_form,alt_siralar,ses_kelime,ses_ornek
+w0001,coffee,kahve,isim,emoji,☕,içecek,A1,I drink coffee every morning.,Her sabah kahve içerim.,,Every morning I drink coffee.,coffee.mp3,coffee_ex.mp3
+w0002,tea,çay,isim,emoji,🍵,içecek,A1,She likes hot tea.,Sıcak çayı sever.,,,tea.mp3,tea_ex.mp3
+w0003,water,su,isim,emoji,💧,içecek,A1,Please give me some water.,Lütfen bana biraz su ver.,,,water.mp3,water_ex.mp3
+w0004,milk,süt,isim,emoji,🥛,içecek,A1,The child drinks warm milk.,Çocuk ılık süt içer.,,,milk.mp3,milk_ex.mp3
+w0005,juice,meyve suyu,isim,emoji,🧃,içecek,A1,I want orange juice.,Portakal suyu istiyorum.,,,juice.mp3,juice_ex.mp3
+w0006,apple,elma,isim,emoji,🍎,yiyecek,A1,He eats a red apple.,Kırmızı bir elma yer.,,,apple.mp3,apple_ex.mp3
+w0007,bread,ekmek,isim,emoji,🍞,yiyecek,A1,We buy fresh bread daily.,Her gün taze ekmek alırız.,,,bread.mp3,bread_ex.mp3
+w0008,cheese,peynir,isim,emoji,🧀,yiyecek,A1,There is cheese on the plate.,Tabakta peynir var.,,,cheese.mp3,cheese_ex.mp3
+w0009,egg,yumurta,isim,emoji,🥚,yiyecek,A1,I cook one egg for breakfast.,Kahvaltıda bir yumurta pişiririm.,,,egg.mp3,egg_ex.mp3
+w0010,rice,pirinç,isim,emoji,🍚,yiyecek,A1,She cooks rice for dinner.,Akşam yemeği için pilav pişirir.,,,rice.mp3,rice_ex.mp3
+w0011,chicken,tavuk,isim,emoji,🍗,yiyecek,A1,They eat chicken with salad.,Salatayla tavuk yerler.,,,chicken.mp3,chicken_ex.mp3
+w0012,fish,balık,isim,emoji,🐟,yiyecek,A1,We love fresh fish.,Taze balığı severiz.,,,fish.mp3,fish_ex.mp3
+w0013,cake,pasta,isim,emoji,🎂,yiyecek,A1,This cake is very sweet.,Bu pasta çok tatlı.,,,cake.mp3,cake_ex.mp3
+w0014,banana,muz,isim,emoji,🍌,yiyecek,A1,A yellow banana is on the desk.,Masanın üstünde sarı bir muz var.,,,banana.mp3,banana_ex.mp3
+w0015,tomato,domates,isim,emoji,🍅,yiyecek,A1,Cut the tomato into pieces.,Domatesi parçalara kes.,,,tomato.mp3,tomato_ex.mp3
+w0016,window,pencere,isim,emoji,🪟,ev,A1,Please open the window.,Lütfen pencereyi aç.,,,window.mp3,window_ex.mp3
+w0017,table,masa,isim,emoji,🪑,ev,A1,Put the cup on the table.,Fincanı masanın üstüne koy.,,,table.mp3,table_ex.mp3
+w0018,chair,sandalye,isim,emoji,💺,ev,A1,Sit on this chair.,Bu sandalyeye otur.,,,chair.mp3,chair_ex.mp3
+w0019,bed,yatak,isim,emoji,🛏️,ev,A1,My bed is very soft.,Yatağım çok yumuşak.,,,bed.mp3,bed_ex.mp3
+w0020,door,kapı,isim,emoji,🚪,ev,A1,Close the door behind you.,Arkandan kapıyı kapat.,,,door.mp3,door_ex.mp3
+w0021,kitchen,mutfak,isim,emoji,🍳,ev,A1,My mother is in the kitchen.,Annem mutfakta.,,,kitchen.mp3,kitchen_ex.mp3
+w0022,room,oda,isim,emoji,🏠,ev,A1,This room is bright and clean.,Bu oda aydınlık ve temiz.,,,room.mp3,room_ex.mp3
+w0023,lamp,lamba,isim,emoji,💡,ev,A1,Turn on the lamp please.,Lütfen lambayı aç.,,,lamp.mp3,lamp_ex.mp3
+w0024,key,anahtar,isim,emoji,🔑,ev,A1,I cannot find my key.,Anahtarımı bulamıyorum.,,,key.mp3,key_ex.mp3
+w0025,mirror,ayna,isim,emoji,🪞,ev,A1,She looks in the mirror.,Aynaya bakar.,,,mirror.mp3,mirror_ex.mp3
+w0026,sun,güneş,isim,emoji,☀️,doğa,A1,The sun shines today.,Bugün güneş parlıyor.,,Today the sun shines.,sun.mp3,sun_ex.mp3
+w0027,moon,ay,isim,emoji,🌙,doğa,A1,Look at the bright moon.,Parlak aya bak.,,,moon.mp3,moon_ex.mp3
+w0028,tree,ağaç,isim,emoji,🌳,doğa,A1,A tall tree stands in the yard.,Bahçede uzun bir ağaç duruyor.,,,tree.mp3,tree_ex.mp3
+w0029,flower,çiçek,isim,emoji,🌸,doğa,A1,This flower smells nice.,Bu çiçek güzel kokuyor.,,,flower.mp3,flower_ex.mp3
+w0030,river,nehir,isim,emoji,🏞️,doğa,A1,The river flows to the sea.,Nehir denize akar.,,,river.mp3,river_ex.mp3
+w0031,mountain,dağ,isim,emoji,⛰️,doğa,A1,Snow covers the high mountain.,Kar yüksek dağı örter.,,,mountain.mp3,mountain_ex.mp3
+w0032,rain,yağmur,isim,emoji,🌧️,doğa,A1,I like the sound of rain.,Yağmurun sesini severim.,,,rain.mp3,rain_ex.mp3
+w0033,snow,kar,isim,emoji,❄️,doğa,A1,White snow falls in winter.,Kışın beyaz kar yağar.,,In winter white snow falls.,snow.mp3,snow_ex.mp3
+w0034,dog,köpek,isim,emoji,🐶,hayvan,A1,Our dog loves to play.,Köpeğimiz oynamayı sever.,,,dog.mp3,dog_ex.mp3
+w0035,cat,kedi,isim,emoji,🐱,hayvan,A1,The cat sleeps on the sofa.,Kedi koltukta uyuyor.,,,cat.mp3,cat_ex.mp3
+w0036,bird,kuş,isim,emoji,🐦,hayvan,A1,A small bird sings outside.,Dışarıda küçük bir kuş ötüyor.,,,bird.mp3,bird_ex.mp3
+w0037,horse,at,isim,emoji,🐴,hayvan,A1,The horse runs across the field.,At tarlada koşuyor.,,,horse.mp3,horse_ex.mp3
+w0038,cow,inek,isim,emoji,🐄,hayvan,A1,The cow eats green grass.,İnek yeşil ot yer.,,,cow.mp3,cow_ex.mp3
+w0039,lion,aslan,isim,emoji,🦁,hayvan,A1,A lion is a strong animal.,Aslan güçlü bir hayvandır.,,,lion.mp3,lion_ex.mp3
+w0040,bear,ayı,isim,emoji,🐻,hayvan,A1,The bear lives in the forest.,Ayı ormanda yaşar.,,,bear.mp3,bear_ex.mp3
+w0041,rabbit,tavşan,isim,emoji,🐰,hayvan,A1,The white rabbit jumps fast.,Beyaz tavşan hızlı zıplar.,,,rabbit.mp3,rabbit_ex.mp3
+w0042,red,kırmızı,sıfat,renk,#EF4444,renk,A1,She wears a red coat.,Kırmızı bir palto giyer.,,,red.mp3,red_ex.mp3
+w0043,blue,mavi,sıfat,renk,#3B82F6,renk,A1,The sky is blue today.,Bugün gökyüzü mavi.,,Today the sky is blue.,blue.mp3,blue_ex.mp3
+w0044,green,yeşil,sıfat,renk,#22C55E,renk,A1,I have a green bag.,Yeşil bir çantam var.,,,green.mp3,green_ex.mp3
+w0045,yellow,sarı,sıfat,renk,#EAB308,renk,A1,He drives a yellow taxi.,Sarı bir taksi kullanır.,,,yellow.mp3,yellow_ex.mp3
+w0046,black,siyah,sıfat,renk,#111827,renk,A1,My shoes are black.,Ayakkabılarım siyah.,,,black.mp3,black_ex.mp3
+w0047,white,beyaz,sıfat,renk,#F9FAFB,renk,A1,She has a white shirt.,Beyaz bir gömleği var.,,,white.mp3,white_ex.mp3
+w0048,pink,pembe,sıfat,renk,#F4A6C0,renk,A1,I bought a pink notebook.,Pembe bir defter aldım.,,,pink.mp3,pink_ex.mp3
+w0049,one,bir,sayı,yazi,1,sayı,A1,I have one brother.,Bir erkek kardeşim var.,,,one.mp3,one_ex.mp3
+w0050,two,iki,sayı,yazi,2,sayı,A1,We need two chairs.,İki sandalyeye ihtiyacımız var.,,,two.mp3,two_ex.mp3
+w0051,three,üç,sayı,yazi,3,sayı,A1,She has three cats.,Üç kedisi var.,,,three.mp3,three_ex.mp3
+w0052,five,beş,sayı,yazi,5,sayı,A1,Wait five minutes please.,Lütfen beş dakika bekle.,,,five.mp3,five_ex.mp3
+w0053,seven,yedi,sayı,yazi,7,sayı,A1,There are seven days in a week.,Bir haftada yedi gün var.,,,seven.mp3,seven_ex.mp3
+w0054,ten,on,sayı,yazi,10,sayı,A1,Count from one to ten.,Birden ona kadar say.,,,ten.mp3,ten_ex.mp3
+w0055,twenty,yirmi,sayı,yazi,20,sayı,A1,The book has twenty pages.,Kitabın yirmi sayfası var.,,,twenty.mp3,twenty_ex.mp3
+w0056,go,gitmek,fiil,emoji,🚶,fiil,A1,He went to school early.,Okula erken gitti.,went,,go.mp3,go_ex.mp3
+w0057,eat,yemek,fiil,emoji,🍽️,fiil,A1,We ate dinner at home.,Akşam yemeğini evde yedik.,ate,,eat.mp3,eat_ex.mp3
+w0058,drink,içmek,fiil,emoji,🥤,fiil,A1,I drink water after sports.,Spordan sonra su içerim.,,,drink.mp3,drink_ex.mp3
+w0059,run,koşmak,fiil,emoji,🏃,fiil,A1,They run in the park.,Parkta koşarlar.,,,run.mp3,run_ex.mp3
+w0060,read,okumak,fiil,emoji,📖,fiil,A1,I read before bed.,Uyumadan önce okurum.,,,read.mp3,read_ex.mp3
+w0061,write,yazmak,fiil,emoji,✍️,fiil,A1,She wrote a short letter.,Kısa bir mektup yazdı.,wrote,,write.mp3,write_ex.mp3
+w0062,sleep,uyumak,fiil,emoji,😴,fiil,A1,Babies sleep many hours.,Bebekler saatlerce uyur.,,,sleep.mp3,sleep_ex.mp3
+w0063,walk,yürümek,fiil,emoji,🥾,fiil,A1,We walk to work together.,İşe birlikte yürürüz.,,,walk.mp3,walk_ex.mp3
+w0064,see,görmek,fiil,emoji,👀,fiil,A1,I saw a rainbow yesterday.,Dün bir gökkuşağı gördüm.,saw,Yesterday I saw a rainbow.,see.mp3,see_ex.mp3
+w0065,buy,satın almak,fiil,emoji,🛒,fiil,A1,He bought new shoes.,Yeni ayakkabılar aldı.,bought,,buy.mp3,buy_ex.mp3
+w0066,open,açmak,fiil,emoji,🔓,fiil,A1,Open your book to page five.,Kitabını beşinci sayfaya aç.,,,open.mp3,open_ex.mp3
+w0067,close,kapatmak,fiil,emoji,🔒,fiil,A1,Please close the box.,Lütfen kutuyu kapat.,,,close.mp3,close_ex.mp3
+w0068,happy,mutlu,sıfat,emoji,😊,sıfat,A1,I feel happy today.,Bugün mutlu hissediyorum.,,Today I feel happy.,happy.mp3,happy_ex.mp3
+w0069,sad,üzgün,sıfat,emoji,😢,sıfat,A1,Why are you sad?,Neden üzgünsün?,,,sad.mp3,sad_ex.mp3
+w0070,big,büyük,sıfat,emoji,🐘,sıfat,A1,They live in a big house.,Büyük bir evde yaşarlar.,,,big.mp3,big_ex.mp3
+w0071,small,küçük,sıfat,emoji,🐜,sıfat,A1,The box is too small.,Kutu çok küçük.,,,small.mp3,small_ex.mp3
+w0072,hot,sıcak,sıfat,emoji,🔥,sıfat,A1,Be careful the tea is hot.,Dikkatli ol çay sıcak.,,,hot.mp3,hot_ex.mp3
+w0073,cold,soğuk,sıfat,emoji,🧊,sıfat,A1,The weather is cold outside.,Dışarıda hava soğuk.,,,cold.mp3,cold_ex.mp3
+w0074,fast,hızlı,sıfat,emoji,⚡,sıfat,A1,This train is very fast.,Bu tren çok hızlı.,,,fast.mp3,fast_ex.mp3
+w0075,slow,yavaş,sıfat,emoji,🐢,sıfat,A1,The old computer is slow.,Eski bilgisayar yavaş.,,,slow.mp3,slow_ex.mp3
+w0076,time,zaman,isim,,,soyut,A1,We do not have enough time.,Yeterli zamanımız yok.,,,time.mp3,time_ex.mp3
+w0077,idea,fikir,isim,,,soyut,A1,That is a great idea.,Bu harika bir fikir.,,,idea.mp3,idea_ex.mp3
+w0078,hope,umut,isim,,,soyut,A2,Never lose your hope.,Umudunu asla kaybetme.,,,hope.mp3,hope_ex.mp3
+w0079,truth,gerçek,isim,,,soyut,A2,Always tell the truth.,Her zaman gerçeği söyle.,,,truth.mp3,truth_ex.mp3
+w0080,dream,rüya,isim,,,soyut,A2,I had a strange dream.,Garip bir rüya gördüm.,,,dream.mp3,dream_ex.mp3
+w0081,peace,huzur,isim,,,soyut,A2,Everyone wants peace.,Herkes huzur ister.,,,peace.mp3,peace_ex.mp3
+w0082,memory,anı,isim,,,soyut,A2,This photo is a nice memory.,Bu fotoğraf güzel bir anı.,,,memory.mp3,memory_ex.mp3
+w0083,freedom,özgürlük,isim,,,soyut,A2,Freedom is very important.,Özgürlük çok önemlidir.,,,freedom.mp3,freedom_ex.mp3
+w0084,car,araba,isim,emoji,🚗,ulaşım,A1,My father washes the car.,Babam arabayı yıkıyor.,,,car.mp3,car_ex.mp3
+w0085,bus,otobüs,isim,emoji,🚌,ulaşım,A1,The bus arrives at eight.,Otobüs sekizde gelir.,,,bus.mp3,bus_ex.mp3
+w0086,train,tren,isim,emoji,🚆,ulaşım,A1,We travel by train.,Trenle seyahat ederiz.,,,train.mp3,train_ex.mp3
+w0087,plane,uçak,isim,emoji,✈️,ulaşım,A1,The plane flies above clouds.,Uçak bulutların üstünde uçar.,,,plane.mp3,plane_ex.mp3
+w0088,bike,bisiklet,isim,emoji,🚲,ulaşım,A1,He rides his bike to school.,Okula bisikletiyle gider.,,,bike.mp3,bike_ex.mp3
+w0089,boat,tekne,isim,emoji,⛵,ulaşım,A1,A small boat crosses the lake.,Küçük bir tekne gölü geçer.,,,boat.mp3,boat_ex.mp3
+w0090,book,kitap,isim,emoji,📚,okul,A1,This book is very interesting.,Bu kitap çok ilginç.,,,book.mp3,book_ex.mp3
+w0091,pen,tükenmez kalem,isim,emoji,🖊️,okul,A1,May I borrow your pen?,Kalemini ödünç alabilir miyim?,,,pen.mp3,pen_ex.mp3
+w0092,pencil,kurşun kalem,isim,emoji,✏️,okul,A1,Draw a line with a pencil.,Kurşun kalemle bir çizgi çiz.,,,pencil.mp3,pencil_ex.mp3
+w0093,bag,çanta,isim,emoji,🎒,okul,A1,My bag is heavy today.,Bugün çantam ağır.,,Today my bag is heavy.,bag.mp3,bag_ex.mp3
+w0094,desk,sıra,isim,emoji,🖥️,okul,A1,Keep your desk clean.,Sıranı temiz tut.,,,desk.mp3,desk_ex.mp3
+w0095,teacher,öğretmen,isim,emoji,👩‍🏫,okul,A1,Our teacher explains clearly.,Öğretmenimiz açıkça anlatır.,,,teacher.mp3,teacher_ex.mp3
+w0096,mother,anne,isim,emoji,👩,aile,A1,My mother cooks well.,Annem güzel yemek yapar.,,,mother.mp3,mother_ex.mp3
+w0097,father,baba,isim,emoji,👨,aile,A1,His father works at a bank.,Babası bir bankada çalışır.,,,father.mp3,father_ex.mp3
+w0098,sister,kız kardeş,isim,emoji,👧,aile,A1,My sister lives in Izmir.,Kız kardeşim İzmir'de yaşar.,,,sister.mp3,sister_ex.mp3
+w0099,brother,erkek kardeş,isim,emoji,👦,aile,A1,Her brother plays football.,Erkek kardeşi futbol oynar.,,,brother.mp3,brother_ex.mp3
+w0100,friend,arkadaş,isim,emoji,🤝,aile,A1,She is my best friend.,O benim en iyi arkadaşım.,,,friend.mp3,friend_ex.mp3

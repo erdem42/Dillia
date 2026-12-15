@@ -13,6 +13,14 @@
   "addWordTitle": "Kelime ekle",
   "listsTitle": "Listeler",
 
+  "systemWordsTitle": "Sistem kelimeleri",
+  "systemWordsCount": "{count} kelime",
+  "@systemWordsCount": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+
   "errorUnexpectedTitle": "Bir şey ters gitti",
   "errorUnexpectedBody": "Merak etme, kaydettiğin ilerleme duruyor. Ana sayfaya dönebilirsin.",
   "errorBackToHome": "Ana sayfaya dön",

@@ -1,16 +1,20 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/database/database_providers.dart';
 import '../../core/theme/app_colors.dart';
 import '../../l10n/app_localizations.dart';
 import '../profile/profile_screen.dart';
 
-/// Ana sayfa. P1'de boş: sadece başlık ve sağ üstte profil düğmesi.
-class HomeScreen extends StatelessWidget {
+/// Ana sayfa. P2: sadece başlık, sağ üstte profil düğmesi ve `content.db`
+/// üzerinden okunan sistem kelime sayısı (ekran veritabanına doğrudan erişmez).
+class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
+    final wordCountAsync = ref.watch(contentWordCountProvider);
 
     return SafeArea(
       key: const Key('screen_home'),
@@ -39,6 +43,35 @@ class HomeScreen extends StatelessWidget {
                   ),
                 ),
               ],
+            ),
+            const SizedBox(height: 20),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(18),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        l10n.systemWordsTitle,
+                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                      ),
+                    ),
+                    Text(
+                      key: const Key('content_word_count'),
+                      wordCountAsync.when(
+                        data: (count) => l10n.systemWordsCount(count),
+                        loading: () => '—',
+                        error: (_, _) => '—',
+                      ),
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                            color: AppColors.textSecondary,
+                          ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ],
         ),

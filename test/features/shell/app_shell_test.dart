@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:dillia/app/app.dart';
 import 'package:dillia/core/config/app_config.dart';
 import 'package:dillia/core/config/app_config_provider.dart';
+import 'package:dillia/core/database/content_database.dart';
+import 'package:dillia/core/database/database_providers.dart';
 import 'package:dillia/core/navigation/navigation_providers.dart';
 import 'package:dillia/core/theme/app_colors.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,8 +17,15 @@ AppConfig _loadTestConfig() =>
 void main() {
   testWidgets('alt cubukta 3 sekme arasi gecis ve profil dugmesi calisir',
       (tester) async {
+    final contentDb =
+        ContentDatabase.readOnlyFile(File('assets/content/content.db'));
+    addTearDown(contentDb.close);
+
     final container = ProviderContainer.test(
-      overrides: [appConfigProvider.overrideWithValue(_loadTestConfig())],
+      overrides: [
+        appConfigProvider.overrideWithValue(_loadTestConfig()),
+        contentDatabaseProvider.overrideWithValue(contentDb),
+      ],
     );
 
     await tester.pumpWidget(
@@ -27,9 +36,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Baslangicta Ana sayfa secili, baslik ve profil dugmesi gorunur.
+    // Baslangicta Ana sayfa secili, baslik, profil dugmesi ve 100 kelime gorunur.
     expect(container.read(selectedTabProvider), AppTab.home);
     expect(find.text('Dillia'), findsOneWidget);
+    expect(find.text('100 kelime'), findsOneWidget);
     expect(find.byKey(const Key('profile_button')), findsOneWidget);
 
     // Tema renkleri cizimdeki gibi.

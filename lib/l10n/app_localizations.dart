@@ -139,6 +139,18 @@ abstract class AppLocalizations {
   /// **'Listeler'**
   String get listsTitle;
 
+  /// No description provided for @systemWordsTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Sistem kelimeleri'**
+  String get systemWordsTitle;
+
+  /// No description provided for @systemWordsCount.
+  ///
+  /// In tr, this message translates to:
+  /// **'{count} kelime'**
+  String systemWordsCount(int count);
+
   /// No description provided for @errorUnexpectedTitle.
   ///
   /// In tr, this message translates to:

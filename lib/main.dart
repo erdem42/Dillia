@@ -1,10 +1,15 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:path_provider/path_provider.dart';
 
 import 'app/app.dart';
 import 'core/config/app_config.dart';
 import 'core/config/app_config_provider.dart';
+import 'core/database/content_database_loader.dart';
+import 'core/database/database_providers.dart';
+import 'core/database/device_id_store.dart';
+import 'core/database/user_database_manager.dart';
 import 'core/error/error_reporter.dart';
 import 'core/error/global_error_handler.dart';
 import 'core/error/unexpected_error_controller.dart';
@@ -29,9 +34,22 @@ Future<void> main() async {
       (_) => const ColoredBox(color: AppColors.background);
 
   final config = await AppConfig.load(rootBundle);
+  final supportDir = await getApplicationSupportDirectory();
+  final deviceId = await DeviceIdStore(supportDir).getOrCreate();
+  final contentDb = await ContentDatabaseLoader.openBundled(
+    baseDirectory: supportDir,
+    bundle: rootBundle,
+  );
+  // P2'de Firebase girişi yok; hesapsız kullanıcı user_local.db ile açılır.
+  final userDbResult = await UserDatabaseManager(supportDir).openForUid(null);
 
   container = ProviderContainer(
-    overrides: [appConfigProvider.overrideWithValue(config)],
+    overrides: [
+      appConfigProvider.overrideWithValue(config),
+      deviceIdProvider.overrideWithValue(deviceId),
+      contentDatabaseProvider.overrideWithValue(contentDb),
+      userDatabaseProvider.overrideWithValue(userDbResult.database),
+    ],
   );
 
   runApp(

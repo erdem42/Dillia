@@ -34,6 +34,14 @@ class AppLocalizationsTr extends AppLocalizations {
   String get listsTitle => 'Listeler';
 
   @override
+  String get systemWordsTitle => 'Sistem kelimeleri';
+
+  @override
+  String systemWordsCount(int count) {
+    return '$count kelime';
+  }
+
+  @override
   String get errorUnexpectedTitle => 'Bir şey ters gitti';
 
   @override
