@@ -1794,6 +1794,72 @@ abstract class AppLocalizations {
   /// In tr, this message translates to:
   /// **'Oynamak için listede en az 2 kelime olmalı'**
   String get playNeedAtLeastTwoWords;
+
+  /// No description provided for @actionSave.
+  ///
+  /// In tr, this message translates to:
+  /// **'Kaydet'**
+  String get actionSave;
+
+  /// No description provided for @actionDelete.
+  ///
+  /// In tr, this message translates to:
+  /// **'Sil'**
+  String get actionDelete;
+
+  /// No description provided for @actionEdit.
+  ///
+  /// In tr, this message translates to:
+  /// **'Düzenle'**
+  String get actionEdit;
+
+  /// No description provided for @renameListTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Liste adını değiştir'**
+  String get renameListTitle;
+
+  /// No description provided for @deleteListOption.
+  ///
+  /// In tr, this message translates to:
+  /// **'Listeyi sil'**
+  String get deleteListOption;
+
+  /// No description provided for @deleteListConfirmTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Listeyi silmek istiyor musun?'**
+  String get deleteListConfirmTitle;
+
+  /// No description provided for @deleteListConfirmBody.
+  ///
+  /// In tr, this message translates to:
+  /// **'Bu liste ve içindeki kelimeler silinecek.'**
+  String get deleteListConfirmBody;
+
+  /// No description provided for @editWordTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Kelimeyi düzenle'**
+  String get editWordTitle;
+
+  /// No description provided for @deleteWordOption.
+  ///
+  /// In tr, this message translates to:
+  /// **'Kelimeyi sil'**
+  String get deleteWordOption;
+
+  /// No description provided for @deleteWordConfirmTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Kelimeyi silmek istiyor musun?'**
+  String get deleteWordConfirmTitle;
+
+  /// No description provided for @deleteWordConfirmBody.
+  ///
+  /// In tr, this message translates to:
+  /// **'Bu kelime listeden kaldırılacak.'**
+  String get deleteWordConfirmBody;
 }
 
 class _AppLocalizationsDelegate

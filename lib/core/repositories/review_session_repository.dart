@@ -179,16 +179,25 @@ class ReviewSessionRepository {
   }
 
   /// Zamanı gelen kelimeleri kaynağa göre toplar.
+  /// Kendi kelimelerinde `silindi = true` olan kayıtlar oturuma dahil edilmez.
   Future<List<String>> buildDueSessionWordIds({
     required WordSource kaynak,
     required DateTime nowUtc,
   }) async {
-    final rows = await (_db.select(_db.wordProgress)
+    var rows = await (_db.select(_db.wordProgress)
           ..where(
             (t) =>
                 t.kaynak.equals(kaynak.value) & t.ilkOgrenmeBitti.equals(true),
           ))
         .get();
+
+    if (kaynak == WordSource.kendi) {
+      final activeOwn = await (_db.select(_db.userWords)
+            ..where((t) => t.silindi.equals(false)))
+          .get();
+      final activeIds = {for (final w in activeOwn) w.id};
+      rows = rows.where((r) => activeIds.contains(r.kelimeId)).toList();
+    }
 
     final builder = ReviewSessionBuilder(_config);
     return builder.buildSessionWordIds(
@@ -216,6 +225,11 @@ class ReviewSessionRepository {
     final todayIso = LocalDay.fromDateTime(nowLocal).iso;
 
     final allProgress = await _db.select(_db.wordProgress).get();
+    final ownWords = await (_db.select(_db.userWords)
+          ..where((t) => t.silindi.equals(false)))
+        .get();
+    final activeOwnIds = {for (final w in ownWords) w.id};
+
     var learnedSystem = 0;
     var dueSystem = 0;
     var dueOwn = 0;
@@ -224,6 +238,10 @@ class ReviewSessionRepository {
 
     for (final p in allProgress) {
       if (!p.ilkOgrenmeBitti) continue;
+      if (p.kaynak == WordSource.kendi.value &&
+          !activeOwnIds.contains(p.kelimeId)) {
+        continue;
+      }
       totalLearned++;
       final isResting = p.dinlenmeBitis != null && p.dinlenmeBitis! > nowMs;
       final isDue =
@@ -243,9 +261,6 @@ class ReviewSessionRepository {
     }
 
     // Kendi kelimelerinden henüz öğrenilmemiş olanlar.
-    final ownWords = await (_db.select(_db.userWords)
-          ..where((t) => t.silindi.equals(false)))
-        .get();
     final learnedIds = {
       for (final p in allProgress)
         if (p.ilkOgrenmeBitti) p.kelimeId,

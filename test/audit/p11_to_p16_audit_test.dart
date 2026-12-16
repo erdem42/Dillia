@@ -805,6 +805,107 @@ void main() {
         findsAtLeastNWidgets(1),
       );
     });
+
+    testWidgets(
+        'Liste adi degistirme, liste silme, kelime duzenleme ve kelime silme (silindi=true) calisir',
+        (tester) async {
+      final contentDb =
+          ContentDatabase.readOnlyFile(File('assets/content/content.db'));
+      final userDb = UserDatabase(NativeDatabase.memory());
+      addTearDown(() async {
+        await contentDb.close();
+        await userDb.close();
+      });
+
+      final repo = UserWordsRepository(userDb, config);
+      final list = await repo.createList('Mutfak');
+      final w1 = await repo.addWord(
+        listeId: list.id,
+        en: 'spoon',
+        tr: 'kasik',
+      );
+      final w2 = await repo.addWord(
+        listeId: list.id,
+        en: 'fork',
+        tr: 'catal',
+      );
+
+      final container = ProviderContainer.test(
+        overrides: [
+          appConfigProvider.overrideWithValue(config),
+          deviceIdProvider.overrideWithValue('dev-1'),
+          contentDatabaseProvider.overrideWithValue(contentDb),
+          userDatabaseProvider.overrideWithValue(userDb),
+          pronunciationPlayerProvider.overrideWithValue(_SilentPlayer()),
+          speechServiceProvider.overrideWithValue(_UnavailableSpeech()),
+        ],
+      );
+
+      await tester.pumpWidget(
+        _wrapApp(container, const Scaffold(body: ListsScreen())),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Mutfak'), findsOneWidget);
+
+      // Liste kartina gir -> Liste detay ekranini ac
+      await tester.tap(find.byKey(Key('user_list_card_${list.id}')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('screen_list_detail')), findsOneWidget);
+
+      // 1. Liste adini degistir: Mutfak -> Kafe
+      await tester.tap(find.byKey(const Key('list_detail_rename_button')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('new_list_name_input')),
+        'Kafe',
+      );
+      await tester.tap(find.byKey(const Key('new_list_create_button')));
+      await tester.pumpAndSettle();
+      expect(find.text('Kafe'), findsOneWidget);
+
+      // 2. Bir kelimeye gir (spoon) -> duzenle (teaspoon / cay kasigi)
+      await tester.tap(find.byKey(Key('list_word_row_${w1.id}')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('screen_word_detail')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('word_detail_edit_button')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('edit_word_en_input')),
+        'teaspoon',
+      );
+      await tester.enterText(
+        find.byKey(const Key('edit_word_tr_input')),
+        'cay kasigi',
+      );
+      await tester.tap(find.byKey(const Key('edit_word_save_button')));
+      await tester.pumpAndSettle();
+      expect(find.text('teaspoon'), findsOneWidget);
+      expect(find.text('cay kasigi'), findsOneWidget);
+
+      // 3. Bu kelimeyi sil (silindi = true) -> Liste detayina geri doner
+      await tester.tap(find.byKey(const Key('word_detail_delete_button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('confirm_delete_word_button')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('screen_list_detail')), findsOneWidget);
+      expect(find.text('teaspoon'), findsNothing);
+      expect(find.text('fork'), findsOneWidget);
+
+      final deletedWordRow = await repo.getWordById(w1.id);
+      expect(deletedWordRow?.silindi, isTrue);
+
+      // 4. Listeyi sil -> hem liste hem icindeki kalan kelime (fork) silindi=true olur
+      await tester.tap(find.byKey(const Key('list_detail_delete_button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('confirm_delete_list_button')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('screen_lists')), findsOneWidget);
+      expect(find.text('Kafe'), findsNothing);
+      expect((await repo.getWordById(w2.id))?.silindi, isTrue);
+      expect(await repo.getAllActiveWords(), isEmpty);
+    });
   });
 
   group('P15 - Yedekle karti, esitlenmemis cikis uyarisi ve Firestore kurallari', () {

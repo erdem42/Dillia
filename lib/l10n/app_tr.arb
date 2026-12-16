@@ -482,5 +482,17 @@
     }
   },
   "playShowFewerWords": "Daha az göster",
-  "playNeedAtLeastTwoWords": "Oynamak için listede en az 2 kelime olmalı"
+  "playNeedAtLeastTwoWords": "Oynamak için listede en az 2 kelime olmalı",
+
+  "actionSave": "Kaydet",
+  "actionDelete": "Sil",
+  "actionEdit": "Düzenle",
+  "renameListTitle": "Liste adını değiştir",
+  "deleteListOption": "Listeyi sil",
+  "deleteListConfirmTitle": "Listeyi silmek istiyor musun?",
+  "deleteListConfirmBody": "Bu liste ve içindeki kelimeler silinecek.",
+  "editWordTitle": "Kelimeyi düzenle",
+  "deleteWordOption": "Kelimeyi sil",
+  "deleteWordConfirmTitle": "Kelimeyi silmek istiyor musun?",
+  "deleteWordConfirmBody": "Bu kelime listeden kaldırılacak."
 }

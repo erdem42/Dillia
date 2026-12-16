@@ -9,6 +9,7 @@ import '../../core/widgets/screen_title.dart';
 import '../../l10n/app_localizations.dart';
 import 'create_list_screen.dart';
 import 'list_detail_screen.dart';
+import 'list_word_manage_sheets.dart';
 import 'system_words_list_screen.dart';
 
 /// Listeler sekmesi:
@@ -199,6 +200,8 @@ class ListsScreen extends ConsumerWidget {
                         _UserListCard(
                           summary: summary,
                           minStudyWords: minStudyWords,
+                          onMenuTap: () =>
+                              showListActionsSheet(context, ref, summary),
                           onTap: () => Navigator.of(context).push(
                             MaterialPageRoute<void>(
                               builder: (_) =>
@@ -225,11 +228,13 @@ class _UserListCard extends StatelessWidget {
     required this.summary,
     required this.minStudyWords,
     required this.onTap,
+    required this.onMenuTap,
   });
 
   final UserListSummary summary;
   final int minStudyWords;
   final VoidCallback onTap;
+  final VoidCallback onMenuTap;
 
   @override
   Widget build(BuildContext context) {
@@ -279,6 +284,17 @@ class _UserListCard extends StatelessWidget {
                           ),
                         ),
                       ],
+                    ),
+                  ),
+                  IconButton(
+                    key: Key('user_list_menu_${summary.list.id}'),
+                    onPressed: onMenuTap,
+                    visualDensity: VisualDensity.compact,
+                    tooltip: l10n.actionEdit,
+                    icon: Icon(
+                      Icons.more_vert,
+                      size: 20,
+                      color: AppColors.textSecondary,
                     ),
                   ),
                   Icon(

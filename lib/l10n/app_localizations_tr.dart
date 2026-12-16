@@ -960,4 +960,38 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get playNeedAtLeastTwoWords =>
       'Oynamak için listede en az 2 kelime olmalı';
+
+  @override
+  String get actionSave => 'Kaydet';
+
+  @override
+  String get actionDelete => 'Sil';
+
+  @override
+  String get actionEdit => 'Düzenle';
+
+  @override
+  String get renameListTitle => 'Liste adını değiştir';
+
+  @override
+  String get deleteListOption => 'Listeyi sil';
+
+  @override
+  String get deleteListConfirmTitle => 'Listeyi silmek istiyor musun?';
+
+  @override
+  String get deleteListConfirmBody =>
+      'Bu liste ve içindeki kelimeler silinecek.';
+
+  @override
+  String get editWordTitle => 'Kelimeyi düzenle';
+
+  @override
+  String get deleteWordOption => 'Kelimeyi sil';
+
+  @override
+  String get deleteWordConfirmTitle => 'Kelimeyi silmek istiyor musun?';
+
+  @override
+  String get deleteWordConfirmBody => 'Bu kelime listeden kaldırılacak.';
 }

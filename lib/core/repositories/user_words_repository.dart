@@ -75,14 +75,46 @@ class UserWordsRepository {
         .getSingle();
   }
 
-  Future<void> softDeleteList(String listId, {DateTime? nowUtc}) async {
+  Future<void> renameList(
+    String listId,
+    String newName, {
+    DateTime? nowUtc,
+  }) async {
+    final trimmed = newName.trim();
+    if (trimmed.isEmpty) {
+      throw const WordValidationException(WordValidationError.emptyListName);
+    }
+    if (trimmed.length > _config.kelimeMaxKarakter) {
+      throw const WordValidationException(WordValidationError.wordTooLong);
+    }
     final nowMs = (nowUtc ?? DateTime.now().toUtc()).millisecondsSinceEpoch;
     await (_db.update(_db.userLists)..where((t) => t.id.equals(listId))).write(
       UserListsCompanion(
-        silindi: const Value(true),
+        ad: Value(trimmed),
         guncellemeZamani: Value(nowMs),
       ),
     );
+  }
+
+  /// Listeyi ve içindeki kelimeleri tek transaction'da `silindi = true` olarak işaretler (spec bölüm 22).
+  Future<void> softDeleteList(String listId, {DateTime? nowUtc}) async {
+    final nowMs = (nowUtc ?? DateTime.now().toUtc()).millisecondsSinceEpoch;
+    await _db.transaction(() async {
+      await (_db.update(_db.userLists)..where((t) => t.id.equals(listId)))
+          .write(
+        UserListsCompanion(
+          silindi: const Value(true),
+          guncellemeZamani: Value(nowMs),
+        ),
+      );
+      await (_db.update(_db.userWords)..where((t) => t.listeId.equals(listId)))
+          .write(
+        UserWordsCompanion(
+          silindi: const Value(true),
+          guncellemeZamani: Value(nowMs),
+        ),
+      );
+    });
   }
 
   Future<UserWordRow> addWord({
@@ -137,6 +169,66 @@ class UserWordsRepository {
         );
     return (_db.select(_db.userWords)..where((t) => t.id.equals(id)))
         .getSingle();
+  }
+
+  Future<UserWordRow> updateWord({
+    required String wordId,
+    required String en,
+    required String tr,
+    String? ornekEn,
+    String? listeId,
+    DateTime? nowUtc,
+  }) async {
+    final cleanEn = en.trim();
+    final cleanTr = tr.trim();
+    final cleanExEn = ornekEn?.trim();
+
+    if (cleanEn.isEmpty || cleanTr.isEmpty) {
+      throw const WordValidationException(WordValidationError.emptyWord);
+    }
+    if (cleanEn.length > _config.kelimeMaxKarakter ||
+        cleanTr.length > _config.kelimeMaxKarakter) {
+      throw const WordValidationException(WordValidationError.wordTooLong);
+    }
+    if (cleanExEn != null && cleanExEn.length > _config.cumleMaxKarakter) {
+      throw const WordValidationException(WordValidationError.sentenceTooLong);
+    }
+
+    final nowMs = (nowUtc ?? DateTime.now().toUtc()).millisecondsSinceEpoch;
+    await (_db.update(_db.userWords)..where((t) => t.id.equals(wordId))).write(
+      UserWordsCompanion(
+        en: Value(cleanEn),
+        tr: Value(cleanTr),
+        ornekEn: Value(
+          cleanExEn != null && cleanExEn.isNotEmpty ? cleanExEn : null,
+        ),
+        listeId: listeId != null ? Value(listeId) : const Value.absent(),
+        guncellemeZamani: Value(nowMs),
+      ),
+    );
+    return (_db.select(_db.userWords)..where((t) => t.id.equals(wordId)))
+        .getSingle();
+  }
+
+  Future<void> clearLocalImage(String wordId, {DateTime? nowUtc}) async {
+    final nowMs = (nowUtc ?? DateTime.now().toUtc()).millisecondsSinceEpoch;
+    await (_db.update(_db.userWords)..where((t) => t.id.equals(wordId))).write(
+      UserWordsCompanion(
+        gorselYolu: const Value(null),
+        guncellemeZamani: Value(nowMs),
+      ),
+    );
+  }
+
+  Future<void> clearLocalAudio(String wordId, {DateTime? nowUtc}) async {
+    final nowMs = (nowUtc ?? DateTime.now().toUtc()).millisecondsSinceEpoch;
+    await (_db.update(_db.userWords)..where((t) => t.id.equals(wordId))).write(
+      UserWordsCompanion(
+        sesYolu: const Value(null),
+        sesTuru: const Value(null),
+        guncellemeZamani: Value(nowMs),
+      ),
+    );
   }
 
   Future<void> softDeleteWord(String wordId, {DateTime? nowUtc}) async {

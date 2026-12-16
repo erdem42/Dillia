@@ -14,6 +14,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/widgets/dashed_rounded_box.dart';
 import '../../l10n/app_localizations.dart';
 import '../word_selection/pronunciation_player.dart';
+import 'list_word_manage_sheets.dart';
 
 final _userWordDetailProvider =
     FutureProvider.family<UserWordRow?, String>((ref, wordId) {
@@ -223,6 +224,40 @@ class _WordDetailScreenState extends ConsumerState<WordDetailScreen> {
           l10n.wordDetailTitle,
           style: const TextStyle(fontWeight: FontWeight.w800),
         ),
+        actions: [
+          IconButton(
+            key: const Key('word_detail_edit_button'),
+            tooltip: l10n.editWordTitle,
+            icon: const Icon(Icons.edit_outlined),
+            onPressed: () async {
+              final updated = await showEditWordSheet(context, ref, currentWord);
+              if (updated != null) {
+                ref.invalidate(_userWordDetailProvider(currentWord.id));
+              }
+            },
+          ),
+          IconButton(
+            key: const Key('word_detail_delete_button'),
+            tooltip: l10n.deleteWordOption,
+            icon: Icon(Icons.delete_outline, color: AppColors.wrong),
+            onPressed: () async {
+              final confirmed = await showDeleteConfirmSheet(
+                context,
+                title: l10n.deleteWordConfirmTitle,
+                body: l10n.deleteWordConfirmBody,
+                confirmKey: const Key('confirm_delete_word_button'),
+              );
+              if (!confirmed || !context.mounted) return;
+              await ref
+                  .read(userWordsRepositoryProvider)
+                  .softDeleteWord(currentWord.id);
+              ref
+                ..invalidate(userListSummariesProvider)
+                ..invalidate(homeDashboardStatsProvider);
+              if (context.mounted) Navigator.of(context).pop();
+            },
+          ),
+        ],
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
@@ -289,12 +324,39 @@ class _WordDetailScreenState extends ConsumerState<WordDetailScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(
-                    l10n.visualSectionTitle,
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                    ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          l10n.visualSectionTitle,
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      if (hasValidImage)
+                        TextButton.icon(
+                          key: const Key('word_detail_remove_image'),
+                          onPressed: () async {
+                            await ref
+                                .read(userWordsRepositoryProvider)
+                                .clearLocalImage(currentWord.id);
+                            ref.invalidate(
+                              _userWordDetailProvider(currentWord.id),
+                            );
+                          },
+                          icon: Icon(
+                            Icons.close,
+                            size: 16,
+                            color: AppColors.wrong,
+                          ),
+                          label: Text(
+                            l10n.actionRemove,
+                            style: TextStyle(color: AppColors.wrong),
+                          ),
+                        ),
+                    ],
                   ),
                   const SizedBox(height: 12),
                   if (hasValidImage) ...[
@@ -398,16 +460,38 @@ class _WordDetailScreenState extends ConsumerState<WordDetailScreen> {
                   ),
                   if (hasValidAudio) ...[
                     const SizedBox(height: 12),
-                    OutlinedButton.icon(
-                      key: const Key('word_detail_listen_attached_audio'),
-                      onPressed: () => ref
-                          .read(pronunciationPlayerProvider)
-                          .playFileOrSpeak(
-                            localFilePath: currentWord.sesYolu,
-                            fallbackText: currentWord.en,
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            key: const Key('word_detail_listen_attached_audio'),
+                            onPressed: () => ref
+                                .read(pronunciationPlayerProvider)
+                                .playFileOrSpeak(
+                                  localFilePath: currentWord.sesYolu,
+                                  fallbackText: currentWord.en,
+                                ),
+                            icon: const Icon(Icons.play_arrow_outlined),
+                            label: Text(l10n.flashcardListen),
                           ),
-                      icon: const Icon(Icons.play_arrow_outlined),
-                      label: Text(l10n.flashcardListen),
+                        ),
+                        const SizedBox(width: 8),
+                        IconButton(
+                          key: const Key('word_detail_remove_audio'),
+                          onPressed: () async {
+                            await ref
+                                .read(userWordsRepositoryProvider)
+                                .clearLocalAudio(currentWord.id);
+                            ref.invalidate(
+                              _userWordDetailProvider(currentWord.id),
+                            );
+                          },
+                          icon: Icon(
+                            Icons.delete_outline,
+                            color: AppColors.wrong,
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                   const SizedBox(height: 12),

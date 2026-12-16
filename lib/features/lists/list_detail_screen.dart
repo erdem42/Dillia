@@ -15,6 +15,8 @@ import '../../l10n/app_localizations.dart';
 import '../first_learning/first_learning_session_screen.dart';
 import '../monetization/monetization_navigation.dart';
 import '../review/review_session_screen.dart';
+import 'create_list_screen.dart';
+import 'list_word_manage_sheets.dart';
 import 'word_detail_screen.dart';
 
 /// Liste içi ekranı (çizim: ekran çizimleri MVP, sayfa 26, P12).
@@ -121,6 +123,45 @@ class ListDetailScreen extends ConsumerWidget {
           activeSummary.list.ad,
           style: const TextStyle(fontWeight: FontWeight.w800),
         ),
+        actions: [
+          IconButton(
+            key: const Key('list_detail_rename_button'),
+            tooltip: l10n.renameListTitle,
+            icon: const Icon(Icons.edit_outlined),
+            onPressed: () async {
+              await Navigator.of(context).push<bool>(
+                MaterialPageRoute<bool>(
+                  builder: (_) => CreateListScreen(
+                    editingListId: activeSummary.list.id,
+                    initialName: activeSummary.list.ad,
+                  ),
+                ),
+              );
+              ref.invalidate(userListSummariesProvider);
+            },
+          ),
+          IconButton(
+            key: const Key('list_detail_delete_button'),
+            tooltip: l10n.deleteListOption,
+            icon: Icon(Icons.delete_outline, color: AppColors.wrong),
+            onPressed: () async {
+              final confirmed = await showDeleteConfirmSheet(
+                context,
+                title: l10n.deleteListConfirmTitle,
+                body: l10n.deleteListConfirmBody,
+                confirmKey: const Key('confirm_delete_list_button'),
+              );
+              if (!confirmed || !context.mounted) return;
+              await ref
+                  .read(userWordsRepositoryProvider)
+                  .softDeleteList(activeSummary.list.id);
+              ref
+                ..invalidate(userListSummariesProvider)
+                ..invalidate(homeDashboardStatsProvider);
+              if (context.mounted) Navigator.of(context).pop();
+            },
+          ),
+        ],
       ),
       body: SafeArea(
         child: Padding(
