@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -8,7 +9,6 @@ import '../../core/database/content_database.dart';
 import '../../core/database/database_providers.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
-import '../../core/widgets/photo_slide_switcher.dart';
 import '../../l10n/app_localizations.dart';
 import 'pronunciation_player.dart';
 
@@ -16,7 +16,8 @@ import 'pronunciation_player.dart';
 ///
 /// - Üstte görsel (emoji, renk veya sayı; soyut kelimede görsel alanı yok).
 /// - Altta İngilizce kelime (okunuş yazısı yok, telaffuz Dinle düğmesiyle).
-/// - Karta dokununca alt alan kayarak çevrilir: Türkçe anlam + örnek cümle.
+/// - Karta dokununca kelime alanı gerçek 3B kart çevirme (Y ekseninde 180°)
+///   hareketiyle arkasına döner: Türkçe anlam + örnek cümle.
 /// - Birden fazla kelime verildiğinde kartlar arasında sağa/sola kayarak geçiş
 ///   yapılır (`PageView` + kayma animasyonu).
 /// - Medya paketi eksik/bozuksa yeniden indirmeyi dener; çevrimdışıysa `Dinle`
@@ -175,16 +176,18 @@ class _FlashcardScreenState extends ConsumerState<FlashcardScreen> {
                                   ),
                                 Expanded(
                                   flex: hasVisual ? 4 : 10,
-                                  child: PhotoSlideSwitcher(
-                                    reverse: !isFlipped,
-                                    child: Center(
-                                      key: ValueKey('face_${index}_$isFlipped'),
-                                      child: isFlipped
-                                          ? _CardBackContent(word: word)
-                                          : _CardFrontContent(
-                                              englishWord: word.en,
-                                              tapHint: l10n.flashcardTapToFlip,
-                                            ),
+                                  child: Padding(
+                                    padding: EdgeInsets.only(
+                                      top: hasVisual ? 14 : 0,
+                                    ),
+                                    child: _CardFlipSwitcher(
+                                      key: ValueKey('flip_face_$index'),
+                                      isFlipped: isFlipped,
+                                      front: _CardFrontContent(
+                                        englishWord: word.en,
+                                        tapHint: l10n.flashcardTapToFlip,
+                                      ),
+                                      back: _CardBackContent(word: word),
                                     ),
                                   ),
                                 ),
@@ -397,6 +400,67 @@ class _CardBackContent extends StatelessWidget {
           ],
         ],
       ],
+    );
+  }
+}
+
+/// Kelime alanını kaydırmadan, gerçek bir fiziksel kart çevrilir gibi
+/// 3B perspektifle Y ekseninde 180° döndüren bileşen.
+class _CardFlipSwitcher extends StatelessWidget {
+  const _CardFlipSwitcher({
+    super.key,
+    required this.isFlipped,
+    required this.front,
+    required this.back,
+  });
+
+  final bool isFlipped;
+  final Widget front;
+  final Widget back;
+
+  @override
+  Widget build(BuildContext context) {
+    return TweenAnimationBuilder<double>(
+      key: const Key('flashcard_3d_flip'),
+      tween: Tween<double>(end: isFlipped ? math.pi : 0.0),
+      duration: const Duration(milliseconds: 440),
+      curve: Curves.easeInOutCubic,
+      builder: (context, angle, _) {
+        final showBack = angle > (math.pi / 2);
+        final transform = Matrix4.identity()
+          ..setEntry(3, 2, 0.0014)
+          ..rotateY(angle);
+
+        return Transform(
+          alignment: Alignment.center,
+          transform: transform,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: AppColors.background.withValues(alpha: 0.45),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(
+                color: showBack
+                    ? AppColors.accent.withValues(alpha: 0.35)
+                    : AppColors.divider.withValues(alpha: 0.6),
+              ),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              child: Center(
+                child: SingleChildScrollView(
+                  child: showBack
+                      ? Transform(
+                          alignment: Alignment.center,
+                          transform: Matrix4.identity()..rotateY(math.pi),
+                          child: back,
+                        )
+                      : front,
+                ),
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }

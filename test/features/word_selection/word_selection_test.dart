@@ -80,11 +80,18 @@ void main() {
     await tester.tap(find.byKey(const Key('flashcard_listen_button')));
     expect(audio.spoken, ['coffee']);
 
-    // Karta dokununca alt alan cevrilir: Turkce + ornek cumle.
+    // Karta dokununca kelime alani 3B kart cevirme (flashcard_3d_flip) ile arkasina doner: Turkce + ornek cumle.
+    expect(find.byKey(const Key('flashcard_3d_flip')), findsAtLeastNWidgets(1));
     await tester.tap(find.byKey(const Key('flashcard_card')));
+    await tester.pump(const Duration(milliseconds: 220));
     await tester.pumpAndSettle();
     expect(find.text('kahve'), findsOneWidget);
     expect(find.text('I drink coffee every morning.'), findsOneWidget);
+
+    // Tekrar dokununca on yuzune geri doner.
+    await tester.tap(find.byKey(const Key('flashcard_card')));
+    await tester.pumpAndSettle();
+    expect(find.text('coffee'), findsOneWidget);
 
     // Tamam listeye doner.
     await tester.tap(find.byKey(const Key('flashcard_done_button')));
