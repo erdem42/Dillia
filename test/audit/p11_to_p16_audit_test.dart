@@ -12,6 +12,7 @@ import 'package:dillia/core/error/app_failure.dart';
 import 'package:dillia/core/learning/review_session.dart';
 import 'package:dillia/core/learning/word_state.dart';
 import 'package:dillia/core/media/local_media_service.dart';
+import 'package:dillia/core/navigation/navigation_providers.dart';
 import 'package:dillia/core/repositories/first_learning_repository.dart';
 import 'package:dillia/core/repositories/review_repository.dart';
 import 'package:dillia/core/repositories/review_session_repository.dart';
@@ -22,6 +23,7 @@ import 'package:dillia/core/theme/app_theme.dart';
 import 'package:dillia/features/exercises/speech_service.dart';
 import 'package:dillia/features/home/home_screen.dart';
 import 'package:dillia/features/lists/list_detail_screen.dart';
+import 'package:dillia/features/lists/lists_screen.dart';
 import 'package:dillia/features/lists/word_detail_screen.dart';
 import 'package:dillia/features/profile/profile_screen.dart';
 import 'package:dillia/features/review/review_session_screen.dart';
@@ -249,15 +251,20 @@ void main() {
       await tester.pumpWidget(_wrapApp(container, const Scaffold(body: HomeScreen())));
       await tester.pumpAndSettle();
 
-      // Bos durum: kelime yokken Tekrar ve Oyna pasif.
+      // Bos durumda Tekrar dugmesi pasif, Oyna karti ise tiklaninca Oyunlar sekmesine gecer.
+      final reviewBtn = tester.widget<OutlinedButton>(
+        find.byKey(const Key('home_review_system_button')),
+      );
+      expect(reviewBtn.onPressed, isNull);
+
       await tester.scrollUntilVisible(
         find.byKey(const Key('home_play_card')),
         200,
         scrollable: find.byType(Scrollable).first,
       );
-      final playInkWell =
-          tester.widget<InkWell>(find.byKey(const Key('home_play_card')));
-      expect(playInkWell.onTap, isNull);
+      await tester.tap(find.byKey(const Key('home_play_card')));
+      await tester.pumpAndSettle();
+      expect(container.read(selectedTabProvider), AppTab.play);
 
       // Yarida kalan tekrar oturumu kaydet -> Devam et karti cikar.
       await container.read(reviewSessionRepositoryProvider).saveInProgress(
@@ -496,6 +503,77 @@ void main() {
       await tester.tap(find.byKey(const Key('word_detail_tts_audio')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('word_detail_audio_badge')), findsOneWidget);
+    });
+
+    testWidgets(
+        'Listeler ekrani: tam ekran Yeni liste, Sistem kelimeleri ve Tarihe gore kelimeler tiklamalari calisir',
+        (tester) async {
+      final contentDb =
+          ContentDatabase.readOnlyFile(File('assets/content/content.db'));
+      final userDb = UserDatabase(NativeDatabase.memory());
+      addTearDown(() async {
+        await contentDb.close();
+        await userDb.close();
+      });
+
+      await FirstLearningRepository(userDb, config).completeGroup(
+        groupWordIds: const ['w0001', 'w0002'],
+        kaynak: WordSource.sistem,
+        cihazId: 'dev-1',
+        nowLocal: DateTime(2026, 12, 4, 14),
+      );
+
+      final container = ProviderContainer.test(
+        overrides: [
+          appConfigProvider.overrideWithValue(config),
+          deviceIdProvider.overrideWithValue('dev-1'),
+          contentDatabaseProvider.overrideWithValue(contentDb),
+          userDatabaseProvider.overrideWithValue(userDb),
+          pronunciationPlayerProvider.overrideWithValue(_SilentPlayer()),
+          speechServiceProvider.overrideWithValue(_UnavailableSpeech()),
+        ],
+      );
+
+      await tester.pumpWidget(
+        _wrapApp(container, const Scaffold(body: ListsScreen())),
+      );
+      await tester.pumpAndSettle();
+
+      // 1. Ilk listeni olustur -> Sayfa 25 tam ekran Yeni liste acilir ve liste ekler.
+      await tester.tap(find.byKey(const Key('create_first_list_button')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('screen_create_list')), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const Key('new_list_name_input')),
+        'Mutfak',
+      );
+      await tester.tap(find.byKey(const Key('new_list_create_button')));
+      await tester.pumpAndSettle();
+      expect(find.text('Mutfak'), findsOneWidget);
+
+      // 2. Sistem kelimeleri kartina tiklayinca SystemWordsListScreen acilir.
+      await tester.tap(find.byKey(const Key('lists_system_words_card')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('screen_system_words_list')),
+        findsOneWidget,
+      );
+      Navigator.of(
+        tester.element(find.byKey(const Key('screen_system_words_list'))),
+      ).pop();
+      await tester.pumpAndSettle();
+
+      // 3. Tarihe gore kelimeler ("4 Aralık") satirina tiklayinca Oyunlar sekmesine gecer.
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('lists_date_row_2026-12-04')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('4 Aralık'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('lists_date_row_2026-12-04')));
+      await tester.pumpAndSettle();
+      expect(container.read(selectedTabProvider), AppTab.play);
+      expect(container.read(selectedPlayDayProvider), '2026-12-04');
     });
   });
 

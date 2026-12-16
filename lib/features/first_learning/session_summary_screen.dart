@@ -2,14 +2,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/database/database_providers.dart';
+import '../../core/navigation/navigation_providers.dart';
 import '../../core/theme/app_colors.dart';
 import '../../l10n/app_localizations.dart';
-import '../play/play_screen.dart';
 
 /// Oturum özeti ekranı (çizim: Oturum özeti, sayfa 15, P10 & P11).
 /// - Çalışılan kelime sayısı, Yeni / Pekişiyor / Oturmuş kutuları.
 /// - "Yarın X kelime tekrar seni bekliyor" satırı.
-/// - "Oyna" ve "Bitir" düğmeleri.
+/// - Alt kısımda yan yana "Oyna" ve "Bitir" düğmeleri.
 class SessionSummaryScreen extends ConsumerWidget {
   const SessionSummaryScreen({
     super.key,
@@ -102,12 +102,12 @@ class SessionSummaryScreen extends ConsumerWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 16),
               Container(
                 key: const Key('session_summary_tomorrow_banner'),
                 padding: const EdgeInsets.symmetric(
                   horizontal: 16,
-                  vertical: 14,
+                  vertical: 15,
                 ),
                 decoration: BoxDecoration(
                   color: AppColors.card,
@@ -117,30 +117,40 @@ class SessionSummaryScreen extends ConsumerWidget {
                   l10n.sessionSummaryTomorrowDue(effectiveTomorrow),
                   textAlign: TextAlign.center,
                   style: const TextStyle(
-                    color: AppColors.textSecondary,
+                    color: AppColors.textPrimary,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
               const Spacer(),
-              SizedBox(
-                height: 54,
-                child: OutlinedButton(
-                  key: const Key('session_summary_play_button'),
-                  onPressed: onPlay ??
-                      () => Navigator.of(context).pushReplacement(
-                            MaterialPageRoute<void>(
-                              builder: (_) => const PlayScreen(),
-                            ),
-                          ),
-                  child: Text(l10n.sessionSummaryPlayButton),
-                ),
-              ),
-              const SizedBox(height: 12),
-              FilledButton(
-                key: const Key('session_summary_finish_button'),
-                onPressed: onFinish,
-                child: Text(l10n.sessionSummaryFinish),
+              // Sayfa 15: Yan yana Oyna ve Bitir düğmeleri
+              Row(
+                children: [
+                  Expanded(
+                    child: SizedBox(
+                      height: 56,
+                      child: OutlinedButton(
+                        key: const Key('session_summary_play_button'),
+                        onPressed: onPlay ??
+                            () {
+                              ref
+                                  .read(selectedTabProvider.notifier)
+                                  .select(AppTab.play);
+                              onFinish();
+                            },
+                        child: Text(l10n.sessionSummaryPlayButton),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: FilledButton(
+                      key: const Key('session_summary_finish_button'),
+                      onPressed: onFinish,
+                      child: Text(l10n.sessionSummaryFinish),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),

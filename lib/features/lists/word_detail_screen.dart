@@ -8,8 +8,10 @@ import '../../core/database/user_database.dart';
 import '../../core/error/app_failure.dart';
 import '../../core/learning/word_state.dart';
 import '../../core/media/local_media_service.dart';
+import '../../core/platform/system_settings_launcher.dart';
 import '../../core/repositories/user_words_repository.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/widgets/dashed_rounded_box.dart';
 import '../../l10n/app_localizations.dart';
 import '../word_selection/pronunciation_player.dart';
 
@@ -308,40 +310,40 @@ class _WordDetailScreenState extends ConsumerState<WordDetailScreen> {
                     ),
                     const SizedBox(height: 12),
                   ],
-                  Material(
-                    color: AppColors.background,
-                    shape: RoundedRectangleBorder(
+                  DashedRoundedBox(
+                    borderColor: AppColors.accentLight.withValues(alpha: 0.7),
+                    backgroundColor: AppColors.background,
+                    radius: 14,
+                    child: Material(
+                      color: Colors.transparent,
                       borderRadius: BorderRadius.circular(14),
-                      side: BorderSide(
-                        color: AppColors.accentLight.withValues(alpha: 0.65),
-                      ),
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: InkWell(
-                      key: const Key('word_detail_add_image'),
-                      onTap: () => _pickImage(currentWord),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            const Icon(
-                              Icons.photo_camera_outlined,
-                              color: AppColors.accentLight,
-                              size: 20,
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              hasValidImage
-                                  ? l10n.changeImageButton
-                                  : l10n.addImageButton,
-                              style: const TextStyle(
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        key: const Key('word_detail_add_image'),
+                        onTap: () => _pickImage(currentWord),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              const Icon(
+                                Icons.photo_camera_outlined,
                                 color: AppColors.accentLight,
-                                fontWeight: FontWeight.w700,
-                                fontSize: 15,
+                                size: 20,
                               ),
-                            ),
-                          ],
+                              const SizedBox(width: 8),
+                              Text(
+                                hasValidImage
+                                    ? l10n.changeImageButton
+                                    : l10n.addImageButton,
+                                style: const TextStyle(
+                                  color: AppColors.accentLight,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 15,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -468,7 +470,7 @@ class _WordDetailScreenState extends ConsumerState<WordDetailScreen> {
                   if (_micPermissionDenied)
                     TextButton(
                       key: const Key('word_detail_mic_settings_button'),
-                      onPressed: () {},
+                      onPressed: SystemSettingsLauncher.openAppSettings,
                       child: Text(l10n.actionGoToSettings),
                     ),
                 ],

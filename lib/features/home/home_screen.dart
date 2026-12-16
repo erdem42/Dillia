@@ -13,9 +13,10 @@ import '../../core/repositories/user_words_repository.dart';
 import '../../core/theme/app_colors.dart';
 import '../../l10n/app_localizations.dart';
 import '../first_learning/first_learning_session_screen.dart';
+import '../lists/list_detail_screen.dart';
+import '../lists/system_words_list_screen.dart';
 import '../monetization/monetization_navigation.dart';
 import '../onboarding/onboarding_flow_screen.dart';
-import '../play/play_screen.dart';
 import '../profile/profile_screen.dart';
 import '../review/review_session_screen.dart';
 import '../word_selection/word_selection_screen.dart';
@@ -39,8 +40,6 @@ final _showBackupCardProvider = FutureProvider<bool>((ref) async {
 });
 
 /// Ana sayfa (çizim: ekran çizimleri MVP, sayfa 1, 30 & 47).
-/// Ekran veritabanına doğrudan erişmez; tüm sayılar Riverpod sağlayıcılarından
-/// (repository üzerinden) gelir.
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
 
@@ -54,6 +53,31 @@ class HomeScreen extends ConsumerWidget {
     final userWords =
         await ref.read(userWordsRepositoryProvider).getAllActiveWords();
     return userWords.map(UserWordsRepository.toExerciseWord).toList();
+  }
+
+  Future<void> _handleOwnWordsStart(
+    BuildContext context,
+    WidgetRef ref,
+    int pendingOwnNew,
+  ) async {
+    if (pendingOwnNew <= 0) {
+      ref.read(selectedTabProvider.notifier).select(AppTab.addWord);
+      return;
+    }
+    final lists = await ref.read(userListSummariesProvider.future);
+    if (!context.mounted) return;
+    if (lists.length == 1) {
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => ListDetailScreen(summary: lists.first),
+        ),
+      );
+      ref
+        ..invalidate(userListSummariesProvider)
+        ..invalidate(homeDashboardStatsProvider);
+    } else {
+      ref.read(selectedTabProvider.notifier).select(AppTab.lists);
+    }
   }
 
   @override
@@ -193,48 +217,43 @@ class HomeScreen extends ConsumerWidget {
             const SizedBox(height: 14),
           ],
 
-          // "İlerlemeni yedekle" kartı: hesapsız kullanıcıya ilk 20 kelimeden
-          // sonra, kapatılınca 7 günde bir (çizim sayfa 47, P15).
+          // "İlerlemeni yedekle" kartı (çizim sayfa 47: turkuaz çerçeve, yatay satır)
           if (showBackupCard) ...[
-            Card(
+            DecoratedBox(
               key: const Key('home_backup_card'),
+              decoration: BoxDecoration(
+                color: AppColors.card,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: AppColors.accent, width: 1.4),
+              ),
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(18, 14, 10, 16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                padding: const EdgeInsets.fromLTRB(18, 16, 8, 16),
+                child: Row(
                   children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
                             l10n.backupCardTitle,
                             style: const TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.w700,
                             ),
                           ),
-                        ),
-                        IconButton(
-                          key: const Key('home_backup_dismiss_button'),
-                          onPressed: () async {
-                            await ref
-                                .read(settingsRepositoryProvider)
-                                .dismissBackupCard();
-                            ref.invalidate(_showBackupCardProvider);
-                          },
-                          icon: const Icon(
-                            Icons.close,
-                            size: 20,
-                            color: AppColors.textSecondary,
+                          const SizedBox(height: 4),
+                          Text(
+                            l10n.backupCardBody,
+                            style: const TextStyle(
+                              color: AppColors.textSecondary,
+                              fontSize: 13,
+                              height: 1.35,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                    Text(
-                      l10n.backupCardBody,
-                      style: const TextStyle(color: AppColors.textSecondary),
-                    ),
-                    const SizedBox(height: 12),
+                    const SizedBox(width: 10),
                     OutlinedButton(
                       key: const Key('home_backup_signup_button'),
                       onPressed: () => Navigator.of(context).push(
@@ -252,7 +271,28 @@ class HomeScreen extends ConsumerWidget {
                           ),
                         ),
                       ),
-                      child: Text(l10n.backupCardButton),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(98, 42),
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      child: Text(l10n.backupCardShortButton),
+                    ),
+                    IconButton(
+                      key: const Key('home_backup_dismiss_button'),
+                      onPressed: () async {
+                        await ref
+                            .read(settingsRepositoryProvider)
+                            .dismissBackupCard();
+                        ref.invalidate(_showBackupCardProvider);
+                      },
+                      icon: const Icon(
+                        Icons.close,
+                        size: 20,
+                        color: AppColors.textSecondary,
+                      ),
                     ),
                   ],
                 ),
@@ -261,53 +301,62 @@ class HomeScreen extends ConsumerWidget {
             const SizedBox(height: 14),
           ],
 
-          // 1. Sistem kelimeleri kartı (çizim sayfa 1 & 30)
+          // 1. Sistem kelimeleri kartı (çizim sayfa 1 & 30: "0 / 100 öğrenildi" + tıklanabilir)
           Card(
-            child: Padding(
-              padding: const EdgeInsets.all(18),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          l10n.systemWordsTitle,
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              key: const Key('home_system_words_card'),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const SystemWordsListScreen(),
+                ),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(18),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            l10n.systemWordsTitle,
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
-                      ),
-                      Text(
-                        key: const Key('content_word_count'),
-                        wordCountAsync.when(
-                          data: (count) => learnedSystem > 0
-                              ? l10n.learnedProgressBadge(learnedSystem, count)
-                              : l10n.systemWordsCount(count),
-                          loading: () => '—',
-                          error: (_, _) => '—',
+                        Text(
+                          key: const Key('content_word_count'),
+                          wordCountAsync.when(
+                            data: (count) =>
+                                l10n.learnedProgressBadge(learnedSystem, count),
+                            loading: () => '—',
+                            error: (_, _) => '—',
+                          ),
+                          style: const TextStyle(
+                            color: AppColors.textSecondary,
+                            fontSize: 14,
+                          ),
                         ),
-                        style: const TextStyle(
-                          color: AppColors.textSecondary,
-                          fontSize: 14,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(4),
-                    child: LinearProgressIndicator(
-                      value: totalSystemWords > 0
-                          ? (learnedSystem / totalSystemWords).clamp(0.0, 1.0)
-                          : 0,
-                      minHeight: 7,
-                      backgroundColor: AppColors.divider.withValues(alpha: 0.5),
-                      color: AppColors.accent,
+                      ],
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 12),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: LinearProgressIndicator(
+                        value: totalSystemWords > 0
+                            ? (learnedSystem / totalSystemWords).clamp(0.0, 1.0)
+                            : 0,
+                        minHeight: 7,
+                        backgroundColor:
+                            AppColors.divider.withValues(alpha: 0.5),
+                        color: AppColors.accent,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -448,11 +497,9 @@ class HomeScreen extends ConsumerWidget {
                         ),
                       ),
                       OutlinedButton(
-                        onPressed: () => ref
-                            .read(selectedTabProvider.notifier)
-                            .select(
-                              pendingOwnNew > 0 ? AppTab.lists : AppTab.addWord,
-                            ),
+                        key: const Key('home_own_words_action_button'),
+                        onPressed: () =>
+                            _handleOwnWordsStart(context, ref, pendingOwnNew),
                         style: OutlinedButton.styleFrom(
                           minimumSize: const Size(98, 44),
                           padding: const EdgeInsets.symmetric(horizontal: 18),
@@ -519,7 +566,7 @@ class HomeScreen extends ConsumerWidget {
                         ),
                       ),
                       _PassiveAwareOutlinedButton(
-                        key: const Key('home_review_system_button'),
+                        buttonKey: const Key('home_review_system_button'),
                         label: l10n.actionReview,
                         onPressed: dueSystem > 0
                             ? () async {
@@ -584,7 +631,7 @@ class HomeScreen extends ConsumerWidget {
                         ),
                       ),
                       _PassiveAwareOutlinedButton(
-                        key: const Key('home_review_own_button'),
+                        buttonKey: const Key('home_review_own_button'),
                         label: l10n.actionReview,
                         onPressed: dueOwn > 0
                             ? () async {
@@ -624,18 +671,13 @@ class HomeScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 14),
 
-          // 4. Oyna kartı (çizim sayfa 1 & 30 — hiç öğrenilen kelime yokken pasif)
+          // 4. Oyna kartı — tıklanınca her zaman Oyunlar sekmesine geçer
           Card(
             clipBehavior: Clip.antiAlias,
             child: InkWell(
               key: const Key('home_play_card'),
-              onTap: totalLearnedWords > 0
-                  ? () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const PlayScreen(),
-                        ),
-                      )
-                  : null,
+              onTap: () =>
+                  ref.read(selectedTabProvider.notifier).select(AppTab.play),
               child: Padding(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
@@ -647,12 +689,9 @@ class HomeScreen extends ConsumerWidget {
                         children: [
                           Text(
                             l10n.playSectionTitle,
-                            style: TextStyle(
+                            style: const TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.w700,
-                              color: totalLearnedWords > 0
-                                  ? AppColors.textPrimary
-                                  : AppColors.textSecondary,
                             ),
                           ),
                           const SizedBox(height: 2),
@@ -670,11 +709,9 @@ class HomeScreen extends ConsumerWidget {
                         ],
                       ),
                     ),
-                    Icon(
+                    const Icon(
                       Icons.chevron_right,
-                      color: totalLearnedWords > 0
-                          ? AppColors.textSecondary
-                          : AppColors.divider,
+                      color: AppColors.textSecondary,
                     ),
                   ],
                 ),
@@ -689,11 +726,12 @@ class HomeScreen extends ConsumerWidget {
 
 class _PassiveAwareOutlinedButton extends StatelessWidget {
   const _PassiveAwareOutlinedButton({
-    super.key,
+    this.buttonKey,
     required this.label,
     required this.onPressed,
   });
 
+  final Key? buttonKey;
   final String label;
   final VoidCallback? onPressed;
 
@@ -701,6 +739,7 @@ class _PassiveAwareOutlinedButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final enabled = onPressed != null;
     return OutlinedButton(
+      key: buttonKey,
       onPressed: onPressed,
       style: OutlinedButton.styleFrom(
         minimumSize: const Size(104, 44),

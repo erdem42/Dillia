@@ -259,8 +259,31 @@ class _ReviewSessionScreenState extends ConsumerState<ReviewSessionScreen> {
 
     final wordId = _session.currentWordId;
     final word = wordId != null ? _wordMap[wordId] : null;
-    final stepDisplay =
-        (_session.completedWordIds.length + 1).clamp(1, _session.totalOriginalCount);
+    final stepDisplay = (_session.completedWordIds.length + 1)
+        .clamp(1, _session.totalOriginalCount);
+    final currentDogru =
+        wordId != null ? (progressMap[wordId]?.dogruSayaci ?? 0) : 0;
+    final roundNumber = currentDogru + 1;
+
+    String exerciseHeaderTitle() {
+      if (_pendingBonuses.isNotEmpty) {
+        return _pendingBonuses.first.bonus == ExerciseType.cumleTelaffuz
+            ? l10n.exerciseSentenceSpeakTitle
+            : l10n.reviewRoundNamed(roundNumber, l10n.exerciseSentenceBuildTitle);
+      }
+      if (_showingMidMatching) {
+        return l10n.exerciseMatchingTitle;
+      }
+      final t = _lockedNonce == _stepNonce ? _lockedType : null;
+      final name = switch (t) {
+        ExerciseType.cumledeBosluk => l10n.exerciseFillBlankTitle,
+        ExerciseType.harfSirala => l10n.exerciseScrambleTitle,
+        ExerciseType.yazmaGorselli || ExerciseType.yazmaSade =>
+          l10n.exerciseTypingTitle,
+        _ => l10n.reviewSectionTitle,
+      };
+      return l10n.reviewRoundNamed(roundNumber, name);
+    }
 
     return Scaffold(
       key: const Key('screen_review_session'),
@@ -275,10 +298,29 @@ class _ReviewSessionScreenState extends ConsumerState<ReviewSessionScreen> {
           icon: const Icon(Icons.close),
         ),
         title: Text(
-          '$stepDisplay / ${_session.totalOriginalCount}',
-          style: const TextStyle(fontSize: 15, color: AppColors.textSecondary),
+          exerciseHeaderTitle(),
+          style: const TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.w700,
+            color: AppColors.textSecondary,
+          ),
         ),
         centerTitle: true,
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 16),
+            child: Center(
+              child: Text(
+                '$stepDisplay / ${_session.totalOriginalCount}',
+                style: const TextStyle(
+                  fontSize: 13,
+                  color: AppColors.textSecondary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
       body: SafeArea(
         child: Column(

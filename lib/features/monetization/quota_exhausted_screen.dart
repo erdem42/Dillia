@@ -72,14 +72,21 @@ class QuotaExhaustedScreen extends StatelessWidget {
               if (showAdButton && onWatchAd != null) ...[
                 FilledButton(
                   key: const Key('watch_ad_button'),
+                  style: FilledButton.styleFrom(
+                    shape: const StadiumBorder(),
+                    minimumSize: const Size.fromHeight(50),
+                  ),
                   onPressed: onWatchAd,
                   child: Text(l10n.watchAdBonusButton(adBonus)),
                 ),
                 const SizedBox(height: 12),
                 SizedBox(
-                  height: 54,
+                  height: 50,
                   child: OutlinedButton(
                     key: const Key('go_premium_button'),
+                    style: OutlinedButton.styleFrom(
+                      shape: const StadiumBorder(),
+                    ),
                     onPressed: onGoPremium,
                     child: Text(l10n.goPremiumUnlimitedButton),
                   ),
@@ -87,6 +94,10 @@ class QuotaExhaustedScreen extends StatelessWidget {
               ] else
                 FilledButton(
                   key: const Key('go_premium_button'),
+                  style: FilledButton.styleFrom(
+                    shape: const StadiumBorder(),
+                    minimumSize: const Size.fromHeight(50),
+                  ),
                   onPressed: onGoPremium,
                   child: Text(l10n.goPremiumUnlimitedButton),
                 ),

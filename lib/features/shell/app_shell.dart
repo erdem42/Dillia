@@ -7,8 +7,9 @@ import '../../l10n/app_localizations.dart';
 import '../add_word/add_word_screen.dart';
 import '../home/home_screen.dart';
 import '../lists/lists_screen.dart';
+import '../play/play_screen.dart';
 
-/// Alt çubukta 3 sekme: Ana sayfa, Kelime ekle, Listeler (bölüm 14).
+/// Alt çubukta 4 sekme: Ana sayfa, Kelime ekle, Listeler, Oyunlar.
 /// IndexedStack sekme değişince ekranların durumunu korur.
 class AppShell extends ConsumerWidget {
   const AppShell({super.key});
@@ -25,6 +26,7 @@ class AppShell extends ConsumerWidget {
           HomeScreen(),
           AddWordScreen(),
           ListsScreen(),
+          PlayScreen(isTab: true),
         ],
       ),
       bottomNavigationBar: DecoratedBox(
@@ -48,6 +50,10 @@ class AppShell extends ConsumerWidget {
             BottomNavigationBarItem(
               icon: const Icon(Icons.format_list_bulleted),
               label: l10n.tabLists,
+            ),
+            BottomNavigationBarItem(
+              icon: const Icon(Icons.sports_esports_outlined),
+              label: l10n.tabPlay,
             ),
           ],
         ),

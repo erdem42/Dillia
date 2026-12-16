@@ -217,14 +217,38 @@ class UserWordsRepository {
     );
   }
 
-  Future<List<UserListSummary>> getListSummaries() async {
-    final lists = await (_db.select(_db.userLists)
+  Future<List<UserListSummary>> getListSummaries({
+    String defaultListName = 'Kelimelerim',
+  }) async {
+    var lists = await (_db.select(_db.userLists)
           ..where((t) => t.silindi.equals(false))
           ..orderBy([(t) => OrderingTerm.desc(t.olusturmaZamani)]))
         .get();
-    final words = await (_db.select(_db.userWords)
+    var words = await (_db.select(_db.userWords)
           ..where((t) => t.silindi.equals(false)))
         .get();
+
+    // Liste oluşturulmadan eklenmiş sahipsiz kelimeler varsa varsayılan listeye bağla.
+    final orphanWords = words.where((w) => w.listeId == null).toList();
+    if (orphanWords.isNotEmpty) {
+      final targetList =
+          lists.isNotEmpty ? lists.first : await createList(defaultListName);
+      final nowMs = DateTime.now().toUtc().millisecondsSinceEpoch;
+      await (_db.update(_db.userWords)..where((t) => t.listeId.isNull())).write(
+        UserWordsCompanion(
+          listeId: Value(targetList.id),
+          guncellemeZamani: Value(nowMs),
+        ),
+      );
+      lists = await (_db.select(_db.userLists)
+            ..where((t) => t.silindi.equals(false))
+            ..orderBy([(t) => OrderingTerm.desc(t.olusturmaZamani)]))
+          .get();
+      words = await (_db.select(_db.userWords)
+            ..where((t) => t.silindi.equals(false)))
+          .get();
+    }
+
     final progress = await _db.select(_db.wordProgress).get();
     final learnedIds = {
       for (final p in progress)

@@ -153,6 +153,7 @@ class _MatchingExerciseState extends ConsumerState<MatchingExercise> {
                         key: Key('match_left_${leftWord.id}'),
                         text: leftWord.en,
                         showSpeaker: widget.audioEnabled,
+                        checkmarkTrailing: false,
                         isMatched: _matchedIds.contains(leftWord.id),
                         isSelected: _selectedLeftId == leftWord.id,
                         isWrong: _wrongLeftId == leftWord.id,
@@ -165,6 +166,7 @@ class _MatchingExerciseState extends ConsumerState<MatchingExercise> {
                         key: Key('match_right_${rightWord.id}'),
                         text: rightWord.tr,
                         showSpeaker: false,
+                        checkmarkTrailing: true,
                         isMatched: _matchedIds.contains(rightWord.id),
                         isSelected: _selectedRightId == rightWord.id,
                         isWrong: _wrongRightId == rightWord.id,
@@ -187,6 +189,7 @@ class _MatchTile extends StatelessWidget {
     super.key,
     required this.text,
     required this.showSpeaker,
+    this.checkmarkTrailing = false,
     required this.isMatched,
     required this.isSelected,
     required this.isWrong,
@@ -195,6 +198,7 @@ class _MatchTile extends StatelessWidget {
 
   final String text;
   final bool showSpeaker;
+  final bool checkmarkTrailing;
   final bool isMatched;
   final bool isSelected;
   final bool isWrong;
@@ -231,10 +235,10 @@ class _MatchTile extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 18),
           child: Row(
             children: [
-              if (isMatched) ...[
+              if (isMatched && !checkmarkTrailing) ...[
                 const Icon(Icons.check, size: 18, color: AppColors.correct),
                 const SizedBox(width: 8),
-              ] else if (showSpeaker) ...[
+              ] else if (!isMatched && showSpeaker) ...[
                 Icon(
                   Icons.volume_up_outlined,
                   size: 18,
@@ -254,6 +258,10 @@ class _MatchTile extends StatelessWidget {
                   ),
                 ),
               ),
+              if (isMatched && checkmarkTrailing) ...[
+                const SizedBox(width: 8),
+                const Icon(Icons.check, size: 18, color: AppColors.correct),
+              ],
             ],
           ),
         ),

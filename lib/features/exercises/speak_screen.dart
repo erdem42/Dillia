@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/learning/answer_normalizer.dart';
+import '../../core/platform/system_settings_launcher.dart';
 import '../../core/theme/app_colors.dart';
 import '../../l10n/app_localizations.dart';
 import '../word_selection/pronunciation_player.dart';
@@ -132,7 +133,11 @@ class _SpeakExerciseState extends ConsumerState<SpeakExercise> {
         body: l10n.errorMicPermission,
         primaryLabel: l10n.actionGoToSettings,
         primaryKey: const Key('speak_open_settings_button'),
-        onPrimary: widget.onOpenSettings ?? _initSpeech,
+        onPrimary: widget.onOpenSettings ??
+            () async {
+              await SystemSettingsLauncher.openAppSettings();
+              await _initSpeech();
+            },
         skipLabel: l10n.exerciseSpeakSkip,
       );
     }

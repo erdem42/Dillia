@@ -443,6 +443,23 @@ class _WordSelectionScreenState extends ConsumerState<WordSelectionScreen> {
                                 : null,
                             knowLabel: l10n.wordSelectionKnow,
                             learnLabel: l10n.wordSelectionLearn,
+                            onPreview: () {
+                              final windowStart =
+                                  (index - 10).clamp(0, visibleWords.length);
+                              final windowEnd =
+                                  (index + 20).clamp(0, visibleWords.length);
+                              final deckWindow =
+                                  visibleWords.sublist(windowStart, windowEnd);
+                              Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => FlashcardScreen(
+                                    word: word,
+                                    words: deckWindow,
+                                    initialIndex: index - windowStart,
+                                  ),
+                                ),
+                              );
+                            },
                             onKnow: () {
                               ref
                                   .read(wordSelectionProvider.notifier)
@@ -480,6 +497,7 @@ class _WordSelectionTile extends StatelessWidget {
     this.missingPackageNote,
     required this.knowLabel,
     required this.learnLabel,
+    required this.onPreview,
     required this.onKnow,
     required this.onLearn,
   });
@@ -490,6 +508,7 @@ class _WordSelectionTile extends StatelessWidget {
   final String? missingPackageNote;
   final String knowLabel;
   final String learnLabel;
+  final VoidCallback onPreview;
   final VoidCallback onKnow;
   final VoidCallback? onLearn;
 
@@ -504,13 +523,14 @@ class _WordSelectionTile extends StatelessWidget {
       null => AppColors.divider,
     };
 
-    return DecoratedBox(
+    return Material(
       key: Key('word_tile_${word.id}'),
-      decoration: BoxDecoration(
-        color: AppColors.card,
+      color: AppColors.card,
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: borderColor),
+        side: BorderSide(color: borderColor),
       ),
+      clipBehavior: Clip.antiAlias,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         child: Column(
@@ -519,11 +539,19 @@ class _WordSelectionTile extends StatelessWidget {
             Row(
               children: [
                 Expanded(
-                  child: Text(
-                    word.en,
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: onPreview,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      child: Text(
+                        word.en,
+                        style:
+                            Theme.of(context).textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                      ),
+                    ),
                   ),
                 ),
                 const SizedBox(width: 8),

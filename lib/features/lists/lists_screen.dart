@@ -3,89 +3,31 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/config/app_config_provider.dart';
 import '../../core/database/database_providers.dart';
-import '../../core/quota/local_day.dart';
+import '../../core/navigation/navigation_providers.dart';
 import '../../core/repositories/review_repository.dart';
 import '../../core/repositories/user_words_repository.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/screen_title.dart';
 import '../../l10n/app_localizations.dart';
+import '../play/play_screen.dart';
+import 'create_list_screen.dart';
 import 'list_detail_screen.dart';
+import 'system_words_list_screen.dart';
 
-/// Listeler sekmesi (çizim: ekran çizimleri MVP, sayfa 4 & 29).
+/// Listeler sekmesi (çizim: ekran çizimleri MVP, sayfa 4, 25 & 29).
+/// - "+ Yeni liste" ve "İlk listeni oluştur" sayfa 25'teki tam ekranı açar.
+/// - "Sistem kelimeleri" kartı tıklanınca sistem kelimeleri listesini açar.
+/// - "Tarihe göre kelimeler" satırları tıklanınca Oyunlar sekmesini o tarihle açar.
 class ListsScreen extends ConsumerWidget {
   const ListsScreen({super.key});
 
-  Future<void> _showCreateListDialog(
-    BuildContext context,
-    WidgetRef ref,
-  ) async {
-    final l10n = AppLocalizations.of(context);
-    final minWords = ref.read(appConfigProvider).setCalismaMinKelime;
-    final ctrl = TextEditingController();
-    final created = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.card,
-        title: Text(l10n.newListDialogTitle),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              l10n.listNameHint,
-              style: const TextStyle(
-                color: AppColors.textSecondary,
-                fontSize: 13,
-              ),
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              key: const Key('new_list_name_input'),
-              controller: ctrl,
-              autofocus: true,
-              decoration: InputDecoration(
-                filled: true,
-                fillColor: AppColors.background,
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(color: AppColors.accent),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide:
-                      const BorderSide(color: AppColors.accent, width: 2),
-                ),
-              ),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              l10n.newListMinWordsNote(minWords),
-              style: const TextStyle(
-                color: AppColors.textSecondary,
-                fontSize: 12,
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: Text(l10n.actionCancel),
-          ),
-          FilledButton(
-            key: const Key('new_list_create_button'),
-            onPressed: () => Navigator.of(ctx).pop(ctrl.text),
-            style: FilledButton.styleFrom(minimumSize: const Size(96, 42)),
-            child: Text(l10n.actionCreate),
-          ),
-        ],
+  Future<void> _openCreateListPage(BuildContext context, WidgetRef ref) async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => const CreateListScreen(),
       ),
     );
-
-    if (created != null && created.trim().isNotEmpty) {
-      await ref.read(userWordsRepositoryProvider).createList(created);
-      ref.invalidate(userListSummariesProvider);
-    }
+    ref.invalidate(userListSummariesProvider);
   }
 
   @override
@@ -106,20 +48,25 @@ class ListsScreen extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            ScreenTitle(
-              l10n.listsTitle,
-              trailing: OutlinedButton(
-                key: const Key('new_list_button'),
-                onPressed: () => _showCreateListDialog(context, ref),
-                style: OutlinedButton.styleFrom(
-                  shape: const StadiumBorder(),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 10,
-                  ),
-                ),
-                child: Text(l10n.newListPlusButton),
+            listsAsync.maybeWhen(
+              data: (lists) => ScreenTitle(
+                l10n.listsTitle,
+                trailing: lists.isEmpty
+                    ? null
+                    : OutlinedButton(
+                        key: const Key('new_list_button'),
+                        onPressed: () => _openCreateListPage(context, ref),
+                        style: OutlinedButton.styleFrom(
+                          shape: const StadiumBorder(),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 10,
+                          ),
+                        ),
+                        child: Text(l10n.newListPlusButton),
+                      ),
               ),
+              orElse: () => ScreenTitle(l10n.listsTitle),
             ),
             const SizedBox(height: 16),
             Expanded(
@@ -129,65 +76,73 @@ class ListsScreen extends ConsumerWidget {
                 data: (lists) => ListView(
                   padding: const EdgeInsets.only(bottom: 24),
                   children: [
-                    // Sistem kelimeleri kartı (çizim sayfa 4 & 29)
+                    // Sistem kelimeleri kartı (çizim sayfa 4 & 29 — tıklanabilir)
                     Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(18),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        l10n.systemWordsTitle,
-                                        style: const TextStyle(
-                                          fontSize: 16,
-                                          fontWeight: FontWeight.w700,
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        key: const Key('lists_system_words_card'),
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const SystemWordsListScreen(),
+                          ),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.all(18),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          l10n.systemWordsTitle,
+                                          style: const TextStyle(
+                                            fontSize: 16,
+                                            fontWeight: FontWeight.w700,
+                                          ),
                                         ),
-                                      ),
-                                      const SizedBox(height: 3),
-                                      Text(
-                                        l10n.learnedProgressBadge(
-                                          learnedSystem,
-                                          totalSystem,
+                                        const SizedBox(height: 3),
+                                        Text(
+                                          l10n.learnedProgressBadge(
+                                            learnedSystem,
+                                            totalSystem,
+                                          ),
+                                          style: const TextStyle(
+                                            color: AppColors.textSecondary,
+                                            fontSize: 13,
+                                          ),
                                         ),
-                                        style: const TextStyle(
-                                          color: AppColors.textSecondary,
-                                          fontSize: 13,
-                                        ),
-                                      ),
-                                    ],
+                                      ],
+                                    ),
                                   ),
-                                ),
-                                if (lists.isNotEmpty)
                                   const Icon(
                                     Icons.chevron_right,
                                     color: AppColors.textSecondary,
                                   ),
-                              ],
-                            ),
-                            if (lists.isNotEmpty) ...[
-                              const SizedBox(height: 12),
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(4),
-                                child: LinearProgressIndicator(
-                                  value: totalSystem > 0
-                                      ? (learnedSystem / totalSystem)
-                                          .clamp(0.0, 1.0)
-                                      : 0,
-                                  minHeight: 6,
-                                  backgroundColor:
-                                      AppColors.divider.withValues(alpha: 0.5),
-                                  color: AppColors.accent,
-                                ),
+                                ],
                               ),
+                              if (lists.isNotEmpty) ...[
+                                const SizedBox(height: 12),
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(4),
+                                  child: LinearProgressIndicator(
+                                    value: totalSystem > 0
+                                        ? (learnedSystem / totalSystem)
+                                            .clamp(0.0, 1.0)
+                                        : 0,
+                                    minHeight: 6,
+                                    backgroundColor:
+                                        AppColors.divider.withValues(alpha: 0.5),
+                                    color: AppColors.accent,
+                                  ),
+                                ),
+                              ],
                             ],
-                          ],
+                          ),
                         ),
                       ),
                     ),
@@ -234,8 +189,9 @@ class ListsScreen extends ConsumerWidget {
                               ),
                               const SizedBox(height: 22),
                               FilledButton(
+                                key: const Key('create_first_list_button'),
                                 onPressed: () =>
-                                    _showCreateListDialog(context, ref),
+                                    _openCreateListPage(context, ref),
                                 child: Text(l10n.createFirstListButton),
                               ),
                             ],
@@ -256,22 +212,23 @@ class ListsScreen extends ConsumerWidget {
                         ),
                         const SizedBox(height: 12),
                       ],
-                      if (dateCounts.isNotEmpty) ...[
-                        const SizedBox(height: 14),
-                        Text(
-                          l10n.wordsByDateTitle,
-                          style: const TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w800,
-                          ),
+                    ],
+                    if (dateCounts.isNotEmpty) ...[
+                      const SizedBox(height: 14),
+                      Text(
+                        l10n.wordsByDateTitle,
+                        style: const TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
                         ),
-                        const SizedBox(height: 12),
-                        Card(
-                          child: Column(
-                            children: _buildDateRows(l10n, dateCounts),
-                          ),
+                      ),
+                      const SizedBox(height: 12),
+                      Card(
+                        clipBehavior: Clip.antiAlias,
+                        child: Column(
+                          children: _buildDateRows(ref, l10n, dateCounts),
                         ),
-                      ],
+                      ),
                     ],
                   ],
                 ),
@@ -284,53 +241,53 @@ class ListsScreen extends ConsumerWidget {
   }
 
   List<Widget> _buildDateRows(
+    WidgetRef ref,
     AppLocalizations l10n,
     Map<String, int> dateCounts,
   ) {
-    final today = LocalDay.fromDateTime(DateTime.now());
-    final yesterday = today.addDays(-1);
     final sortedDays = dateCounts.keys.toList()..sort((a, b) => b.compareTo(a));
-
-    String labelFor(String iso) {
-      if (iso == today.iso) return l10n.dayToday;
-      if (iso == yesterday.iso) return l10n.dayYesterday;
-      return iso;
-    }
-
     final widgets = <Widget>[];
+
     for (var i = 0; i < sortedDays.length; i++) {
       final day = sortedDays[i];
       if (i > 0) {
         widgets.add(const Divider(height: 1, color: AppColors.divider));
       }
       widgets.add(
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  labelFor(day),
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 15,
+        InkWell(
+          key: Key('lists_date_row_$day'),
+          onTap: () {
+            ref.read(selectedPlayDayProvider.notifier).selectDay(day);
+            ref.read(selectedTabProvider.notifier).select(AppTab.play);
+          },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    formatTurkishDayLabel(day, l10n),
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 15,
+                    ),
                   ),
                 ),
-              ),
-              Text(
-                l10n.systemWordsCount(dateCounts[day] ?? 0),
-                style: const TextStyle(
-                  color: AppColors.textSecondary,
-                  fontSize: 14,
+                Text(
+                  l10n.systemWordsCount(dateCounts[day] ?? 0),
+                  style: const TextStyle(
+                    color: AppColors.textSecondary,
+                    fontSize: 14,
+                  ),
                 ),
-              ),
-              const SizedBox(width: 6),
-              const Icon(
-                Icons.chevron_right,
-                size: 18,
-                color: AppColors.textSecondary,
-              ),
-            ],
+                const SizedBox(width: 6),
+                const Icon(
+                  Icons.chevron_right,
+                  size: 18,
+                  color: AppColors.textSecondary,
+                ),
+              ],
+            ),
           ),
         ),
       );

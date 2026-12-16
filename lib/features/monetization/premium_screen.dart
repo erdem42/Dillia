@@ -109,6 +109,15 @@ class _PremiumScreenState extends State<PremiumScreen> {
                   ),
                 ],
               ),
+              const SizedBox(height: 12),
+              Text(
+                l10n.premiumSamplePricesNote,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: AppColors.textSecondary,
+                  fontSize: 13,
+                ),
+              ),
               if (_errorText != null) ...[
                 const SizedBox(height: 14),
                 Text(

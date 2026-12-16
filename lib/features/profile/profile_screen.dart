@@ -43,56 +43,45 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
   Future<void> _handleSignOut() async {
     final l10n = AppLocalizations.of(context);
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.card,
-        title: Text(l10n.profileSignOutConfirmTitle),
-        content: Text(l10n.profileSignOutConfirmBody),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(l10n.actionCancel),
-          ),
-          FilledButton(
-            key: const Key('confirm_sign_out_button'),
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(l10n.profileSignOutButton),
-          ),
-        ],
+    // Sayfa 42: Tam ekran Çıkış yap onayı
+    final confirmed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (ctx) => _FullScreenConfirmPage(
+          icon: Icons.logout,
+          iconColor: AppColors.accentLight,
+          title: l10n.profileSignOutConfirmTitle,
+          body: l10n.profileSignOutConfirmBody,
+          primaryKey: const Key('confirm_sign_out_button'),
+          primaryLabel: l10n.profileSignOutButton,
+          primaryColor: AppColors.accent,
+          cancelLabel: l10n.actionCancel,
+        ),
       ),
     );
     if (confirmed != true || !mounted) return;
 
+    await _attemptSignOutWithUnsyncedCheck();
+  }
+
+  Future<void> _attemptSignOutWithUnsyncedCheck() async {
     final outcome =
         await ref.read(accountSessionControllerProvider).signOut(force: false);
     if (!mounted) return;
 
     if (outcome == SignOutOutcome.blockedUnsynced) {
-      // Çizim sayfa 43 & spec bölüm 22: eşitlenmemiş kayıt varsa veri kaybı
-      // riskini açıkça yaz ve açık onay olmadan hiçbir şey silme.
-      final forceConfirmed = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          backgroundColor: AppColors.card,
-          title: Text(l10n.profileUnsyncedWarningTitle),
-          content: Text(l10n.profileUnsyncedWarningBody),
-          actions: [
-            TextButton(
-              key: const Key('cancel_unsynced_sign_out_button'),
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: Text(l10n.actionCancel),
-            ),
-            FilledButton(
-              key: const Key('force_unsynced_sign_out_button'),
-              style: FilledButton.styleFrom(backgroundColor: AppColors.wrong),
-              onPressed: () => Navigator.of(ctx).pop(true),
-              child: Text(l10n.profileForceSignOutButton),
-            ),
-          ],
+      // Sayfa 43: Tam ekran "Bazı cevapların henüz kaydedilmedi" (3 düğmeli)
+      final action = await Navigator.of(context).push<_UnsyncedAction>(
+        MaterialPageRoute<_UnsyncedAction>(
+          builder: (_) => const _UnsyncedSignOutPage(),
         ),
       );
-      if (forceConfirmed != true || !mounted) return;
+      if (action == null || action == _UnsyncedAction.cancel || !mounted) {
+        return;
+      }
+      if (action == _UnsyncedAction.retry) {
+        await _attemptSignOutWithUnsyncedCheck();
+        return;
+      }
       await ref.read(accountSessionControllerProvider).signOut(force: true);
     }
 
@@ -103,24 +92,19 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
   Future<void> _handleDeleteAccount() async {
     final l10n = AppLocalizations.of(context);
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.card,
-        title: Text(l10n.profileDeleteConfirmTitle),
-        content: Text(l10n.profileDeleteConfirmBody),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(l10n.actionCancel),
-          ),
-          FilledButton(
-            key: const Key('confirm_delete_account_button'),
-            style: FilledButton.styleFrom(backgroundColor: AppColors.wrong),
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(l10n.profileDeleteAccountButton),
-          ),
-        ],
+    // Sayfa 41: Tam ekran Hesabı sil onayı
+    final confirmed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (ctx) => _FullScreenConfirmPage(
+          icon: Icons.delete_outline,
+          iconColor: AppColors.wrong,
+          title: l10n.profileDeleteConfirmTitle,
+          body: l10n.profileDeleteConfirmBody,
+          primaryKey: const Key('confirm_delete_account_button'),
+          primaryLabel: l10n.profileDeleteAccountButton,
+          primaryColor: AppColors.wrong,
+          cancelLabel: l10n.actionCancel,
+        ),
       ),
     );
     if (confirmed != true || !mounted) return;
@@ -138,9 +122,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       _downloadFeedback = null;
     });
     final updater = ref.read(contentUpdaterProvider);
-    final ok = updater == null
-        ? true
-        : await updater.downloadAllRemainingPackages();
+    final ok =
+        updater == null ? true : await updater.downloadAllRemainingPackages();
     if (mounted) {
       setState(() {
         _downloadingAll = false;
@@ -278,7 +261,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           ),
           const SizedBox(height: 14),
 
-          // Premium kartı (çizim sayfa 16 & 46)
+          // Premium kartı (çizim sayfa 16 & 46 — düğme sola hizalı hap biçiminde)
           Card(
             child: Padding(
               padding: const EdgeInsets.all(18),
@@ -328,17 +311,20 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   ),
                   if (!isPremium) ...[
                     const SizedBox(height: 16),
-                    FilledButton(
-                      key: const Key('profile_upgrade_premium_button'),
-                      onPressed: () => openPremiumFlow(context, ref),
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size(148, 46),
-                        padding: const EdgeInsets.symmetric(horizontal: 20),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: FilledButton(
+                        key: const Key('profile_upgrade_premium_button'),
+                        onPressed: () => openPremiumFlow(context, ref),
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(148, 46),
+                          padding: const EdgeInsets.symmetric(horizontal: 22),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
                         ),
+                        child: Text(l10n.profileUpgradePremiumButton),
                       ),
-                      child: Text(l10n.profileUpgradePremiumButton),
                     ),
                   ],
                 ],
@@ -347,7 +333,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           ),
           const SizedBox(height: 14),
 
-          // Ayarlar kartı (çizim sayfa 16 & 46 + P16 "Tüm içeriği indir")
+          // Ayarlar kartı (çizim sayfa 16 & 46)
           Card(
             child: Column(
               children: [
@@ -393,7 +379,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   activeTrackColor: AppColors.accent,
                   activeThumbColor: AppColors.onAccent,
                   value: true,
-                  onChanged: null,
+                  // v1'de tek tema vardır; çizimde aktif turkuaz görünmesi için açık tutulur.
+                  onChanged: (_) {},
                 ),
                 const Divider(height: 1, color: AppColors.divider),
                 ListTile(
@@ -441,6 +428,190 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// Sayfa 41 ve 42: Tam ekran Hesabı sil / Çıkış yap onay ekranı.
+class _FullScreenConfirmPage extends StatelessWidget {
+  const _FullScreenConfirmPage({
+    required this.icon,
+    required this.iconColor,
+    required this.title,
+    required this.body,
+    required this.primaryKey,
+    required this.primaryLabel,
+    required this.primaryColor,
+    required this.cancelLabel,
+  });
+
+  final IconData icon;
+  final Color iconColor;
+  final String title;
+  final String body;
+  final Key primaryKey;
+  final String primaryLabel;
+  final Color primaryColor;
+  final String cancelLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Spacer(),
+              Center(
+                child: Container(
+                  width: 88,
+                  height: 88,
+                  decoration: const BoxDecoration(
+                    color: AppColors.card,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(icon, size: 38, color: iconColor),
+                ),
+              ),
+              const SizedBox(height: 24),
+              Text(
+                title,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                body,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: AppColors.textSecondary,
+                  fontSize: 16,
+                  height: 1.45,
+                ),
+              ),
+              const Spacer(),
+              FilledButton(
+                key: primaryKey,
+                style: FilledButton.styleFrom(
+                  backgroundColor: primaryColor,
+                  foregroundColor: AppColors.onAccent,
+                ),
+                onPressed: () => Navigator.of(context).pop(true),
+                child: Text(primaryLabel),
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                height: 56,
+                child: OutlinedButton(
+                  onPressed: () => Navigator.of(context).pop(false),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.textPrimary,
+                    side: const BorderSide(color: AppColors.divider),
+                  ),
+                  child: Text(cancelLabel),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+enum _UnsyncedAction { retry, forceSignOut, cancel }
+
+/// Sayfa 43: Tam ekran "Bazı cevapların henüz kaydedilmedi" ekranı.
+class _UnsyncedSignOutPage extends StatelessWidget {
+  const _UnsyncedSignOutPage();
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return Scaffold(
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Spacer(),
+              Center(
+                child: Container(
+                  width: 88,
+                  height: 88,
+                  decoration: const BoxDecoration(
+                    color: AppColors.card,
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.warning_amber_rounded,
+                    size: 40,
+                    color: Color(0xFFFCD34D),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 24),
+              Text(
+                l10n.profileUnsyncedWarningTitle,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                l10n.profileUnsyncedWarningBody,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: AppColors.textSecondary,
+                  fontSize: 16,
+                  height: 1.45,
+                ),
+              ),
+              const Spacer(),
+              FilledButton(
+                key: const Key('retry_unsynced_sign_out_button'),
+                onPressed: () =>
+                    Navigator.of(context).pop(_UnsyncedAction.retry),
+                child: Text(l10n.actionRetry),
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                height: 56,
+                child: OutlinedButton(
+                  key: const Key('force_unsynced_sign_out_button'),
+                  onPressed: () =>
+                      Navigator.of(context).pop(_UnsyncedAction.forceSignOut),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.wrong,
+                    side: const BorderSide(color: AppColors.wrong),
+                  ),
+                  child: Text(l10n.profileForceSignOutButton),
+                ),
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                height: 56,
+                child: OutlinedButton(
+                  key: const Key('cancel_unsynced_sign_out_button'),
+                  onPressed: () =>
+                      Navigator.of(context).pop(_UnsyncedAction.cancel),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.textPrimary,
+                    side: const BorderSide(color: AppColors.divider),
+                  ),
+                  child: Text(l10n.actionCancel),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

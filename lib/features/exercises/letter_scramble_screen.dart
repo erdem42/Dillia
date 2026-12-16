@@ -8,6 +8,7 @@ import '../../core/config/app_config_provider.dart';
 import '../../core/database/content_database.dart';
 import '../../core/learning/answer_normalizer.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/widgets/dashed_rounded_box.dart';
 import '../../l10n/app_localizations.dart';
 import '../word_selection/pronunciation_player.dart';
 
@@ -203,9 +204,7 @@ class _LetterScrambleExerciseState
           const Spacer(),
           FilledButton(
             key: const Key('scramble_check_button'),
-            onPressed: answered || _selectedIndices.length < _bank.length
-                ? null
-                : _check,
+            onPressed: answered || _selectedIndices.isEmpty ? null : _check,
             child: Text(l10n.exerciseCheck),
           ),
         ],
@@ -229,16 +228,10 @@ class _BankTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (used) {
-      return Container(
-        width: 52,
-        height: 52,
-        decoration: BoxDecoration(
-          color: AppColors.card.withValues(alpha: 0.3),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: AppColors.divider.withValues(alpha: 0.4),
-          ),
-        ),
+      return DashedRoundedBox(
+        borderColor: AppColors.divider.withValues(alpha: 0.55),
+        radius: 14,
+        child: const SizedBox(width: 52, height: 52),
       );
     }
 

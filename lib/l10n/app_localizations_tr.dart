@@ -22,6 +22,9 @@ class AppLocalizationsTr extends AppLocalizations {
   String get tabLists => 'Listeler';
 
   @override
+  String get tabPlay => 'Oyunlar';
+
+  @override
   String get profileButtonTooltip => 'Profil ve ayarlar';
 
   @override
@@ -110,10 +113,13 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get backupCardBody =>
-      'Hesap açarsan kelimelerin telefon değişse de kaybolmaz.';
+      'Hesap aç, telefonu değiştirsen de kelimelerin kaybolmasın.';
 
   @override
   String get backupCardButton => 'Hesap oluştur';
+
+  @override
+  String get backupCardShortButton => 'Hesap aç';
 
   @override
   String quotaBadge(int remaining, int total) {
@@ -407,6 +413,20 @@ class AppLocalizationsTr extends AppLocalizations {
       'Bu listedeki tüm kelimelerin ilk öğrenmesi tamamlandı.';
 
   @override
+  String get defaultUserListName => 'Kelimelerim';
+
+  @override
+  String get systemWordsSelectNewButton => 'Yeni kelime seç';
+
+  @override
+  String get playSampleWordsTitle => 'Başlangıç kelimeleri';
+
+  @override
+  String reviewRoundNamed(int round, String title) {
+    return 'Tekrar $round · $title';
+  }
+
+  @override
   String get wordDetailTitle => 'Kelime';
 
   @override
@@ -616,16 +636,19 @@ class AppLocalizationsTr extends AppLocalizations {
   String get premiumPlanMonthly => 'Aylık';
 
   @override
-  String get premiumPlanMonthlyPrice => '₺49,99 / ay';
+  String get premiumPlanMonthlyPrice => '₺00 / ay';
 
   @override
   String get premiumPlanAnnual => 'Yıllık';
 
   @override
-  String get premiumPlanAnnualPrice => '₺349,99 / yıl';
+  String get premiumPlanAnnualPrice => '₺00 / yıl';
 
   @override
   String get premiumPlanBestBadge => 'En uygun';
+
+  @override
+  String get premiumSamplePricesNote => 'Fiyatlar örnektir';
 
   @override
   String get premiumContinueButton => 'Devam et';
@@ -749,7 +772,18 @@ class AppLocalizationsTr extends AppLocalizations {
       'Tekrarlar zamanında yapılınca kelimeler kalıcı olur.';
 
   @override
+  String get onboardingReminderChangeHint =>
+      'İstediğin zaman ayarlardan değiştirirsin.';
+
+  @override
   String get onboardingRemindButton => 'Hatırlat';
+
+  @override
+  String get offlineAccountTitle => 'İnternet yok';
+
+  @override
+  String get offlineAccountBody =>
+      'Hesabı bağlamak için internete bağlan. Kelimelerin telefonunda güvende, kaybolmaz.';
 
   @override
   String get profileNoAccountTitle => 'Hesap yok';
@@ -775,7 +809,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get profileSignOutConfirmBody =>
-      'Hesabındaki ilerleme bulutta güvende kalır. Bu telefondaki yerel kopya temizlenir.';
+      'Telefondaki veriler silinir. Tekrar giriş yapınca ilerlemen geri gelir.';
 
   @override
   String get profileUnsyncedWarningTitle =>
@@ -783,17 +817,17 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get profileUnsyncedWarningBody =>
-      'İnternet olmadığı için henüz buluta gitmeyen ilerlemen var. Şimdi çıkarsan bu eşitlenmemiş kayıtlar silinir ve kaybolur.';
+      'Önce internete bağlan, sonra çık. Şimdi çıkarsan bu cevaplar kaybolur.';
 
   @override
-  String get profileForceSignOutButton => 'Yine de çık ve sil';
+  String get profileForceSignOutButton => 'Yine de çık';
 
   @override
   String get profileDeleteConfirmTitle => 'Hesabını silmek istiyor musun?';
 
   @override
   String get profileDeleteConfirmBody =>
-      'Buluttaki ve bu telefondaki tüm kelime ilerlemen kalıcı olarak silinir. Aboneliğin varsa mağazadan ayrıca iptal etmen gerekir.';
+      'Hesabın, ilerlemen ve kendi kelimelerin kalıcı olarak silinir. Bu geri alınamaz. Aboneliğin varsa mağazadan ayrıca iptal etmen gerekir.';
 
   @override
   String get profileFreePlanBadge => 'Ücretsiz plan';

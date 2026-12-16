@@ -1,8 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Alt çubuktaki sekmeler (bölüm 14). Sıra çizimdeki gibidir.
-enum AppTab { home, addWord, lists }
+/// Alt çubuktaki sekmeler: Ana sayfa, Kelime ekle, Listeler, Oyunlar.
+enum AppTab { home, addWord, lists, play }
 
 class SelectedTabController extends Notifier<AppTab> {
   @override
@@ -13,6 +13,20 @@ class SelectedTabController extends Notifier<AppTab> {
 
 final selectedTabProvider = NotifierProvider<SelectedTabController, AppTab>(
   SelectedTabController.new,
+);
+
+/// Listeler → "Tarihe göre kelimeler" satırına dokunulduğunda Oyunlar
+/// sekmesinde seçilecek tarihi tutar.
+class SelectedPlayDayController extends Notifier<String?> {
+  @override
+  String? build() => null;
+
+  void selectDay(String? isoDay) => state = isoDay;
+}
+
+final selectedPlayDayProvider =
+    NotifierProvider<SelectedPlayDayController, String?>(
+  SelectedPlayDayController.new,
 );
 
 /// Uygulamanın tek Navigator anahtarı. Hata ekranından ana sayfaya dönmek

@@ -7,6 +7,7 @@ import '../../core/repositories/user_words_repository.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/screen_title.dart';
 import '../../l10n/app_localizations.dart';
+import '../lists/create_list_screen.dart';
 
 /// Kelime ekle sekmesi (çizim: ekran çizimleri MVP, sayfa 3).
 ///
@@ -102,43 +103,35 @@ class _AddWordScreenState extends ConsumerState<AddWordScreen> {
   }
 
   Future<void> _createNewList() async {
-    final l10n = AppLocalizations.of(context);
-    final ctrl = TextEditingController();
-    final name = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.card,
-        title: Text(l10n.newListDialogTitle),
-        content: TextField(
-          controller: ctrl,
-          autofocus: true,
-          decoration: InputDecoration(hintText: l10n.listNameHint),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: Text(l10n.actionCancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(ctrl.text),
-            child: Text(l10n.actionCreate),
-          ),
-        ],
+    final created = await Navigator.of(context).push<dynamic>(
+      MaterialPageRoute<dynamic>(
+        builder: (_) => const CreateListScreen(),
       ),
     );
-    if (name == null || name.trim().isEmpty) return;
-    final created = await ref.read(userWordsRepositoryProvider).createList(name);
-    ref.invalidate(userListSummariesProvider);
-    if (mounted) setState(() => _selectedListId = created.id);
+    if (created != null && mounted) {
+      ref.invalidate(userListSummariesProvider);
+      setState(() => _selectedListId = created.id as String);
+    }
   }
 
   Future<void> _submit(List<UserListSummary> lists) async {
     final l10n = AppLocalizations.of(context);
-    final effectiveListId = lists.any((l) => l.list.id == _selectedListId)
-        ? _selectedListId
-        : (lists.isNotEmpty ? lists.first.list.id : null);
+    String? effectiveListId =
+        lists.any((l) => l.list.id == _selectedListId)
+            ? _selectedListId
+            : (lists.isNotEmpty ? lists.first.list.id : null);
 
     try {
+      if (effectiveListId == null &&
+          _enCtrl.text.trim().isNotEmpty &&
+          _trCtrl.text.trim().isNotEmpty) {
+        final defaultList = await ref
+            .read(userWordsRepositoryProvider)
+            .createList(l10n.defaultUserListName);
+        effectiveListId = defaultList.id;
+        _selectedListId = defaultList.id;
+      }
+
       await ref.read(userWordsRepositoryProvider).addWord(
             listeId: effectiveListId,
             en: _enCtrl.text,

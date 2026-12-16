@@ -178,16 +178,7 @@ class _FirstLearningSessionScreenState
                           ),
                     ),
                   ),
-                  TextButton(
-                    onPressed: _pauseLater,
-                    child: Text(
-                      l10n.sessionPauseLater,
-                      style: const TextStyle(
-                        color: AppColors.textSecondary,
-                        fontSize: 13,
-                      ),
-                    ),
-                  ),
+                  const SizedBox(width: 48),
                 ],
               ),
             ),

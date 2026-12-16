@@ -115,6 +115,12 @@ abstract class AppLocalizations {
   /// **'Listeler'**
   String get tabLists;
 
+  /// No description provided for @tabPlay.
+  ///
+  /// In tr, this message translates to:
+  /// **'Oyunlar'**
+  String get tabPlay;
+
   /// No description provided for @profileButtonTooltip.
   ///
   /// In tr, this message translates to:
@@ -268,7 +274,7 @@ abstract class AppLocalizations {
   /// No description provided for @backupCardBody.
   ///
   /// In tr, this message translates to:
-  /// **'Hesap açarsan kelimelerin telefon değişse de kaybolmaz.'**
+  /// **'Hesap aç, telefonu değiştirsen de kelimelerin kaybolmasın.'**
   String get backupCardBody;
 
   /// No description provided for @backupCardButton.
@@ -276,6 +282,12 @@ abstract class AppLocalizations {
   /// In tr, this message translates to:
   /// **'Hesap oluştur'**
   String get backupCardButton;
+
+  /// No description provided for @backupCardShortButton.
+  ///
+  /// In tr, this message translates to:
+  /// **'Hesap aç'**
+  String get backupCardShortButton;
 
   /// No description provided for @quotaBadge.
   ///
@@ -793,6 +805,30 @@ abstract class AppLocalizations {
   /// **'Bu listedeki tüm kelimelerin ilk öğrenmesi tamamlandı.'**
   String get listAllLearnedNote;
 
+  /// No description provided for @defaultUserListName.
+  ///
+  /// In tr, this message translates to:
+  /// **'Kelimelerim'**
+  String get defaultUserListName;
+
+  /// No description provided for @systemWordsSelectNewButton.
+  ///
+  /// In tr, this message translates to:
+  /// **'Yeni kelime seç'**
+  String get systemWordsSelectNewButton;
+
+  /// No description provided for @playSampleWordsTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Başlangıç kelimeleri'**
+  String get playSampleWordsTitle;
+
+  /// No description provided for @reviewRoundNamed.
+  ///
+  /// In tr, this message translates to:
+  /// **'Tekrar {round} · {title}'**
+  String reviewRoundNamed(int round, String title);
+
   /// No description provided for @wordDetailTitle.
   ///
   /// In tr, this message translates to:
@@ -1162,7 +1198,7 @@ abstract class AppLocalizations {
   /// No description provided for @premiumPlanMonthlyPrice.
   ///
   /// In tr, this message translates to:
-  /// **'₺49,99 / ay'**
+  /// **'₺00 / ay'**
   String get premiumPlanMonthlyPrice;
 
   /// No description provided for @premiumPlanAnnual.
@@ -1174,7 +1210,7 @@ abstract class AppLocalizations {
   /// No description provided for @premiumPlanAnnualPrice.
   ///
   /// In tr, this message translates to:
-  /// **'₺349,99 / yıl'**
+  /// **'₺00 / yıl'**
   String get premiumPlanAnnualPrice;
 
   /// No description provided for @premiumPlanBestBadge.
@@ -1182,6 +1218,12 @@ abstract class AppLocalizations {
   /// In tr, this message translates to:
   /// **'En uygun'**
   String get premiumPlanBestBadge;
+
+  /// No description provided for @premiumSamplePricesNote.
+  ///
+  /// In tr, this message translates to:
+  /// **'Fiyatlar örnektir'**
+  String get premiumSamplePricesNote;
 
   /// No description provided for @premiumContinueButton.
   ///
@@ -1405,11 +1447,29 @@ abstract class AppLocalizations {
   /// **'Tekrarlar zamanında yapılınca kelimeler kalıcı olur.'**
   String get onboardingReminderBody;
 
+  /// No description provided for @onboardingReminderChangeHint.
+  ///
+  /// In tr, this message translates to:
+  /// **'İstediğin zaman ayarlardan değiştirirsin.'**
+  String get onboardingReminderChangeHint;
+
   /// No description provided for @onboardingRemindButton.
   ///
   /// In tr, this message translates to:
   /// **'Hatırlat'**
   String get onboardingRemindButton;
+
+  /// No description provided for @offlineAccountTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'İnternet yok'**
+  String get offlineAccountTitle;
+
+  /// No description provided for @offlineAccountBody.
+  ///
+  /// In tr, this message translates to:
+  /// **'Hesabı bağlamak için internete bağlan. Kelimelerin telefonunda güvende, kaybolmaz.'**
+  String get offlineAccountBody;
 
   /// No description provided for @profileNoAccountTitle.
   ///
@@ -1456,7 +1516,7 @@ abstract class AppLocalizations {
   /// No description provided for @profileSignOutConfirmBody.
   ///
   /// In tr, this message translates to:
-  /// **'Hesabındaki ilerleme bulutta güvende kalır. Bu telefondaki yerel kopya temizlenir.'**
+  /// **'Telefondaki veriler silinir. Tekrar giriş yapınca ilerlemen geri gelir.'**
   String get profileSignOutConfirmBody;
 
   /// No description provided for @profileUnsyncedWarningTitle.
@@ -1468,13 +1528,13 @@ abstract class AppLocalizations {
   /// No description provided for @profileUnsyncedWarningBody.
   ///
   /// In tr, this message translates to:
-  /// **'İnternet olmadığı için henüz buluta gitmeyen ilerlemen var. Şimdi çıkarsan bu eşitlenmemiş kayıtlar silinir ve kaybolur.'**
+  /// **'Önce internete bağlan, sonra çık. Şimdi çıkarsan bu cevaplar kaybolur.'**
   String get profileUnsyncedWarningBody;
 
   /// No description provided for @profileForceSignOutButton.
   ///
   /// In tr, this message translates to:
-  /// **'Yine de çık ve sil'**
+  /// **'Yine de çık'**
   String get profileForceSignOutButton;
 
   /// No description provided for @profileDeleteConfirmTitle.
@@ -1486,7 +1546,7 @@ abstract class AppLocalizations {
   /// No description provided for @profileDeleteConfirmBody.
   ///
   /// In tr, this message translates to:
-  /// **'Buluttaki ve bu telefondaki tüm kelime ilerlemen kalıcı olarak silinir. Aboneliğin varsa mağazadan ayrıca iptal etmen gerekir.'**
+  /// **'Hesabın, ilerlemen ve kendi kelimelerin kalıcı olarak silinir. Bu geri alınamaz. Aboneliğin varsa mağazadan ayrıca iptal etmen gerekir.'**
   String get profileDeleteConfirmBody;
 
   /// No description provided for @profileFreePlanBadge.

@@ -8,6 +8,7 @@ import '../../core/config/app_config_provider.dart';
 import '../../core/database/content_database.dart';
 import '../../core/learning/answer_normalizer.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/widgets/dashed_rounded_box.dart';
 import '../../l10n/app_localizations.dart';
 
 /// Cümle kur egzersizi (spec bölüm 7, çizim: Cümle kur).
@@ -166,9 +167,7 @@ class _SentenceBuildExerciseState extends ConsumerState<SentenceBuildExercise> {
           const Spacer(),
           FilledButton(
             key: const Key('sentence_check_button'),
-            onPressed: answered || _selectedIndices.length < _bank.length
-                ? null
-                : _check,
+            onPressed: answered || _selectedIndices.isEmpty ? null : _check,
             child: Text(l10n.exerciseCheck),
           ),
         ],
@@ -191,25 +190,39 @@ class _WordChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: used ? AppColors.card.withValues(alpha: 0.25) : AppColors.card,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: BorderSide(
-          color: used
-              ? AppColors.divider.withValues(alpha: 0.35)
-              : AppColors.divider,
-        ),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: used ? null : onTap,
+    if (used) {
+      return DashedRoundedBox(
+        borderColor: AppColors.divider.withValues(alpha: 0.55),
+        radius: 14,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           child: Text(
             word,
-            style: TextStyle(
-              color: used ? Colors.transparent : AppColors.textPrimary,
+            style: const TextStyle(
+              color: Colors.transparent,
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Material(
+      color: AppColors.card,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: const BorderSide(color: AppColors.divider),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          child: Text(
+            word,
+            style: const TextStyle(
+              color: AppColors.textPrimary,
               fontSize: 16,
               fontWeight: FontWeight.w700,
             ),
