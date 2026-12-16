@@ -81,72 +81,89 @@ class _MultipleChoiceExerciseState
         ? l10n.exerciseWhichEnglish
         : l10n.exerciseWhichTurkish;
 
-    return Padding(
+    return LayoutBuilder(
       key: const Key('exercise_multiple_choice'),
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (widget.showVisual &&
-              widget.target.gorselTip != null &&
-              widget.target.gorsel != null) ...[
-            WordVisualCard(word: widget.target, height: 156),
-            const SizedBox(height: 24),
-          ] else
-            const SizedBox(height: 32),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Flexible(
-                child: Text(
-                  promptText,
-                  key: const Key('mc_prompt'),
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.displaySmall?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
-                ),
-              ),
-              if (widget.showAudio &&
-                  widget.mode != MultipleChoiceMode.trToEn) ...[
-                const SizedBox(width: 12),
-                _SpeakerCircleButton(
-                  key: const Key('mc_prompt_audio'),
-                  onPressed: () => ref
-                      .read(pronunciationPlayerProvider)
-                      .speakEnglish(widget.target.en),
-                ),
-              ],
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            subtitleText,
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: AppColors.textSecondary,
-                ),
-          ),
-          const Spacer(),
-          for (var i = 0; i < widget.options.length; i++) ...[
-            if (i > 0) const SizedBox(height: 12),
-            _OptionRow(
-              option: widget.options[i],
-              label: isEnglishOptions
-                  ? widget.options[i].en
-                  : widget.options[i].tr,
-              showAudio: widget.showOptionAudio && isEnglishOptions,
-              isAnswered: _selectedId != null,
-              isSelected: _selectedId == widget.options[i].id,
-              isCorrectOption: widget.options[i].id == widget.target.id,
-              onSpeak: () => ref
-                  .read(pronunciationPlayerProvider)
-                  .speakEnglish(widget.options[i].en),
-              onTap: () => _select(widget.options[i]),
+      builder: (context, constraints) {
+        final compact = constraints.maxHeight < 560;
+        return SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight: (constraints.maxHeight - 28).clamp(0.0, double.infinity),
             ),
-          ],
-        ],
-      ),
+            child: IntrinsicHeight(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (widget.showVisual &&
+                      widget.target.gorselTip != null &&
+                      widget.target.gorsel != null) ...[
+                    WordVisualCard(
+                      word: widget.target,
+                      height: compact ? 116 : 156,
+                    ),
+                    SizedBox(height: compact ? 14 : 24),
+                  ] else
+                    SizedBox(height: compact ? 18 : 32),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          promptText,
+                          key: const Key('mc_prompt'),
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context)
+                              .textTheme
+                              .displaySmall
+                              ?.copyWith(fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                      if (widget.showAudio &&
+                          widget.mode != MultipleChoiceMode.trToEn) ...[
+                        const SizedBox(width: 12),
+                        _SpeakerCircleButton(
+                          key: const Key('mc_prompt_audio'),
+                          onPressed: () => ref
+                              .read(pronunciationPlayerProvider)
+                              .speakEnglish(widget.target.en),
+                        ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    subtitleText,
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: AppColors.textSecondary,
+                        ),
+                  ),
+                  const Spacer(),
+                  const SizedBox(height: 12),
+                  for (var i = 0; i < widget.options.length; i++) ...[
+                    if (i > 0) SizedBox(height: compact ? 8 : 12),
+                    _OptionRow(
+                      option: widget.options[i],
+                      label: isEnglishOptions
+                          ? widget.options[i].en
+                          : widget.options[i].tr,
+                      showAudio: widget.showOptionAudio && isEnglishOptions,
+                      isAnswered: _selectedId != null,
+                      isSelected: _selectedId == widget.options[i].id,
+                      isCorrectOption: widget.options[i].id == widget.target.id,
+                      onSpeak: () => ref
+                          .read(pronunciationPlayerProvider)
+                          .speakEnglish(widget.options[i].en),
+                      onTap: () => _select(widget.options[i]),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }

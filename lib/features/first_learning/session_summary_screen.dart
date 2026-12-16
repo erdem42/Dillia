@@ -1,16 +1,24 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/database/database_providers.dart';
 import '../../core/theme/app_colors.dart';
 import '../../l10n/app_localizations.dart';
+import '../play/play_screen.dart';
 
-/// Oturum özeti ekranı (çizim: Oturum özeti, sayfa 15).
-class SessionSummaryScreen extends StatelessWidget {
+/// Oturum özeti ekranı (çizim: Oturum özeti, sayfa 15, P10 & P11).
+/// - Çalışılan kelime sayısı, Yeni / Pekişiyor / Oturmuş kutuları.
+/// - "Yarın X kelime tekrar seni bekliyor" satırı.
+/// - "Oyna" ve "Bitir" düğmeleri.
+class SessionSummaryScreen extends ConsumerWidget {
   const SessionSummaryScreen({
     super.key,
     required this.totalWorked,
     required this.newCount,
     this.reinforcingCount = 0,
     this.masteredCount = 0,
+    this.tomorrowDueCount,
+    this.onPlay,
     required this.onFinish,
   });
 
@@ -18,11 +26,16 @@ class SessionSummaryScreen extends StatelessWidget {
   final int newCount;
   final int reinforcingCount;
   final int masteredCount;
+  final int? tomorrowDueCount;
+  final VoidCallback? onPlay;
   final VoidCallback onFinish;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
+    final statsTomorrow =
+        ref.watch(homeDashboardStatsProvider).asData?.value.tomorrowDueCount;
+    final effectiveTomorrow = tomorrowDueCount ?? statsTomorrow ?? 0;
 
     return Scaffold(
       key: const Key('screen_session_summary'),
@@ -89,7 +102,41 @@ class SessionSummaryScreen extends StatelessWidget {
                   ),
                 ],
               ),
+              const SizedBox(height: 18),
+              Container(
+                key: const Key('session_summary_tomorrow_banner'),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 14,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.card,
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Text(
+                  l10n.sessionSummaryTomorrowDue(effectiveTomorrow),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: AppColors.textSecondary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
               const Spacer(),
+              SizedBox(
+                height: 54,
+                child: OutlinedButton(
+                  key: const Key('session_summary_play_button'),
+                  onPressed: onPlay ??
+                      () => Navigator.of(context).pushReplacement(
+                            MaterialPageRoute<void>(
+                              builder: (_) => const PlayScreen(),
+                            ),
+                          ),
+                  child: Text(l10n.sessionSummaryPlayButton),
+                ),
+              ),
+              const SizedBox(height: 12),
               FilledButton(
                 key: const Key('session_summary_finish_button'),
                 onPressed: onFinish,

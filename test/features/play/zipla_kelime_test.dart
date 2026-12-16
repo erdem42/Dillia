@@ -7,12 +7,13 @@ import 'package:dillia/core/repositories/review_repository.dart';
 import 'package:dillia/core/theme/app_theme.dart';
 import 'package:dillia/features/play/zipla_kelime_game_screen.dart';
 import 'package:dillia/features/word_selection/pronunciation_player.dart';
+import 'package:dillia/l10n/app_localizations.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-class _SilentAudio implements PronunciationPlayer {
+class _SilentAudio extends PronunciationPlayer {
   @override
   Future<void> speakEnglish(String text) async {}
 }
@@ -39,6 +40,12 @@ void main() {
         ],
         child: MaterialApp(
           theme: AppTheme.dark(),
+          locale: const Locale('tr'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
           home: ZiplaKelimeGameScreen(words: words),
         ),
       ),

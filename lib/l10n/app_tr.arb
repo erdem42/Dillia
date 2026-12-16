@@ -20,9 +20,55 @@
       "count": { "type": "int" }
     }
   },
+  "learnedProgressBadge": "{learned} / {total} öğrenildi",
+  "@learnedProgressBadge": {
+    "placeholders": {
+      "learned": { "type": "int" },
+      "total": { "type": "int" }
+    }
+  },
 
   "newWordsSectionTitle": "Yeni kelimeler",
   "systemWordsRowTitle": "Sistem",
+  "todayGroupCount": "Bugünün grubu: {count} kelime",
+  "@todayGroupCount": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "ownWordsSectionTitle": "Kendi kelimelerim",
+  "ownWordsPendingCount": "{count} kelime bekliyor",
+  "@ownWordsPendingCount": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "noWordsYet": "Henüz kelime yok",
+  "actionAdd": "Ekle",
+  "reviewSectionTitle": "Tekrar",
+  "dueWordsCount": "{count} kelime zamanı geldi",
+  "@dueWordsCount": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "noDueWordsNow": "Şimdilik tekrar yok",
+  "learnFewWordsFirst": "Önce birkaç kelime öğren",
+  "actionReview": "Tekrar et",
+  "playSectionTitle": "Oyna",
+  "playTodayLearnedSubtitle": "Bugün öğrendiğin {count} kelimeyle",
+  "@playTodayLearnedSubtitle": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "playLearnedWordsSubtitle": "Öğrendiğin kelimelerle oyna",
+  "resumeFirstLearningTitle": "Yarıda kalan öğrenme grubu",
+  "resumeReviewTitle": "Yarıda kalan tekrar oturumu",
+  "backupCardTitle": "İlerlemeni yedekle",
+  "backupCardBody": "Hesap açarsan kelimelerin telefon değişse de kaybolmaz.",
+  "backupCardButton": "Hesap oluştur",
+
   "quotaBadge": "Hak {remaining} / {total}",
   "@quotaBadge": {
     "placeholders": {
@@ -51,6 +97,8 @@
   "wordSelectionQuotaFullSubtitle": "Biliyorum ile kelimeleri yine de atlayabilirsin.",
   "wordSelectionKnow": "Biliyorum",
   "wordSelectionLearn": "Öğren",
+  "levelFilterAll": "Tümü",
+  "packageMissingOfflineNote": "Bu kelimenin ses paketi henüz inmedi (internet gerekli).",
 
   "flashcardTapToFlip": "Türkçesi için dokun",
   "flashcardListen": "Dinle",
@@ -93,6 +141,7 @@
   "exerciseSpeakRetry": "Tekrar söyle",
   "exerciseSpeakContinue": "Devam",
   "exerciseMicDeniedTitle": "Mikrofon izni kapalı",
+  "exerciseSpeakUnavailableBody": "Telaffuz için internet ve telefonun İngilizce konuşma paketi gerekir.",
 
   "sessionRoundProgress": "Tur {round} · {current} / {total}",
   "@sessionRoundProgress": {
@@ -100,6 +149,13 @@
       "round": { "type": "int" },
       "current": { "type": "int" },
       "total": { "type": "int" }
+    }
+  },
+  "sessionRoundNamed": "Tur {round} · {title}",
+  "@sessionRoundNamed": {
+    "placeholders": {
+      "round": { "type": "int" },
+      "title": { "type": "String" }
     }
   },
   "sessionExamplesTitle": "Örnek cümleler",
@@ -112,10 +168,262 @@
       "count": { "type": "int" }
     }
   },
+  "sessionSummaryTomorrowDue": "Yarın {count} kelime tekrar seni bekliyor",
+  "@sessionSummaryTomorrowDue": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
   "sessionStageNew": "Yeni",
   "sessionStageReinforcing": "Pekişiyor",
   "sessionStageMastered": "Oturmuş",
+  "sessionSummaryPlayButton": "Oyna",
   "sessionSummaryFinish": "Bitir",
+
+  "targetListLabel": "Eklenecek liste",
+  "selectListPlaceholder": "Liste seç",
+  "noListsYetHint": "Henüz listen yok. Aşağıdan yeni liste oluşturabilirsin.",
+  "newListPlusButton": "+ Yeni liste",
+  "newListDialogTitle": "Yeni liste",
+  "listNameHint": "Liste adı",
+  "newListMinWordsNote": "Kelimeleri sonra eklersin. Çalış düğmesi listede en az {min} kelime olunca açılır.",
+  "@newListMinWordsNote": {
+    "placeholders": {
+      "min": { "type": "int" }
+    }
+  },
+  "actionCancel": "Vazgeç",
+  "actionCreate": "Oluştur",
+  "fieldEnglish": "İngilizce",
+  "fieldTurkish": "Türkçe",
+  "fieldExampleOptional": "Örnek cümle (isteğe bağlı)",
+  "addWordMediaHint": "Görsel ve ses sonra kelimenin kartından eklenir.\nEklersen daha çok egzersiz açılır.",
+  "wordAddedSuccess": "Kelime eklendi.",
+  "validationEmptyWord": "İngilizce ve Türkçe alanlarını doldur.",
+  "validationWordTooLong": "Kelime en fazla {max} karakter olabilir.",
+  "@validationWordTooLong": {
+    "placeholders": {
+      "max": { "type": "int" }
+    }
+  },
+  "validationSentenceTooLong": "Örnek cümle en fazla {max} karakter olabilir.",
+  "@validationSentenceTooLong": {
+    "placeholders": {
+      "max": { "type": "int" }
+    }
+  },
+  "validationEmptyListName": "Liste adı boş olamaz.",
+  "noListsEmptyTitle": "Henüz listen yok",
+  "noListsEmptyBody": "Kendi kelimelerinle liste yap. {min} kelimeden sonra çalışabilirsin.",
+  "@noListsEmptyBody": {
+    "placeholders": {
+      "min": { "type": "int" }
+    }
+  },
+  "createFirstListButton": "İlk listeni oluştur",
+  "wordsByDateTitle": "Tarihe göre kelimeler",
+  "dayToday": "Bugün",
+  "dayYesterday": "Dün",
+  "actionStudy": "Çalış",
+  "listMissingWordsHint": "{current} / {min} · çalışmak için {missing} kelime daha ekle",
+  "@listMissingWordsHint": {
+    "placeholders": {
+      "current": { "type": "int" },
+      "min": { "type": "int" },
+      "missing": { "type": "int" }
+    }
+  },
+  "listEmptyWordsText": "Bu listede henüz kelime yok.",
+  "listAllLearnedNote": "Bu listedeki tüm kelimelerin ilk öğrenmesi tamamlandı.",
+  "wordDetailTitle": "Kelime",
+  "difficultBadge": "Zor",
+  "visualSectionTitle": "Görsel",
+  "addImageButton": "Görsel ekle",
+  "changeImageButton": "Görseli değiştir",
+  "imageSourceGallery": "Galeriden seç",
+  "imageSourceCamera": "Kamerayla çek",
+  "audioSectionTitle": "Ses",
+  "myVoiceTitle": "Kendi sesim",
+  "myVoiceSubtitle": "Kısa kayıt",
+  "myVoiceBadge": "Kendi kaydın",
+  "phoneVoiceTitle": "Telefon sesi",
+  "phoneVoiceSubtitle": "Cihaza göre",
+  "phoneVoiceBadge": "Telefon sesi",
+  "wordDetailMediaHint": "Görsel ve ses eklersen daha çok egzersiz açılır.",
+  "localMediaNoSyncNotice": "Telefonda saklanan kendi ses ve görsellerin bulut yedeğine girmez.",
+  "recordDialogTitle": "Kendi sesini kaydet",
+  "recordStartButton": "Kaydı başlat",
+  "recordStopButton": "Kaydı bitir",
+  "recordRerecordButton": "Tekrar kaydet",
+  "recordSaveButton": "Kaydet",
+  "errorRecordMicPermission": "Kayıt için mikrofon izni gerekir.",
+
+  "playLearnedThatDay": "O gün öğrendiğin kelimeler",
+  "playGamesHeader": "Oyunlar",
+  "playDoneBadge": "✓ Bitti",
+  "playAgainButton": "Tekrar oyna",
+  "playMatchingSubtitle": "İngilizce ve Türkçeyi eşleştir",
+  "playSpeakTitle": "Telaffuz kontrol",
+  "playSpeakSubtitle": "Sesli söyle",
+  "playSpeakUnavailable": "Konuşma tanıma hazır değil",
+  "playExamplesSubtitle": "Sesle ve Türkçesiyle",
+  "playZiplaTitle": "Zıpla Kelime 3D",
+  "playZiplaSubtitle": "Doğru kelimeye zıpla",
+  "playFooterReady": "Oyunlar isteğe bağlıdır. Puan vermez, tekrar zamanını değiştirmez.",
+  "playFooterNoSpeech": "Telaffuz için internet ve telefonun İngilizce ses paketi gerekir. Hazır olunca açılır.",
+  "ziplaScoreLabel": "Skor: {score}",
+  "@ziplaScoreLabel": {
+    "placeholders": {
+      "score": { "type": "int" }
+    }
+  },
+  "ziplaGameOver": "Yandın!",
+  "ziplaFinalScore": "Toplam skor: {score}",
+  "@ziplaFinalScore": {
+    "placeholders": {
+      "score": { "type": "int" }
+    }
+  },
+  "ziplaTapHint": "Doğru anlamın olduğu platforma dokun",
+  "ziplaLevelHeader": "Seviye {level}  ·  {hearts}",
+  "@ziplaLevelHeader": {
+    "placeholders": {
+      "level": { "type": "int" },
+      "hearts": { "type": "String" }
+    }
+  },
+  "ziplaBestLevel": "En iyi seviye: {best}",
+  "@ziplaBestLevel": {
+    "placeholders": {
+      "best": { "type": "int" }
+    }
+  },
+  "ziplaHoldInstruction": "Sol ya da sağ yarıya basılı tut, bırak. Halka nereye ineceğini gösterir.",
+  "ziplaLevelComplete": "Seviye {level} tamam!",
+  "@ziplaLevelComplete": {
+    "placeholders": {
+      "level": { "type": "int" }
+    }
+  },
+  "ziplaOutOfLives": "Canın bitti",
+  "ziplaStarsScore": "{stars}  ·  Skor {score}",
+  "@ziplaStarsScore": {
+    "placeholders": {
+      "stars": { "type": "String" },
+      "score": { "type": "int" }
+    }
+  },
+  "ziplaLevelProgress": "Seviye {level}  ·  {got}/{goal}",
+  "@ziplaLevelProgress": {
+    "placeholders": {
+      "level": { "type": "int" },
+      "got": { "type": "int" },
+      "goal": { "type": "int" }
+    }
+  },
+  "ziplaNoMistakes": "Hiç hata yapmadın!",
+  "ziplaReviewMissed": "Tekrar et: {items}",
+  "@ziplaReviewMissed": {
+    "placeholders": {
+      "items": { "type": "String" }
+    }
+  },
+  "ziplaNextLevelTap": "Sıradaki seviye için dokun",
+  "ziplaRetryTap": "Tekrar denemek için dokun",
+
+  "quotaExhaustedTitle": "Bugünlük {count} kelime tamam",
+  "@quotaExhaustedTitle": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "quotaExhaustedBody": "Yeni kelimeler yarın yeniden açılır.\nTekrarların her zaman açık.",
+  "watchAdBonusButton": "Reklam izle, {bonus} kelime daha",
+  "@watchAdBonusButton": {
+    "placeholders": {
+      "bonus": { "type": "int" }
+    }
+  },
+  "goPremiumUnlimitedButton": "Premium ile sınırsız",
+  "continueTomorrowButton": "Yarın devam ederim",
+  "premiumTitle": "Premium",
+  "premiumHeading": "Dillia Premium",
+  "premiumBenefitUnlimitedNew": "Sınırsız yeni kelime",
+  "premiumBenefitUnlimitedOwn": "Kendi kelimelerinde de sınır yok",
+  "premiumBenefitNoAds": "Reklam izlemek yok",
+  "premiumPlanMonthly": "Aylık",
+  "premiumPlanMonthlyPrice": "₺49,99 / ay",
+  "premiumPlanAnnual": "Yıllık",
+  "premiumPlanAnnualPrice": "₺349,99 / yıl",
+  "premiumPlanBestBadge": "En uygun",
+  "premiumContinueButton": "Devam et",
+  "premiumRestoreButton": "Satın alımı geri yükle",
+  "actionNotNow": "Şimdi değil",
+
+  "onboardingTagline": "Kelimeleri sen seç, kalıcı öğren",
+  "onboardingDailyInfo": "Günde {count} yeni kelime.\nİnternetsiz, telefonunda.",
+  "@onboardingDailyInfo": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "onboardingAlreadyHaveAccount": "Zaten hesabım var",
+  "onboardingLanguageTitle": "Hangi dili biliyorsun?",
+  "onboardingLanguageBody": "Arayüz ve çeviriler bu dilde olacak. İngilizce öğreneceksin.",
+  "onboardingLanguageTurkish": "Türkçe",
+  "onboardingOtherLanguagesSoon": "Diğer diller yakında.",
+  "onboardingCreateAccountTitle": "Hesabını oluştur",
+  "onboardingCreateAccountBody": "İlerlemen hesabına kaydedilir, telefonu değiştirsen de kaybolmaz. Hesap açmazsan ilerlemen sadece bu telefonda kalır.",
+  "onboardingContinueWithGoogle": "Google ile devam et",
+  "onboardingAccountExistsTitle": "Bu hesapla kayıt var",
+  "onboardingAccountExistsBody": "Bu hesapla daha önce Dillia'ya kayıt olmuşsun. Giriş yapıp ilerlemene devam edebilirsin.",
+  "onboardingSignInButton": "Giriş yap",
+  "onboardingChooseAnotherAccount": "Başka hesap seç",
+  "onboardingWelcomeBackTitle": "Tekrar hoş geldin",
+  "onboardingWelcomeBackBody": "Hesabınla giriş yap, ilerlemen geri gelsin.",
+  "onboardingSignInWithGoogle": "Google ile giriş yap",
+  "onboardingNoAccountStartLearn": "Hesabın yok mu? Öğren ile başla",
+  "onboardingAccountNotFoundTitle": "Bu hesapla kayıt bulunamadı",
+  "onboardingAccountNotFoundBody": "Bu hesapta Dillia ilerlemesi yok. Yeni başlamak için Öğren'i seç.",
+  "onboardingTryAnotherAccount": "Başka hesap dene",
+  "onboardingLoadingTitle": "İlerlemen yükleniyor",
+  "onboardingLoadingBody": "Kelimelerin ve tekrar zamanların geri geliyor. Biraz sürebilir.",
+  "actionSkip": "Geç",
+  "actionNext": "İleri",
+  "onboardingHowItWorksTitle": "Nasıl çalışır?",
+  "onboardingHowStep1Title": "1. Kelimeni seç",
+  "onboardingHowStep1Body": "Bildiklerini atla, öğrenmek istediklerine Öğren de.",
+  "onboardingHowStep2Title": "2. Kartla öğren",
+  "onboardingHowStep2Body": "Görsel, ses ve örnek cümleyle.",
+  "onboardingHowStep3Title": "3. Tekrar et",
+  "onboardingHowStep3Body": "Zamanı gelen kelimeler sana sorulur.",
+  "onboardingReminderTitle": "Her gün hatırlatalım mı?",
+  "onboardingReminderBody": "Tekrarlar zamanında yapılınca kelimeler kalıcı olur.",
+  "onboardingRemindButton": "Hatırlat",
+
+  "profileNoAccountTitle": "Hesap yok",
+  "profileNoAccountBody": "İlerlemen sadece bu telefonda. Hesap açarsan yedeklenir.",
+  "profileSignedInTitle": "Hesap",
+  "profileSignedInBody": "Giriş yaptın, ilerlemen hesabına kayıtlı.",
+  "profileSignOutButton": "Çıkış yap",
+  "profileDeleteAccountButton": "Hesabı sil",
+  "profileSignOutConfirmTitle": "Çıkış yapmak istiyor musun?",
+  "profileSignOutConfirmBody": "Hesabındaki ilerleme bulutta güvende kalır. Bu telefondaki yerel kopya temizlenir.",
+  "profileUnsyncedWarningTitle": "Bazı cevapların henüz kaydedilmedi",
+  "profileUnsyncedWarningBody": "İnternet olmadığı için henüz buluta gitmeyen ilerlemen var. Şimdi çıkarsan bu eşitlenmemiş kayıtlar silinir ve kaybolur.",
+  "profileForceSignOutButton": "Yine de çık ve sil",
+  "profileDeleteConfirmTitle": "Hesabını silmek istiyor musun?",
+  "profileDeleteConfirmBody": "Buluttaki ve bu telefondaki tüm kelime ilerlemen kalıcı olarak silinir. Aboneliğin varsa mağazadan ayrıca iptal etmen gerekir.",
+  "profileFreePlanBadge": "Ücretsiz plan",
+  "profilePremiumBody": "Sınırsız yeni kelime, kendi kelimelerinde sınır yok.",
+  "profileUpgradePremiumButton": "Premium'a geç",
+  "profileSettingSound": "Ses",
+  "profileSettingReminder": "Günlük hatırlatma",
+  "profileSettingDarkTheme": "Koyu tema",
+  "downloadAllContentTitle": "Tüm içeriği indir",
+  "downloadAllContentSubtitle": "Tüm ses ve görsel paketlerini telefona indir",
+  "downloadAllContentDone": "Tüm içerik cihazda hazır.",
+  "downloadAllContentOffline": "İndirme için internet bağlantısı gerekli.",
 
   "exercisePlaygroundTitle": "Egzersiz deneme",
   "exercisePlaygroundOpen": "Egzersizleri dene",

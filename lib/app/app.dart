@@ -1,9 +1,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/auth/account_session_controller.dart';
+import '../core/database/database_providers.dart';
 import '../core/error/app_error_boundary.dart';
 import '../core/navigation/navigation_providers.dart';
+import '../core/theme/app_colors.dart';
 import '../core/theme/app_theme.dart';
+import '../features/onboarding/onboarding_flow_screen.dart';
 import '../features/shell/app_shell.dart';
 import '../l10n/app_localizations.dart';
 
@@ -12,6 +16,8 @@ class DilliaApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final requireGate = ref.watch(requireOnboardingGateProvider);
+
     return MaterialApp(
       onGenerateTitle: (context) => AppLocalizations.of(context).appTitle,
       debugShowCheckedModeBanner: false,
@@ -28,7 +34,38 @@ class DilliaApp extends ConsumerWidget {
       navigatorKey: ref.watch(appNavigatorKeyProvider),
       builder: (context, child) =>
           AppErrorBoundary(child: child ?? const SizedBox.shrink()),
-      home: const AppShell(),
+      home: requireGate ? const _OnboardingGate() : const AppShell(),
+    );
+  }
+}
+
+class _OnboardingGate extends ConsumerWidget {
+  const _OnboardingGate();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final uid = ref.watch(activeAccountUidProvider);
+    if (uid != null) {
+      return const AppShell();
+    }
+
+    final onboardingDoneAsync = ref.watch(onboardingCompletedProvider);
+    return onboardingDoneAsync.when(
+      loading: () => const Scaffold(
+        backgroundColor: AppColors.background,
+        body: Center(child: CircularProgressIndicator()),
+      ),
+      error: (_, _) => const AppShell(),
+      data: (done) {
+        if (done) return const AppShell();
+        return OnboardingFlowScreen(
+          onGoogleSignUp: () =>
+              ref.read(accountSessionControllerProvider).signUpAndMerge(),
+          onGoogleSignIn: () =>
+              ref.read(accountSessionControllerProvider).signInExistingAndLoad(),
+          onComplete: () => ref.invalidate(onboardingCompletedProvider),
+        );
+      },
     );
   }
 }

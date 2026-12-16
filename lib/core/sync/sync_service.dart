@@ -7,11 +7,12 @@ import '../database/user_database.dart';
 import '../learning/fsrs_engine.dart';
 import '../learning/word_state.dart';
 import '../repositories/review_repository.dart';
+import '../repositories/settings_repository.dart';
 
 /// Bulut eşitleme deposu soyutlaması (Firestore + testlerde bellek içi sahte).
 /// Sunucu tarafı birleştirme veya Cloud Functions yoktur; istemci sadece
 /// kendi `users/{uid}` altına yazar (spec bölüm 22).
-abstract interface class CloudSyncStore {
+abstract class CloudSyncStore {
   Future<bool> hasAccount(String uid);
   Future<void> createAccountRecord(String uid, {required String destekDili});
   Future<int> putEvent(String uid, Map<String, Object?> eventData);
@@ -20,6 +21,9 @@ abstract interface class CloudSyncStore {
   Future<List<Map<String, Object?>>> fetchUserWords(String uid);
   Future<void> putUserList(String uid, Map<String, Object?> listData);
   Future<List<Map<String, Object?>>> fetchUserLists(String uid);
+  Future<void> putSetting(String uid, Map<String, Object?> settingData) async {}
+  Future<List<Map<String, Object?>>> fetchSettings(String uid) async =>
+      const [];
   Future<void> deleteUserTree(String uid);
 }
 
@@ -114,12 +118,15 @@ class SyncService {
 
       final remoteWords = await cloud.fetchUserWords(uid);
       await _mergeRemoteWords(db, remoteWords);
+
+      final remoteSettings = await cloud.fetchSettings(uid);
+      await _mergeRemoteSettings(db, remoteSettings);
     } catch (_) {
       allUploaded = false;
     }
 
-    // 3. Birleşmiş güncel kendi listeleri ve kelimelerini buluta yükle
-    // (yerel medya yolları HARİÇ).
+    // 3. Birleşmiş güncel kendi listeleri, kelimeleri ve ayarlarını buluta yükle
+    // (yerel medya yolları ve geçici oturum kayıtları HARİÇ).
     try {
       final lists = await db.select(db.userLists).get();
       for (final l in lists) {
@@ -144,6 +151,18 @@ class SyncService {
           'olusturma_zamani': w.olusturmaZamani,
           'guncelleme_zamani': w.guncellemeZamani,
           'silindi': w.silindi,
+        });
+      }
+
+      final settings = await db.select(db.appSettings).get();
+      for (final s in settings) {
+        if (!SettingsRepository.syncableSettingKeys.contains(s.anahtar)) {
+          continue;
+        }
+        await cloud.putSetting(uid, {
+          'anahtar': s.anahtar,
+          'deger': s.deger,
+          'guncelleme_zamani': s.guncellemeZamani,
         });
       }
     } catch (_) {
@@ -204,6 +223,18 @@ class SyncService {
 
     final remoteWords = await cloud.fetchUserWords(uid);
     await _mergeRemoteWords(accountDb, remoteWords);
+
+    final localSettings = await localDb.select(localDb.appSettings).get();
+    for (final s in localSettings) {
+      if (!SettingsRepository.syncableSettingKeys.contains(s.anahtar)) continue;
+      await cloud.putSetting(uid, {
+        'anahtar': s.anahtar,
+        'deger': s.deger,
+        'guncelleme_zamani': s.guncellemeZamani,
+      });
+    }
+    final remoteSettings = await cloud.fetchSettings(uid);
+    await _mergeRemoteSettings(accountDb, remoteSettings);
 
     return true;
   }
@@ -400,6 +431,29 @@ class SyncService {
               olusturmaZamani: m['olusturma_zamani'] as int,
               guncellemeZamani: remoteUpdated,
               silindi: Value(m['silindi'] as bool? ?? false),
+            ),
+          );
+    }
+  }
+
+  Future<void> _mergeRemoteSettings(
+    UserDatabase db,
+    List<Map<String, Object?>> remoteSettings,
+  ) async {
+    for (final m in remoteSettings) {
+      final key = m['anahtar'] as String;
+      if (!SettingsRepository.syncableSettingKeys.contains(key)) continue;
+      final remoteUpdated = m['guncelleme_zamani'] as int;
+      final local = await (db.select(db.appSettings)
+            ..where((t) => t.anahtar.equals(key)))
+          .getSingleOrNull();
+      if (local != null && local.guncellemeZamani >= remoteUpdated) continue;
+
+      await db.into(db.appSettings).insertOnConflictUpdate(
+            AppSettingsCompanion.insert(
+              anahtar: key,
+              deger: m['deger'] as String,
+              guncellemeZamani: remoteUpdated,
             ),
           );
     }

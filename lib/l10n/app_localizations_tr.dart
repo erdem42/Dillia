@@ -42,10 +42,78 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
+  String learnedProgressBadge(int learned, int total) {
+    return '$learned / $total öğrenildi';
+  }
+
+  @override
   String get newWordsSectionTitle => 'Yeni kelimeler';
 
   @override
   String get systemWordsRowTitle => 'Sistem';
+
+  @override
+  String todayGroupCount(int count) {
+    return 'Bugünün grubu: $count kelime';
+  }
+
+  @override
+  String get ownWordsSectionTitle => 'Kendi kelimelerim';
+
+  @override
+  String ownWordsPendingCount(int count) {
+    return '$count kelime bekliyor';
+  }
+
+  @override
+  String get noWordsYet => 'Henüz kelime yok';
+
+  @override
+  String get actionAdd => 'Ekle';
+
+  @override
+  String get reviewSectionTitle => 'Tekrar';
+
+  @override
+  String dueWordsCount(int count) {
+    return '$count kelime zamanı geldi';
+  }
+
+  @override
+  String get noDueWordsNow => 'Şimdilik tekrar yok';
+
+  @override
+  String get learnFewWordsFirst => 'Önce birkaç kelime öğren';
+
+  @override
+  String get actionReview => 'Tekrar et';
+
+  @override
+  String get playSectionTitle => 'Oyna';
+
+  @override
+  String playTodayLearnedSubtitle(int count) {
+    return 'Bugün öğrendiğin $count kelimeyle';
+  }
+
+  @override
+  String get playLearnedWordsSubtitle => 'Öğrendiğin kelimelerle oyna';
+
+  @override
+  String get resumeFirstLearningTitle => 'Yarıda kalan öğrenme grubu';
+
+  @override
+  String get resumeReviewTitle => 'Yarıda kalan tekrar oturumu';
+
+  @override
+  String get backupCardTitle => 'İlerlemeni yedekle';
+
+  @override
+  String get backupCardBody =>
+      'Hesap açarsan kelimelerin telefon değişse de kaybolmaz.';
+
+  @override
+  String get backupCardButton => 'Hesap oluştur';
 
   @override
   String quotaBadge(int remaining, int total) {
@@ -87,6 +155,13 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get wordSelectionLearn => 'Öğren';
+
+  @override
+  String get levelFilterAll => 'Tümü';
+
+  @override
+  String get packageMissingOfflineNote =>
+      'Bu kelimenin ses paketi henüz inmedi (internet gerekli).';
 
   @override
   String get flashcardTapToFlip => 'Türkçesi için dokun';
@@ -184,8 +259,17 @@ class AppLocalizationsTr extends AppLocalizations {
   String get exerciseMicDeniedTitle => 'Mikrofon izni kapalı';
 
   @override
+  String get exerciseSpeakUnavailableBody =>
+      'Telaffuz için internet ve telefonun İngilizce konuşma paketi gerekir.';
+
+  @override
   String sessionRoundProgress(int round, int current, int total) {
     return 'Tur $round · $current / $total';
+  }
+
+  @override
+  String sessionRoundNamed(int round, String title) {
+    return 'Tur $round · $title';
   }
 
   @override
@@ -206,6 +290,11 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
+  String sessionSummaryTomorrowDue(int count) {
+    return 'Yarın $count kelime tekrar seni bekliyor';
+  }
+
+  @override
   String get sessionStageNew => 'Yeni';
 
   @override
@@ -215,7 +304,529 @@ class AppLocalizationsTr extends AppLocalizations {
   String get sessionStageMastered => 'Oturmuş';
 
   @override
+  String get sessionSummaryPlayButton => 'Oyna';
+
+  @override
   String get sessionSummaryFinish => 'Bitir';
+
+  @override
+  String get targetListLabel => 'Eklenecek liste';
+
+  @override
+  String get selectListPlaceholder => 'Liste seç';
+
+  @override
+  String get noListsYetHint =>
+      'Henüz listen yok. Aşağıdan yeni liste oluşturabilirsin.';
+
+  @override
+  String get newListPlusButton => '+ Yeni liste';
+
+  @override
+  String get newListDialogTitle => 'Yeni liste';
+
+  @override
+  String get listNameHint => 'Liste adı';
+
+  @override
+  String newListMinWordsNote(int min) {
+    return 'Kelimeleri sonra eklersin. Çalış düğmesi listede en az $min kelime olunca açılır.';
+  }
+
+  @override
+  String get actionCancel => 'Vazgeç';
+
+  @override
+  String get actionCreate => 'Oluştur';
+
+  @override
+  String get fieldEnglish => 'İngilizce';
+
+  @override
+  String get fieldTurkish => 'Türkçe';
+
+  @override
+  String get fieldExampleOptional => 'Örnek cümle (isteğe bağlı)';
+
+  @override
+  String get addWordMediaHint =>
+      'Görsel ve ses sonra kelimenin kartından eklenir.\nEklersen daha çok egzersiz açılır.';
+
+  @override
+  String get wordAddedSuccess => 'Kelime eklendi.';
+
+  @override
+  String get validationEmptyWord => 'İngilizce ve Türkçe alanlarını doldur.';
+
+  @override
+  String validationWordTooLong(int max) {
+    return 'Kelime en fazla $max karakter olabilir.';
+  }
+
+  @override
+  String validationSentenceTooLong(int max) {
+    return 'Örnek cümle en fazla $max karakter olabilir.';
+  }
+
+  @override
+  String get validationEmptyListName => 'Liste adı boş olamaz.';
+
+  @override
+  String get noListsEmptyTitle => 'Henüz listen yok';
+
+  @override
+  String noListsEmptyBody(int min) {
+    return 'Kendi kelimelerinle liste yap. $min kelimeden sonra çalışabilirsin.';
+  }
+
+  @override
+  String get createFirstListButton => 'İlk listeni oluştur';
+
+  @override
+  String get wordsByDateTitle => 'Tarihe göre kelimeler';
+
+  @override
+  String get dayToday => 'Bugün';
+
+  @override
+  String get dayYesterday => 'Dün';
+
+  @override
+  String get actionStudy => 'Çalış';
+
+  @override
+  String listMissingWordsHint(int current, int min, int missing) {
+    return '$current / $min · çalışmak için $missing kelime daha ekle';
+  }
+
+  @override
+  String get listEmptyWordsText => 'Bu listede henüz kelime yok.';
+
+  @override
+  String get listAllLearnedNote =>
+      'Bu listedeki tüm kelimelerin ilk öğrenmesi tamamlandı.';
+
+  @override
+  String get wordDetailTitle => 'Kelime';
+
+  @override
+  String get difficultBadge => 'Zor';
+
+  @override
+  String get visualSectionTitle => 'Görsel';
+
+  @override
+  String get addImageButton => 'Görsel ekle';
+
+  @override
+  String get changeImageButton => 'Görseli değiştir';
+
+  @override
+  String get imageSourceGallery => 'Galeriden seç';
+
+  @override
+  String get imageSourceCamera => 'Kamerayla çek';
+
+  @override
+  String get audioSectionTitle => 'Ses';
+
+  @override
+  String get myVoiceTitle => 'Kendi sesim';
+
+  @override
+  String get myVoiceSubtitle => 'Kısa kayıt';
+
+  @override
+  String get myVoiceBadge => 'Kendi kaydın';
+
+  @override
+  String get phoneVoiceTitle => 'Telefon sesi';
+
+  @override
+  String get phoneVoiceSubtitle => 'Cihaza göre';
+
+  @override
+  String get phoneVoiceBadge => 'Telefon sesi';
+
+  @override
+  String get wordDetailMediaHint =>
+      'Görsel ve ses eklersen daha çok egzersiz açılır.';
+
+  @override
+  String get localMediaNoSyncNotice =>
+      'Telefonda saklanan kendi ses ve görsellerin bulut yedeğine girmez.';
+
+  @override
+  String get recordDialogTitle => 'Kendi sesini kaydet';
+
+  @override
+  String get recordStartButton => 'Kaydı başlat';
+
+  @override
+  String get recordStopButton => 'Kaydı bitir';
+
+  @override
+  String get recordRerecordButton => 'Tekrar kaydet';
+
+  @override
+  String get recordSaveButton => 'Kaydet';
+
+  @override
+  String get errorRecordMicPermission => 'Kayıt için mikrofon izni gerekir.';
+
+  @override
+  String get playLearnedThatDay => 'O gün öğrendiğin kelimeler';
+
+  @override
+  String get playGamesHeader => 'Oyunlar';
+
+  @override
+  String get playDoneBadge => '✓ Bitti';
+
+  @override
+  String get playAgainButton => 'Tekrar oyna';
+
+  @override
+  String get playMatchingSubtitle => 'İngilizce ve Türkçeyi eşleştir';
+
+  @override
+  String get playSpeakTitle => 'Telaffuz kontrol';
+
+  @override
+  String get playSpeakSubtitle => 'Sesli söyle';
+
+  @override
+  String get playSpeakUnavailable => 'Konuşma tanıma hazır değil';
+
+  @override
+  String get playExamplesSubtitle => 'Sesle ve Türkçesiyle';
+
+  @override
+  String get playZiplaTitle => 'Zıpla Kelime 3D';
+
+  @override
+  String get playZiplaSubtitle => 'Doğru kelimeye zıpla';
+
+  @override
+  String get playFooterReady =>
+      'Oyunlar isteğe bağlıdır. Puan vermez, tekrar zamanını değiştirmez.';
+
+  @override
+  String get playFooterNoSpeech =>
+      'Telaffuz için internet ve telefonun İngilizce ses paketi gerekir. Hazır olunca açılır.';
+
+  @override
+  String ziplaScoreLabel(int score) {
+    return 'Skor: $score';
+  }
+
+  @override
+  String get ziplaGameOver => 'Yandın!';
+
+  @override
+  String ziplaFinalScore(int score) {
+    return 'Toplam skor: $score';
+  }
+
+  @override
+  String get ziplaTapHint => 'Doğru anlamın olduğu platforma dokun';
+
+  @override
+  String ziplaLevelHeader(int level, String hearts) {
+    return 'Seviye $level  ·  $hearts';
+  }
+
+  @override
+  String ziplaBestLevel(int best) {
+    return 'En iyi seviye: $best';
+  }
+
+  @override
+  String get ziplaHoldInstruction =>
+      'Sol ya da sağ yarıya basılı tut, bırak. Halka nereye ineceğini gösterir.';
+
+  @override
+  String ziplaLevelComplete(int level) {
+    return 'Seviye $level tamam!';
+  }
+
+  @override
+  String get ziplaOutOfLives => 'Canın bitti';
+
+  @override
+  String ziplaStarsScore(String stars, int score) {
+    return '$stars  ·  Skor $score';
+  }
+
+  @override
+  String ziplaLevelProgress(int level, int got, int goal) {
+    return 'Seviye $level  ·  $got/$goal';
+  }
+
+  @override
+  String get ziplaNoMistakes => 'Hiç hata yapmadın!';
+
+  @override
+  String ziplaReviewMissed(String items) {
+    return 'Tekrar et: $items';
+  }
+
+  @override
+  String get ziplaNextLevelTap => 'Sıradaki seviye için dokun';
+
+  @override
+  String get ziplaRetryTap => 'Tekrar denemek için dokun';
+
+  @override
+  String quotaExhaustedTitle(int count) {
+    return 'Bugünlük $count kelime tamam';
+  }
+
+  @override
+  String get quotaExhaustedBody =>
+      'Yeni kelimeler yarın yeniden açılır.\nTekrarların her zaman açık.';
+
+  @override
+  String watchAdBonusButton(int bonus) {
+    return 'Reklam izle, $bonus kelime daha';
+  }
+
+  @override
+  String get goPremiumUnlimitedButton => 'Premium ile sınırsız';
+
+  @override
+  String get continueTomorrowButton => 'Yarın devam ederim';
+
+  @override
+  String get premiumTitle => 'Premium';
+
+  @override
+  String get premiumHeading => 'Dillia Premium';
+
+  @override
+  String get premiumBenefitUnlimitedNew => 'Sınırsız yeni kelime';
+
+  @override
+  String get premiumBenefitUnlimitedOwn => 'Kendi kelimelerinde de sınır yok';
+
+  @override
+  String get premiumBenefitNoAds => 'Reklam izlemek yok';
+
+  @override
+  String get premiumPlanMonthly => 'Aylık';
+
+  @override
+  String get premiumPlanMonthlyPrice => '₺49,99 / ay';
+
+  @override
+  String get premiumPlanAnnual => 'Yıllık';
+
+  @override
+  String get premiumPlanAnnualPrice => '₺349,99 / yıl';
+
+  @override
+  String get premiumPlanBestBadge => 'En uygun';
+
+  @override
+  String get premiumContinueButton => 'Devam et';
+
+  @override
+  String get premiumRestoreButton => 'Satın alımı geri yükle';
+
+  @override
+  String get actionNotNow => 'Şimdi değil';
+
+  @override
+  String get onboardingTagline => 'Kelimeleri sen seç, kalıcı öğren';
+
+  @override
+  String onboardingDailyInfo(int count) {
+    return 'Günde $count yeni kelime.\nİnternetsiz, telefonunda.';
+  }
+
+  @override
+  String get onboardingAlreadyHaveAccount => 'Zaten hesabım var';
+
+  @override
+  String get onboardingLanguageTitle => 'Hangi dili biliyorsun?';
+
+  @override
+  String get onboardingLanguageBody =>
+      'Arayüz ve çeviriler bu dilde olacak. İngilizce öğreneceksin.';
+
+  @override
+  String get onboardingLanguageTurkish => 'Türkçe';
+
+  @override
+  String get onboardingOtherLanguagesSoon => 'Diğer diller yakında.';
+
+  @override
+  String get onboardingCreateAccountTitle => 'Hesabını oluştur';
+
+  @override
+  String get onboardingCreateAccountBody =>
+      'İlerlemen hesabına kaydedilir, telefonu değiştirsen de kaybolmaz. Hesap açmazsan ilerlemen sadece bu telefonda kalır.';
+
+  @override
+  String get onboardingContinueWithGoogle => 'Google ile devam et';
+
+  @override
+  String get onboardingAccountExistsTitle => 'Bu hesapla kayıt var';
+
+  @override
+  String get onboardingAccountExistsBody =>
+      'Bu hesapla daha önce Dillia\'ya kayıt olmuşsun. Giriş yapıp ilerlemene devam edebilirsin.';
+
+  @override
+  String get onboardingSignInButton => 'Giriş yap';
+
+  @override
+  String get onboardingChooseAnotherAccount => 'Başka hesap seç';
+
+  @override
+  String get onboardingWelcomeBackTitle => 'Tekrar hoş geldin';
+
+  @override
+  String get onboardingWelcomeBackBody =>
+      'Hesabınla giriş yap, ilerlemen geri gelsin.';
+
+  @override
+  String get onboardingSignInWithGoogle => 'Google ile giriş yap';
+
+  @override
+  String get onboardingNoAccountStartLearn => 'Hesabın yok mu? Öğren ile başla';
+
+  @override
+  String get onboardingAccountNotFoundTitle => 'Bu hesapla kayıt bulunamadı';
+
+  @override
+  String get onboardingAccountNotFoundBody =>
+      'Bu hesapta Dillia ilerlemesi yok. Yeni başlamak için Öğren\'i seç.';
+
+  @override
+  String get onboardingTryAnotherAccount => 'Başka hesap dene';
+
+  @override
+  String get onboardingLoadingTitle => 'İlerlemen yükleniyor';
+
+  @override
+  String get onboardingLoadingBody =>
+      'Kelimelerin ve tekrar zamanların geri geliyor. Biraz sürebilir.';
+
+  @override
+  String get actionSkip => 'Geç';
+
+  @override
+  String get actionNext => 'İleri';
+
+  @override
+  String get onboardingHowItWorksTitle => 'Nasıl çalışır?';
+
+  @override
+  String get onboardingHowStep1Title => '1. Kelimeni seç';
+
+  @override
+  String get onboardingHowStep1Body =>
+      'Bildiklerini atla, öğrenmek istediklerine Öğren de.';
+
+  @override
+  String get onboardingHowStep2Title => '2. Kartla öğren';
+
+  @override
+  String get onboardingHowStep2Body => 'Görsel, ses ve örnek cümleyle.';
+
+  @override
+  String get onboardingHowStep3Title => '3. Tekrar et';
+
+  @override
+  String get onboardingHowStep3Body => 'Zamanı gelen kelimeler sana sorulur.';
+
+  @override
+  String get onboardingReminderTitle => 'Her gün hatırlatalım mı?';
+
+  @override
+  String get onboardingReminderBody =>
+      'Tekrarlar zamanında yapılınca kelimeler kalıcı olur.';
+
+  @override
+  String get onboardingRemindButton => 'Hatırlat';
+
+  @override
+  String get profileNoAccountTitle => 'Hesap yok';
+
+  @override
+  String get profileNoAccountBody =>
+      'İlerlemen sadece bu telefonda. Hesap açarsan yedeklenir.';
+
+  @override
+  String get profileSignedInTitle => 'Hesap';
+
+  @override
+  String get profileSignedInBody => 'Giriş yaptın, ilerlemen hesabına kayıtlı.';
+
+  @override
+  String get profileSignOutButton => 'Çıkış yap';
+
+  @override
+  String get profileDeleteAccountButton => 'Hesabı sil';
+
+  @override
+  String get profileSignOutConfirmTitle => 'Çıkış yapmak istiyor musun?';
+
+  @override
+  String get profileSignOutConfirmBody =>
+      'Hesabındaki ilerleme bulutta güvende kalır. Bu telefondaki yerel kopya temizlenir.';
+
+  @override
+  String get profileUnsyncedWarningTitle =>
+      'Bazı cevapların henüz kaydedilmedi';
+
+  @override
+  String get profileUnsyncedWarningBody =>
+      'İnternet olmadığı için henüz buluta gitmeyen ilerlemen var. Şimdi çıkarsan bu eşitlenmemiş kayıtlar silinir ve kaybolur.';
+
+  @override
+  String get profileForceSignOutButton => 'Yine de çık ve sil';
+
+  @override
+  String get profileDeleteConfirmTitle => 'Hesabını silmek istiyor musun?';
+
+  @override
+  String get profileDeleteConfirmBody =>
+      'Buluttaki ve bu telefondaki tüm kelime ilerlemen kalıcı olarak silinir. Aboneliğin varsa mağazadan ayrıca iptal etmen gerekir.';
+
+  @override
+  String get profileFreePlanBadge => 'Ücretsiz plan';
+
+  @override
+  String get profilePremiumBody =>
+      'Sınırsız yeni kelime, kendi kelimelerinde sınır yok.';
+
+  @override
+  String get profileUpgradePremiumButton => 'Premium\'a geç';
+
+  @override
+  String get profileSettingSound => 'Ses';
+
+  @override
+  String get profileSettingReminder => 'Günlük hatırlatma';
+
+  @override
+  String get profileSettingDarkTheme => 'Koyu tema';
+
+  @override
+  String get downloadAllContentTitle => 'Tüm içeriği indir';
+
+  @override
+  String get downloadAllContentSubtitle =>
+      'Tüm ses ve görsel paketlerini telefona indir';
+
+  @override
+  String get downloadAllContentDone => 'Tüm içerik cihazda hazır.';
+
+  @override
+  String get downloadAllContentOffline =>
+      'İndirme için internet bağlantısı gerekli.';
 
   @override
   String get exercisePlaygroundTitle => 'Egzersiz deneme';

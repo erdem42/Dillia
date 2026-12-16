@@ -222,6 +222,11 @@ class ReviewRepository {
       (_db.select(_db.wordProgress)..where((t) => t.kelimeId.equals(kelimeId)))
           .getSingleOrNull();
 
+  Future<Map<String, WordProgressRow>> getAllProgressMap() async {
+    final rows = await _db.select(_db.wordProgress).get();
+    return {for (final r in rows) r.kelimeId: r};
+  }
+
   Future<List<TekrarOlayiRow>> getEventsForWord(String kelimeId) =>
       (_db.select(_db.tekrarOlaylari)
             ..where((t) => t.kelimeId.equals(kelimeId))

@@ -39,6 +39,7 @@ class _AddWordScreenState extends ConsumerState<AddWordScreen> {
   }
 
   Future<void> _openListPicker(List<UserListSummary> lists) async {
+    final l10n = AppLocalizations.of(context);
     final chosen = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: AppColors.card,
@@ -52,17 +53,20 @@ class _AddWordScreenState extends ConsumerState<AddWordScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
-                'Eklenecek liste',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+              Text(
+                l10n.targetListLabel,
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
               const SizedBox(height: 12),
               if (lists.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 12),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
                   child: Text(
-                    'Henüz listen yok. Aşağıdan yeni liste oluşturabilirsin.',
-                    style: TextStyle(color: AppColors.textSecondary),
+                    l10n.noListsYetHint,
+                    style: const TextStyle(color: AppColors.textSecondary),
                   ),
                 )
               else
@@ -81,7 +85,7 @@ class _AddWordScreenState extends ConsumerState<AddWordScreen> {
               const SizedBox(height: 8),
               OutlinedButton(
                 onPressed: () => Navigator.of(ctx).pop('__new__'),
-                child: const Text('+ Yeni liste'),
+                child: Text(l10n.newListPlusButton),
               ),
             ],
           ),
@@ -98,25 +102,26 @@ class _AddWordScreenState extends ConsumerState<AddWordScreen> {
   }
 
   Future<void> _createNewList() async {
+    final l10n = AppLocalizations.of(context);
     final ctrl = TextEditingController();
     final name = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: AppColors.card,
-        title: const Text('Yeni liste'),
+        title: Text(l10n.newListDialogTitle),
         content: TextField(
           controller: ctrl,
           autofocus: true,
-          decoration: const InputDecoration(hintText: 'Liste adı'),
+          decoration: InputDecoration(hintText: l10n.listNameHint),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Vazgeç'),
+            child: Text(l10n.actionCancel),
           ),
           FilledButton(
             onPressed: () => Navigator.of(ctx).pop(ctrl.text),
-            child: const Text('Oluştur'),
+            child: Text(l10n.actionCreate),
           ),
         ],
       ),
@@ -128,6 +133,7 @@ class _AddWordScreenState extends ConsumerState<AddWordScreen> {
   }
 
   Future<void> _submit(List<UserListSummary> lists) async {
+    final l10n = AppLocalizations.of(context);
     final effectiveListId = lists.any((l) => l.list.id == _selectedListId)
         ? _selectedListId
         : (lists.isNotEmpty ? lists.first.list.id : null);
@@ -144,23 +150,24 @@ class _AddWordScreenState extends ConsumerState<AddWordScreen> {
       _enCtrl.clear();
       _trCtrl.clear();
       _exampleCtrl.clear();
-      ref.invalidate(userListSummariesProvider);
-      ref.invalidate(homeDashboardStatsProvider);
+      ref
+        ..invalidate(userListSummariesProvider)
+        ..invalidate(homeDashboardStatsProvider);
       if (mounted) {
         setState(() {
           _isError = false;
-          _feedback = 'Kelime eklendi.';
+          _feedback = l10n.wordAddedSuccess;
         });
       }
     } on WordValidationException catch (e) {
       final config = ref.read(appConfigProvider);
       final msg = switch (e.error) {
-        WordValidationError.emptyWord => 'İngilizce ve Türkçe alanlarını doldur.',
+        WordValidationError.emptyWord => l10n.validationEmptyWord,
         WordValidationError.wordTooLong =>
-          'Kelime en fazla ${config.kelimeMaxKarakter} karakter olabilir.',
+          l10n.validationWordTooLong(config.kelimeMaxKarakter),
         WordValidationError.sentenceTooLong =>
-          'Örnek cümle en fazla ${config.cumleMaxKarakter} karakter olabilir.',
-        WordValidationError.emptyListName => 'Liste adı boş olamaz.',
+          l10n.validationSentenceTooLong(config.cumleMaxKarakter),
+        WordValidationError.emptyListName => l10n.validationEmptyListName,
       };
       if (mounted) {
         setState(() {
@@ -177,8 +184,9 @@ class _AddWordScreenState extends ConsumerState<AddWordScreen> {
     final config = ref.watch(appConfigProvider);
     final lists = ref.watch(userListSummariesProvider).asData?.value ?? const [];
 
-    final selectedList = lists.where((l) => l.list.id == _selectedListId).firstOrNull ??
-        lists.firstOrNull;
+    final selectedList =
+        lists.where((l) => l.list.id == _selectedListId).firstOrNull ??
+            lists.firstOrNull;
 
     return SafeArea(
       key: const Key('screen_add_word'),
@@ -211,16 +219,17 @@ class _AddWordScreenState extends ConsumerState<AddWordScreen> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  const Text(
-                                    'Eklenecek liste',
-                                    style: TextStyle(
+                                  Text(
+                                    l10n.targetListLabel,
+                                    style: const TextStyle(
                                       color: AppColors.textSecondary,
                                       fontSize: 12,
                                     ),
                                   ),
                                   const SizedBox(height: 3),
                                   Text(
-                                    selectedList?.list.ad ?? 'Liste seç',
+                                    selectedList?.list.ad ??
+                                        l10n.selectListPlaceholder,
                                     style: const TextStyle(
                                       color: AppColors.textPrimary,
                                       fontSize: 16,
@@ -242,7 +251,7 @@ class _AddWordScreenState extends ConsumerState<AddWordScreen> {
                   const SizedBox(height: 20),
                   _LabeledInput(
                     fieldKey: const Key('add_word_en_input'),
-                    label: 'İngilizce',
+                    label: l10n.fieldEnglish,
                     controller: _enCtrl,
                     maxLength: config.kelimeMaxKarakter,
                     autocorrect: false,
@@ -250,21 +259,21 @@ class _AddWordScreenState extends ConsumerState<AddWordScreen> {
                   const SizedBox(height: 18),
                   _LabeledInput(
                     fieldKey: const Key('add_word_tr_input'),
-                    label: 'Türkçe',
+                    label: l10n.fieldTurkish,
                     controller: _trCtrl,
                     maxLength: config.kelimeMaxKarakter,
                   ),
                   const SizedBox(height: 18),
                   _LabeledInput(
                     fieldKey: const Key('add_word_example_input'),
-                    label: 'Örnek cümle (isteğe bağlı)',
+                    label: l10n.fieldExampleOptional,
                     controller: _exampleCtrl,
                     maxLength: config.cumleMaxKarakter,
                   ),
                   const SizedBox(height: 16),
-                  const Text(
-                    'Görsel ve ses sonra kelimenin kartından eklenir.\nEklersen daha çok egzersiz açılır.',
-                    style: TextStyle(
+                  Text(
+                    l10n.addWordMediaHint,
+                    style: const TextStyle(
                       color: AppColors.textSecondary,
                       fontSize: 13.5,
                       height: 1.45,
@@ -294,7 +303,7 @@ class _AddWordScreenState extends ConsumerState<AddWordScreen> {
                   borderRadius: BorderRadius.circular(18),
                 ),
               ),
-              child: const Text('Ekle'),
+              child: Text(l10n.actionAdd),
             ),
           ],
         ),

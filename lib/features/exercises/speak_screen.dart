@@ -142,9 +142,8 @@ class _SpeakExerciseState extends ConsumerState<SpeakExercise> {
         context,
         key: const Key('speak_unavailable'),
         icon: Icons.mic_off_outlined,
-        title: 'Konuşma tanıma hazır değil',
-        body:
-            'Telaffuz için internet ve telefonun İngilizce konuşma paketi gerekir.',
+        title: l10n.playSpeakUnavailable,
+        body: l10n.exerciseSpeakUnavailableBody,
         primaryLabel: l10n.actionRetry,
         primaryKey: const Key('speak_retry_init_button'),
         onPrimary: _initSpeech,

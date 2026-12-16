@@ -1,10 +1,14 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/database/content_database.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_theme.dart';
 
-/// Egzersiz ekranlarında ortak kelime görseli kutusu (emoji, renk veya sayı).
-/// Soyut kelimede (`gorsel == null`) hiçbir şey çizmez.
+/// Egzersiz ekranlarında ortak kelime görseli kutusu (emoji, renk, sayı veya
+/// kendi kelimelerinde yerel görsel dosyası).
+/// Soyut kelimede (`gorsel == null`) veya silinmiş yerel dosyada hiçbir şey çizmez.
 class WordVisualCard extends StatelessWidget {
   const WordVisualCard({
     super.key,
@@ -20,6 +24,31 @@ class WordVisualCard extends StatelessWidget {
     final tip = word.gorselTip;
     final gorsel = word.gorsel;
     if (tip == null || gorsel == null) return const SizedBox.shrink();
+
+    if (tip == 'dosya') {
+      final file = File(gorsel);
+      if (!file.existsSync() || file.lengthSync() == 0) {
+        return const SizedBox.shrink();
+      }
+      return Container(
+        height: height,
+        width: double.infinity,
+        decoration: BoxDecoration(
+          color: AppColors.card,
+          borderRadius: BorderRadius.circular(20),
+        ),
+        padding: const EdgeInsets.all(12),
+        alignment: Alignment.center,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(14),
+          child: Image.file(
+            file,
+            fit: BoxFit.contain,
+            errorBuilder: (_, _, _) => const SizedBox.shrink(),
+          ),
+        ),
+      );
+    }
 
     return Container(
       height: height,
@@ -48,7 +77,10 @@ class WordVisualCard extends StatelessWidget {
           ),
         _ => Text(
             gorsel,
-            style: TextStyle(fontSize: height * 0.45),
+            style: TextStyle(
+              fontSize: height * 0.45,
+              fontFamilyFallback: AppTheme.emojiFontFallback,
+            ),
           ),
       },
     );

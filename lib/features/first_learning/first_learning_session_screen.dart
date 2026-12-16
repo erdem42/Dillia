@@ -92,7 +92,11 @@ class _FirstLearningSessionScreenState
           cihazId: ref.read(deviceIdProvider),
           nowLocal: DateTime.now(),
         );
-    ref.invalidate(dailyQuotaProvider);
+    ref
+      ..invalidate(dailyQuotaProvider)
+      ..invalidate(homeDashboardStatsProvider)
+      ..invalidate(userListSummariesProvider)
+      ..invalidate(allWordProgressMapProvider);
     ref.read(wordSelectionProvider.notifier).clear();
 
     if (mounted) {
@@ -138,8 +142,9 @@ class _FirstLearningSessionScreenState
           _progress.totalStepsInRound,
         ),
       FirstLearningRound.tur3Matching =>
-        'Tur 3 · ${l10n.exerciseMatchingTitle}',
-      FirstLearningRound.tur4Speak => 'Tur 4 · ${l10n.exerciseSpeakTitle}',
+        l10n.sessionRoundNamed(3, l10n.exerciseMatchingTitle),
+      FirstLearningRound.tur4Speak =>
+        l10n.sessionRoundNamed(4, l10n.exerciseSpeakTitle),
       FirstLearningRound.finalExamples => l10n.sessionExamplesTitle,
       FirstLearningRound.completed => '',
     };
@@ -214,6 +219,8 @@ class _FirstLearningSessionScreenState
   }
 
   Widget _buildCurrentExercise() {
+    final soundEnabled =
+        ref.watch(soundEnabledProvider).asData?.value ?? true;
     switch (_progress.round) {
       case FirstLearningRound.tur1Choice2:
         final word = _wordMap[_progress.currentWordId]!;
@@ -224,12 +231,14 @@ class _FirstLearningSessionScreenState
           random: _rng,
         );
         final options = [word, ...distractors]..shuffle(_rng);
+        final hasAudio =
+            widget.kaynak == WordSource.sistem || word.sesKelime.isNotEmpty;
         return MultipleChoiceExercise(
           target: word,
           options: options,
           mode: MultipleChoiceMode.trToEn,
-          showVisual: true,
-          showOptionAudio: true,
+          showVisual: word.gorsel != null,
+          showOptionAudio: soundEnabled && hasAudio,
           onCompleted: (ok) => _advance(wasCorrect: ok),
         );
 
@@ -242,12 +251,14 @@ class _FirstLearningSessionScreenState
           random: _rng,
         );
         final options = [word, ...distractors]..shuffle(_rng);
+        final hasAudio =
+            widget.kaynak == WordSource.sistem || word.sesKelime.isNotEmpty;
         return MultipleChoiceExercise(
           target: word,
           options: options,
           mode: MultipleChoiceMode.enToTr,
-          showVisual: true,
-          showAudio: true,
+          showVisual: word.gorsel != null,
+          showAudio: soundEnabled && hasAudio,
           onCompleted: (ok) => _advance(wasCorrect: ok),
         );
 
@@ -362,18 +373,23 @@ Future<void> launchFirstLearningSession({
   required WidgetRef ref,
   required List<String> groupWordIds,
   required List<ContentWord> allWords,
+  WordSource kaynak = WordSource.sistem,
 }) async {
   final speechStatus =
       await ref.read(speechServiceProvider).checkAvailability();
+  final soundEnabled =
+      await ref.read(settingsRepositoryProvider).isSoundEnabled();
   final wordMap = {for (final w in allWords) w.id: w};
   final exampleIds = [
     for (final id in groupWordIds)
-      if (wordMap[id]?.ornekEn != null) id,
+      if (wordMap[id]?.ornekEn != null && wordMap[id]!.ornekEn!.isNotEmpty) id,
   ];
   final progress = FirstLearningProgress.start(
     groupWordIds: groupWordIds,
-    speechAvailable: speechStatus == SpeechStatus.ready,
+    speechAvailable:
+        soundEnabled && speechStatus == SpeechStatus.ready && kaynak == WordSource.sistem,
     exampleWordIds: exampleIds,
+    kaynak: kaynak,
   );
 
   if (!context.mounted) return;
@@ -382,6 +398,7 @@ Future<void> launchFirstLearningSession({
       builder: (_) => FirstLearningSessionScreen(
         initialProgress: progress,
         allWords: allWords,
+        kaynak: kaynak,
       ),
     ),
   );

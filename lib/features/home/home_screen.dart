@@ -1,23 +1,60 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/auth/account_session_controller.dart';
 import '../../core/config/app_config_provider.dart';
+import '../../core/database/content_database.dart';
 import '../../core/database/database_providers.dart';
+import '../../core/learning/first_learning_session.dart';
 import '../../core/learning/review_session.dart';
 import '../../core/navigation/navigation_providers.dart';
 import '../../core/repositories/review_repository.dart';
+import '../../core/repositories/user_words_repository.dart';
 import '../../core/theme/app_colors.dart';
 import '../../l10n/app_localizations.dart';
+import '../first_learning/first_learning_session_screen.dart';
+import '../monetization/monetization_navigation.dart';
+import '../onboarding/onboarding_flow_screen.dart';
 import '../play/play_screen.dart';
 import '../profile/profile_screen.dart';
 import '../review/review_session_screen.dart';
 import '../word_selection/word_selection_screen.dart';
 
-/// Ana sayfa (çizim: ekran çizimleri MVP, sayfa 1 & 30).
+final _inProgressFirstLearningProvider =
+    FutureProvider<FirstLearningProgress?>(
+  (ref) => ref.watch(firstLearningRepositoryProvider).loadInProgress(),
+);
+
+final _inProgressReviewProvider = FutureProvider<ReviewSessionState?>(
+  (ref) => ref.watch(reviewSessionRepositoryProvider).loadInProgress(),
+);
+
+final _showBackupCardProvider = FutureProvider<bool>((ref) async {
+  final uid = ref.watch(activeAccountUidProvider);
+  final stats = await ref.watch(homeDashboardStatsProvider.future);
+  return ref.watch(settingsRepositoryProvider).shouldShowBackupCard(
+        isSignedIn: uid != null,
+        totalLearnedWords: stats.totalLearnedWords,
+      );
+});
+
+/// Ana sayfa (çizim: ekran çizimleri MVP, sayfa 1, 30 & 47).
 /// Ekran veritabanına doğrudan erişmez; tüm sayılar Riverpod sağlayıcılarından
 /// (repository üzerinden) gelir.
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
+
+  Future<List<ContentWord>> _loadWordsForSource(
+    WidgetRef ref,
+    WordSource kaynak,
+  ) async {
+    if (kaynak == WordSource.sistem) {
+      return ref.read(contentRepositoryProvider).getAllWords();
+    }
+    final userWords =
+        await ref.read(userWordsRepositoryProvider).getAllActiveWords();
+    return userWords.map(UserWordsRepository.toExerciseWord).toList();
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -27,18 +64,26 @@ class HomeScreen extends ConsumerWidget {
     final statsAsync = ref.watch(homeDashboardStatsProvider);
     final config = ref.watch(appConfigProvider);
 
-    final totalSystemWords = wordCountAsync.asData?.value ?? 100;
+    final resumeFirstLearning =
+        ref.watch(_inProgressFirstLearningProvider).asData?.value;
+    final resumeReview = ref.watch(_inProgressReviewProvider).asData?.value;
+    final showBackupCard =
+        ref.watch(_showBackupCardProvider).asData?.value ?? false;
+
+    final totalSystemWords = wordCountAsync.asData?.value ?? 0;
     final stats = statsAsync.asData?.value;
     final learnedSystem = stats?.learnedSystemCount ?? 0;
     final dueSystem = stats?.dueSystemCount ?? 0;
     final dueOwn = stats?.dueOwnCount ?? 0;
     final pendingOwnNew = stats?.pendingOwnNewCount ?? 0;
     final todayLearned = stats?.todayLearnedCount ?? 0;
+    final totalLearnedWords = stats?.totalLearnedWords ?? 0;
 
     final quota = quotaAsync.asData?.value;
     final remainingQuota = quota?.remaining ?? config.gunlukYeniKelimeHakki;
     final totalQuota = quota?.totalAllowance ?? config.gunlukYeniKelimeHakki;
     final isPremium = quota?.isPremium ?? false;
+    final maxDots = config.gunlukYeniKelimeHakki + config.reklamBonusKelime;
 
     final quotaText = isPremium
         ? l10n.quotaUnlimited
@@ -72,6 +117,150 @@ class HomeScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 18),
 
+          // Yarıda kalan oturumu kaldığı yerden devam ettirme kartı (P10 & P11)
+          if (resumeFirstLearning != null || resumeReview != null) ...[
+            Card(
+              key: const Key('home_resume_session_card'),
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.play_circle_outline,
+                      color: AppColors.accentLight,
+                      size: 28,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        resumeFirstLearning != null
+                            ? l10n.resumeFirstLearningTitle
+                            : l10n.resumeReviewTitle,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 15,
+                        ),
+                      ),
+                    ),
+                    FilledButton(
+                      key: const Key('home_resume_session_button'),
+                      onPressed: () async {
+                        if (resumeFirstLearning != null) {
+                          final words = await _loadWordsForSource(
+                            ref,
+                            resumeFirstLearning.kaynak,
+                          );
+                          if (!context.mounted) return;
+                          await Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => FirstLearningSessionScreen(
+                                initialProgress: resumeFirstLearning,
+                                allWords: words,
+                                kaynak: resumeFirstLearning.kaynak,
+                              ),
+                            ),
+                          );
+                        } else if (resumeReview != null) {
+                          final words = await _loadWordsForSource(
+                            ref,
+                            resumeReview.kaynak,
+                          );
+                          if (!context.mounted) return;
+                          await Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => ReviewSessionScreen(
+                                initialState: resumeReview,
+                                allWords: words,
+                              ),
+                            ),
+                          );
+                        }
+                        ref
+                          ..invalidate(_inProgressFirstLearningProvider)
+                          ..invalidate(_inProgressReviewProvider)
+                          ..invalidate(homeDashboardStatsProvider);
+                      },
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(104, 42),
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                      ),
+                      child: Text(l10n.sessionResumeButton),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+          ],
+
+          // "İlerlemeni yedekle" kartı: hesapsız kullanıcıya ilk 20 kelimeden
+          // sonra, kapatılınca 7 günde bir (çizim sayfa 47, P15).
+          if (showBackupCard) ...[
+            Card(
+              key: const Key('home_backup_card'),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(18, 14, 10, 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            l10n.backupCardTitle,
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          key: const Key('home_backup_dismiss_button'),
+                          onPressed: () async {
+                            await ref
+                                .read(settingsRepositoryProvider)
+                                .dismissBackupCard();
+                            ref.invalidate(_showBackupCardProvider);
+                          },
+                          icon: const Icon(
+                            Icons.close,
+                            size: 20,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                    Text(
+                      l10n.backupCardBody,
+                      style: const TextStyle(color: AppColors.textSecondary),
+                    ),
+                    const SizedBox(height: 12),
+                    OutlinedButton(
+                      key: const Key('home_backup_signup_button'),
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (ctx) => OnboardingFlowScreen(
+                            initialMode: OnboardingEntryMode.createAccount,
+                            skipPostAuthOnboarding: true,
+                            onGoogleSignUp: () => ref
+                                .read(accountSessionControllerProvider)
+                                .signUpAndMerge(),
+                            onGoogleSignIn: () => ref
+                                .read(accountSessionControllerProvider)
+                                .signInExistingAndLoad(),
+                            onComplete: () => Navigator.of(ctx).pop(),
+                          ),
+                        ),
+                      ),
+                      child: Text(l10n.backupCardButton),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+          ],
+
           // 1. Sistem kelimeleri kartı (çizim sayfa 1 & 30)
           Card(
             child: Padding(
@@ -94,7 +283,7 @@ class HomeScreen extends ConsumerWidget {
                         key: const Key('content_word_count'),
                         wordCountAsync.when(
                           data: (count) => learnedSystem > 0
-                              ? '$learnedSystem / $count öğrenildi'
+                              ? l10n.learnedProgressBadge(learnedSystem, count)
                               : l10n.systemWordsCount(count),
                           loading: () => '—',
                           error: (_, _) => '—',
@@ -145,7 +334,9 @@ class HomeScreen extends ConsumerWidget {
                       if (!isPremium) ...[
                         Row(
                           children: [
-                            for (var i = 0; i < totalQuota.clamp(0, 5); i++)
+                            for (var i = 0;
+                                i < totalQuota.clamp(0, maxDots);
+                                i++)
                               Container(
                                 width: 8,
                                 height: 8,
@@ -190,7 +381,7 @@ class HomeScreen extends ConsumerWidget {
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              'Bugünün grubu: $remainingQuota kelime',
+                              l10n.todayGroupCount(remainingQuota),
                               style: const TextStyle(
                                 color: AppColors.textSecondary,
                                 fontSize: 13,
@@ -201,11 +392,20 @@ class HomeScreen extends ConsumerWidget {
                       ),
                       FilledButton(
                         key: const Key('home_start_selection_button'),
-                        onPressed: () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => const WordSelectionScreen(),
-                          ),
-                        ),
+                        onPressed: () async {
+                          if (!isPremium && remainingQuota <= 0) {
+                            await openQuotaExhaustedFlow(context, ref);
+                            return;
+                          }
+                          await Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => const WordSelectionScreen(),
+                            ),
+                          );
+                          ref
+                            ..invalidate(_inProgressFirstLearningProvider)
+                            ..invalidate(homeDashboardStatsProvider);
+                        },
                         style: FilledButton.styleFrom(
                           minimumSize: const Size(98, 44),
                           padding: const EdgeInsets.symmetric(horizontal: 18),
@@ -227,9 +427,9 @@ class HomeScreen extends ConsumerWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
-                              'Kendi kelimelerim',
-                              style: TextStyle(
+                            Text(
+                              l10n.ownWordsSectionTitle,
+                              style: const TextStyle(
                                 fontWeight: FontWeight.w700,
                                 fontSize: 15,
                               ),
@@ -237,8 +437,8 @@ class HomeScreen extends ConsumerWidget {
                             const SizedBox(height: 2),
                             Text(
                               pendingOwnNew > 0
-                                  ? '$pendingOwnNew kelime bekliyor'
-                                  : 'Henüz kelime yok',
+                                  ? l10n.ownWordsPendingCount(pendingOwnNew)
+                                  : l10n.noWordsYet,
                               style: const TextStyle(
                                 color: AppColors.textSecondary,
                                 fontSize: 13,
@@ -260,7 +460,9 @@ class HomeScreen extends ConsumerWidget {
                             borderRadius: BorderRadius.circular(14),
                           ),
                         ),
-                        child: Text(pendingOwnNew > 0 ? l10n.actionStart : 'Ekle'),
+                        child: Text(
+                          pendingOwnNew > 0 ? l10n.actionStart : l10n.actionAdd,
+                        ),
                       ),
                     ],
                   ),
@@ -277,9 +479,12 @@ class HomeScreen extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Text(
-                    'Tekrar',
-                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+                  Text(
+                    l10n.reviewSectionTitle,
+                    style: const TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 14),
@@ -291,9 +496,9 @@ class HomeScreen extends ConsumerWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
-                              'Sistem',
-                              style: TextStyle(
+                            Text(
+                              l10n.systemWordsRowTitle,
+                              style: const TextStyle(
                                 fontWeight: FontWeight.w700,
                                 fontSize: 15,
                               ),
@@ -301,8 +506,10 @@ class HomeScreen extends ConsumerWidget {
                             const SizedBox(height: 2),
                             Text(
                               dueSystem > 0
-                                  ? '$dueSystem kelime zamanı geldi'
-                                  : 'Önce birkaç kelime öğren',
+                                  ? l10n.dueWordsCount(dueSystem)
+                                  : (learnedSystem > 0
+                                      ? l10n.noDueWordsNow
+                                      : l10n.learnFewWordsFirst),
                               style: const TextStyle(
                                 color: AppColors.textSecondary,
                                 fontSize: 13,
@@ -313,12 +520,13 @@ class HomeScreen extends ConsumerWidget {
                       ),
                       _PassiveAwareOutlinedButton(
                         key: const Key('home_review_system_button'),
-                        label: 'Tekrar et',
+                        label: l10n.actionReview,
                         onPressed: dueSystem > 0
                             ? () async {
-                                final words = await ref
-                                    .read(contentRepositoryProvider)
-                                    .getAllWords();
+                                final words = await _loadWordsForSource(
+                                  ref,
+                                  WordSource.sistem,
+                                );
                                 final dueIds = await ref
                                     .read(reviewSessionRepositoryProvider)
                                     .buildDueSessionWordIds(
@@ -337,6 +545,9 @@ class HomeScreen extends ConsumerWidget {
                                     ),
                                   ),
                                 );
+                                ref
+                                  ..invalidate(_inProgressReviewProvider)
+                                  ..invalidate(homeDashboardStatsProvider);
                               }
                             : null,
                       ),
@@ -352,9 +563,9 @@ class HomeScreen extends ConsumerWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
-                              'Kendi kelimelerim',
-                              style: TextStyle(
+                            Text(
+                              l10n.ownWordsSectionTitle,
+                              style: const TextStyle(
                                 fontWeight: FontWeight.w700,
                                 fontSize: 15,
                               ),
@@ -362,8 +573,8 @@ class HomeScreen extends ConsumerWidget {
                             const SizedBox(height: 2),
                             Text(
                               dueOwn > 0
-                                  ? '$dueOwn kelime zamanı geldi'
-                                  : 'Henüz kelime yok',
+                                  ? l10n.dueWordsCount(dueOwn)
+                                  : l10n.noWordsYet,
                               style: const TextStyle(
                                 color: AppColors.textSecondary,
                                 fontSize: 13,
@@ -374,8 +585,36 @@ class HomeScreen extends ConsumerWidget {
                       ),
                       _PassiveAwareOutlinedButton(
                         key: const Key('home_review_own_button'),
-                        label: 'Tekrar et',
-                        onPressed: dueOwn > 0 ? () {} : null,
+                        label: l10n.actionReview,
+                        onPressed: dueOwn > 0
+                            ? () async {
+                                final words = await _loadWordsForSource(
+                                  ref,
+                                  WordSource.kendi,
+                                );
+                                final dueIds = await ref
+                                    .read(reviewSessionRepositoryProvider)
+                                    .buildDueSessionWordIds(
+                                      kaynak: WordSource.kendi,
+                                      nowUtc: DateTime.now().toUtc(),
+                                    );
+                                if (!context.mounted || dueIds.isEmpty) return;
+                                await Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => ReviewSessionScreen(
+                                      initialState: ReviewSessionState.start(
+                                        kaynak: WordSource.kendi,
+                                        wordIds: dueIds,
+                                      ),
+                                      allWords: words,
+                                    ),
+                                  ),
+                                );
+                                ref
+                                  ..invalidate(_inProgressReviewProvider)
+                                  ..invalidate(homeDashboardStatsProvider);
+                              }
+                            : null,
                       ),
                     ],
                   ),
@@ -385,14 +624,18 @@ class HomeScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 14),
 
-          // 4. Oyna kartı (çizim sayfa 1 & 30)
+          // 4. Oyna kartı (çizim sayfa 1 & 30 — hiç öğrenilen kelime yokken pasif)
           Card(
             clipBehavior: Clip.antiAlias,
             child: InkWell(
               key: const Key('home_play_card'),
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(builder: (_) => const PlayScreen()),
-              ),
+              onTap: totalLearnedWords > 0
+                  ? () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const PlayScreen(),
+                        ),
+                      )
+                  : null,
               child: Padding(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
@@ -402,18 +645,23 @@ class HomeScreen extends ConsumerWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
-                            'Oyna',
+                          Text(
+                            l10n.playSectionTitle,
                             style: TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.w700,
+                              color: totalLearnedWords > 0
+                                  ? AppColors.textPrimary
+                                  : AppColors.textSecondary,
                             ),
                           ),
                           const SizedBox(height: 2),
                           Text(
                             todayLearned > 0
-                                ? 'Bugün öğrendiğin $todayLearned kelimeyle'
-                                : 'Önce birkaç kelime öğren',
+                                ? l10n.playTodayLearnedSubtitle(todayLearned)
+                                : (totalLearnedWords > 0
+                                    ? l10n.playLearnedWordsSubtitle
+                                    : l10n.learnFewWordsFirst),
                             style: const TextStyle(
                               color: AppColors.textSecondary,
                               fontSize: 13,
@@ -422,9 +670,11 @@ class HomeScreen extends ConsumerWidget {
                         ],
                       ),
                     ),
-                    const Icon(
+                    Icon(
                       Icons.chevron_right,
-                      color: AppColors.textSecondary,
+                      color: totalLearnedWords > 0
+                          ? AppColors.textSecondary
+                          : AppColors.divider,
                     ),
                   ],
                 ),

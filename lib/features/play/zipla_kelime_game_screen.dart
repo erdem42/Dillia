@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/database/content_database.dart';
 import '../../core/theme/app_colors.dart';
+import '../../l10n/app_localizations.dart';
 import '../word_selection/pronunciation_player.dart';
 
 /// Zıpla Kelime 3D — `docs/Zıpla Kelime 3D.html` oyununun tam çevrimdışı,
@@ -456,6 +457,7 @@ class _ZiplaKelimeGameScreenState extends ConsumerState<ZiplaKelimeGameScreen>
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final goal = _goalOf(_lvl);
     final progress = (_got / goal).clamp(0.0, 1.0);
 
@@ -515,7 +517,10 @@ class _ZiplaKelimeGameScreenState extends ConsumerState<ZiplaKelimeGameScreen>
                             child: Column(
                               children: [
                                 Text(
-                                  'Seviye $_lvl  ·  ${'❤' * _lives}${'♡' * (3 - _lives)}',
+                                  l10n.ziplaLevelHeader(
+                                    _lvl,
+                                    '${'❤' * _lives}${'♡' * (3 - _lives)}',
+                                  ),
                                   style: const TextStyle(
                                     fontSize: 16,
                                     fontWeight: FontWeight.w700,
@@ -531,7 +536,7 @@ class _ZiplaKelimeGameScreenState extends ConsumerState<ZiplaKelimeGameScreen>
                                   ),
                                 ),
                                 Text(
-                                  'En iyi seviye: $_best',
+                                  l10n.ziplaBestLevel(_best),
                                   style: const TextStyle(
                                     fontSize: 12,
                                     color: AppColors.textSecondary,
@@ -591,8 +596,8 @@ class _ZiplaKelimeGameScreenState extends ConsumerState<ZiplaKelimeGameScreen>
                             ),
                             Text(
                               _reverse
-                                  ? 'Türkçesi hangisi?'
-                                  : 'İngilizcesi hangisi?',
+                                  ? l10n.exerciseWhichTurkish
+                                  : l10n.exerciseWhichEnglish,
                               style: const TextStyle(
                                 fontSize: 14,
                                 color: AppColors.textSecondary,
@@ -600,10 +605,10 @@ class _ZiplaKelimeGameScreenState extends ConsumerState<ZiplaKelimeGameScreen>
                             ),
                             if (_lvl == 1 && _got == 0) ...[
                               const SizedBox(height: 10),
-                              const Text(
-                                'Sol ya da sağ yarıya basılı tut, bırak. Halka nereye ineceğini gösterir.',
+                              Text(
+                                l10n.ziplaHoldInstruction,
                                 textAlign: TextAlign.center,
-                                style: TextStyle(
+                                style: const TextStyle(
                                   fontSize: 13,
                                   color: AppColors.textSecondary,
                                 ),
@@ -627,8 +632,8 @@ class _ZiplaKelimeGameScreenState extends ConsumerState<ZiplaKelimeGameScreen>
                       children: [
                         Text(
                           _state == _GameState.won
-                              ? 'Seviye $_lvl tamam!'
-                              : 'Canın bitti',
+                              ? l10n.ziplaLevelComplete(_lvl)
+                              : l10n.ziplaOutOfLives,
                           style: const TextStyle(
                             fontSize: 34,
                             fontWeight: FontWeight.w800,
@@ -637,15 +642,22 @@ class _ZiplaKelimeGameScreenState extends ConsumerState<ZiplaKelimeGameScreen>
                         const SizedBox(height: 10),
                         Text(
                           _state == _GameState.won
-                              ? '${'★' * _lives}${'☆' * (3 - _lives)}  ·  Skor $_score'
-                              : 'Seviye $_lvl  ·  $_got/$goal',
+                              ? l10n.ziplaStarsScore(
+                                  '${'★' * _lives}${'☆' * (3 - _lives)}',
+                                  _score,
+                                )
+                              : l10n.ziplaLevelProgress(_lvl, _got, goal),
                           style: const TextStyle(fontSize: 20),
                         ),
                         const SizedBox(height: 12),
                         Text(
                           _lvlMissed.isEmpty
-                              ? 'Hiç hata yapmadın!'
-                              : 'Tekrar et: ${_lvlMissed.map((w) => '${w.en} = ${w.tr}').join(' · ')}',
+                              ? l10n.ziplaNoMistakes
+                              : l10n.ziplaReviewMissed(
+                                  _lvlMissed
+                                      .map((w) => '${w.en} = ${w.tr}')
+                                      .join(' · '),
+                                ),
                           textAlign: TextAlign.center,
                           style: const TextStyle(
                             color: AppColors.textSecondary,
@@ -655,8 +667,8 @@ class _ZiplaKelimeGameScreenState extends ConsumerState<ZiplaKelimeGameScreen>
                         const SizedBox(height: 18),
                         Text(
                           _state == _GameState.won
-                              ? 'Sıradaki seviye için dokun'
-                              : 'Tekrar denemek için dokun',
+                              ? l10n.ziplaNextLevelTap
+                              : l10n.ziplaRetryTap,
                           style: const TextStyle(
                             color: AppColors.accentLight,
                             fontWeight: FontWeight.w700,

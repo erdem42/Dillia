@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../../l10n/app_localizations.dart';
 
 /// Dillia Premium ekranı (çizim: sayfa 21).
 class PremiumScreen extends StatefulWidget {
@@ -23,6 +24,7 @@ class _PremiumScreenState extends State<PremiumScreen> {
   String? _errorText;
 
   Future<void> _handlePurchase() async {
+    final l10n = AppLocalizations.of(context);
     setState(() {
       _busy = true;
       _errorText = null;
@@ -30,13 +32,14 @@ class _PremiumScreenState extends State<PremiumScreen> {
     try {
       await widget.onPurchase(annual: _annual);
     } catch (_) {
-      if (mounted) setState(() => _errorText = 'Satın alma tamamlanamadı.');
+      if (mounted) setState(() => _errorText = l10n.errorPurchaseFailed);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
   Future<void> _handleRestore() async {
+    final l10n = AppLocalizations.of(context);
     setState(() {
       _busy = true;
       _errorText = null;
@@ -44,7 +47,7 @@ class _PremiumScreenState extends State<PremiumScreen> {
     try {
       await widget.onRestore();
     } catch (_) {
-      if (mounted) setState(() => _errorText = 'Satın alma tamamlanamadı.');
+      if (mounted) setState(() => _errorText = l10n.errorPurchaseFailed);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -52,6 +55,8 @@ class _PremiumScreenState extends State<PremiumScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+
     return Scaffold(
       key: const Key('screen_premium'),
       appBar: AppBar(
@@ -59,7 +64,7 @@ class _PremiumScreenState extends State<PremiumScreen> {
           onPressed: () => Navigator.of(context).pop(),
           icon: const Icon(Icons.close),
         ),
-        title: const Text('Premium'),
+        title: Text(l10n.premiumTitle),
         centerTitle: true,
       ),
       body: SafeArea(
@@ -69,25 +74,25 @@ class _PremiumScreenState extends State<PremiumScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                'Dillia Premium',
+                l10n.premiumHeading,
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                       fontWeight: FontWeight.w800,
                     ),
               ),
               const SizedBox(height: 24),
-              const _BenefitRow('Sınırsız yeni kelime'),
+              _BenefitRow(l10n.premiumBenefitUnlimitedNew),
               const SizedBox(height: 12),
-              const _BenefitRow('Kendi kelimelerinde de sınır yok'),
+              _BenefitRow(l10n.premiumBenefitUnlimitedOwn),
               const SizedBox(height: 12),
-              const _BenefitRow('Reklam izlemek yok'),
+              _BenefitRow(l10n.premiumBenefitNoAds),
               const SizedBox(height: 28),
               Row(
                 children: [
                   Expanded(
                     child: _PlanCard(
-                      title: 'Aylık',
-                      price: '₺00 / ay',
+                      title: l10n.premiumPlanMonthly,
+                      price: l10n.premiumPlanMonthlyPrice,
                       selected: !_annual,
                       onTap: () => setState(() => _annual = false),
                     ),
@@ -95,9 +100,9 @@ class _PremiumScreenState extends State<PremiumScreen> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: _PlanCard(
-                      title: 'Yıllık',
-                      price: '₺00 / yıl',
-                      badge: 'En uygun',
+                      title: l10n.premiumPlanAnnual,
+                      price: l10n.premiumPlanAnnualPrice,
+                      badge: l10n.premiumPlanBestBadge,
                       selected: _annual,
                       onTap: () => setState(() => _annual = true),
                     ),
@@ -116,7 +121,7 @@ class _PremiumScreenState extends State<PremiumScreen> {
               FilledButton(
                 key: const Key('premium_continue_button'),
                 onPressed: _busy ? null : _handlePurchase,
-                child: const Text('Devam et'),
+                child: Text(l10n.premiumContinueButton),
               ),
               const SizedBox(height: 12),
               Row(
@@ -125,16 +130,16 @@ class _PremiumScreenState extends State<PremiumScreen> {
                   TextButton(
                     key: const Key('premium_restore_button'),
                     onPressed: _busy ? null : _handleRestore,
-                    child: const Text(
-                      'Satın alımı geri yükle',
-                      style: TextStyle(color: AppColors.textSecondary),
+                    child: Text(
+                      l10n.premiumRestoreButton,
+                      style: const TextStyle(color: AppColors.textSecondary),
                     ),
                   ),
                   TextButton(
                     onPressed: () => Navigator.of(context).pop(),
-                    child: const Text(
-                      'Şimdi değil',
-                      style: TextStyle(color: AppColors.textSecondary),
+                    child: Text(
+                      l10n.actionNotNow,
+                      style: const TextStyle(color: AppColors.textSecondary),
                     ),
                   ),
                 ],

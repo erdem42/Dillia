@@ -22,9 +22,81 @@ class ContentRepository {
   Future<ContentWord?> getWordById(String id) =>
       (_db.select(_db.words)..where((t) => t.id.equals(id))).getSingleOrNull();
 
+  Future<List<ContentWord>> getWordsByIds(Iterable<String> ids) {
+    final list = ids.toSet().toList();
+    if (list.isEmpty) return Future.value(const []);
+    return (_db.select(_db.words)
+          ..where((t) => t.id.isIn(list))
+          ..orderBy([(t) => OrderingTerm.asc(t.id)]))
+        .get();
+  }
+
   Future<List<ContentWord>> getWordsByCategory(String kategori) =>
       (_db.select(_db.words)
             ..where((t) => t.kategori.equals(kategori))
             ..orderBy([(t) => OrderingTerm.asc(t.id)]))
           .get();
+
+  /// `content.db` içindeki mevcut CEFR seviyelerini sıralı döner (spec bölüm 23).
+  Future<List<String>> getAvailableLevels() async {
+    final rows = await _db.customSelect(
+      '''
+      SELECT DISTINCT seviye FROM words
+      WHERE seviye IS NOT NULL AND TRIM(seviye) != ''
+      ORDER BY CASE seviye
+        WHEN 'A1' THEN 1
+        WHEN 'A2' THEN 2
+        WHEN 'B1' THEN 3
+        WHEN 'B2' THEN 4
+        WHEN 'C1' THEN 5
+        WHEN 'C2' THEN 6
+        ELSE 99
+      END ASC, seviye ASC
+      ''',
+      readsFrom: {_db.words},
+    ).get();
+    return rows
+        .map((r) => r.read<String>('seviye'))
+        .where((s) => s.isNotEmpty)
+        .toList();
+  }
+
+  /// 10.000 kelimelik içerikte tembel yükleme (sayfalama) ve seviye filtresi
+  /// için seviye + sıklık (`id`) sırasıyla kelime sayfası döner (spec bölüm 23, P16).
+  Future<List<ContentWord>> getWordsPage({
+    String? seviye,
+    required int limit,
+    required int offset,
+  }) async {
+    final variables = <Variable<Object>>[];
+    final whereBuffer = StringBuffer();
+    if (seviye != null && seviye.isNotEmpty) {
+      whereBuffer.write('WHERE seviye = ? ');
+      variables.add(Variable.withString(seviye));
+    }
+    variables
+      ..add(Variable.withInt(limit))
+      ..add(Variable.withInt(offset));
+
+    final rows = await _db.customSelect(
+      '''
+      SELECT * FROM words
+      ${whereBuffer.toString()}
+      ORDER BY CASE seviye
+        WHEN 'A1' THEN 1
+        WHEN 'A2' THEN 2
+        WHEN 'B1' THEN 3
+        WHEN 'B2' THEN 4
+        WHEN 'C1' THEN 5
+        WHEN 'C2' THEN 6
+        ELSE 99
+      END ASC, id ASC
+      LIMIT ? OFFSET ?
+      ''',
+      variables: variables,
+      readsFrom: {_db.words},
+    ).get();
+
+    return rows.map((r) => _db.words.map(r.data)).toList();
+  }
 }

@@ -85,6 +85,21 @@ class FirestoreCloudSyncStore implements CloudSyncStore {
   }
 
   @override
+  Future<void> putSetting(String uid, Map<String, Object?> settingData) async {
+    final key = settingData['anahtar'] as String;
+    await _userDoc(uid)
+        .collection('ayarlar')
+        .doc(key)
+        .set(Map<String, dynamic>.from(settingData));
+  }
+
+  @override
+  Future<List<Map<String, Object?>>> fetchSettings(String uid) async {
+    final snap = await _userDoc(uid).collection('ayarlar').get();
+    return snap.docs.map((d) => Map<String, Object?>.from(d.data())).toList();
+  }
+
+  @override
   Future<void> deleteUserTree(String uid) async {
     for (final col in const ['olaylar', 'kelimeler', 'listeler', 'ayarlar']) {
       final snap = await _userDoc(uid).collection(col).get();

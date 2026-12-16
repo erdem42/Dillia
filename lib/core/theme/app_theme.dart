@@ -6,6 +6,8 @@ import 'app_colors.dart';
 abstract final class AppTheme {
   static const double cardRadius = 20;
   static const double buttonRadius = 16;
+  static const String emojiFontFamily = 'NotoColorEmoji';
+  static const List<String> emojiFontFallback = [emojiFontFamily];
 
   static ThemeData dark() {
     const scheme = ColorScheme.dark(
@@ -32,10 +34,33 @@ abstract final class AppTheme {
       scaffoldBackgroundColor: AppColors.background,
       canvasColor: AppColors.background,
       dividerColor: AppColors.divider,
-      textTheme: base.textTheme.apply(
-        bodyColor: AppColors.textPrimary,
-        displayColor: AppColors.textPrimary,
-      ),
+      textTheme: base.textTheme
+          .apply(
+            bodyColor: AppColors.textPrimary,
+            displayColor: AppColors.textPrimary,
+          )
+          .copyWith(
+            displayLarge: base.textTheme.displayLarge?.copyWith(
+              color: AppColors.textPrimary,
+              fontFamilyFallback: emojiFontFallback,
+            ),
+            displayMedium: base.textTheme.displayMedium?.copyWith(
+              color: AppColors.textPrimary,
+              fontFamilyFallback: emojiFontFallback,
+            ),
+            displaySmall: base.textTheme.displaySmall?.copyWith(
+              color: AppColors.textPrimary,
+              fontFamilyFallback: emojiFontFallback,
+            ),
+            bodyLarge: base.textTheme.bodyLarge?.copyWith(
+              color: AppColors.textPrimary,
+              fontFamilyFallback: emojiFontFallback,
+            ),
+            bodyMedium: base.textTheme.bodyMedium?.copyWith(
+              color: AppColors.textPrimary,
+              fontFamilyFallback: emojiFontFallback,
+            ),
+          ),
       appBarTheme: const AppBarTheme(
         backgroundColor: AppColors.background,
         foregroundColor: AppColors.textPrimary,

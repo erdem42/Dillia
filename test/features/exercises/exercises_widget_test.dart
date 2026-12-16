@@ -18,7 +18,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-class _SilentAudio implements PronunciationPlayer {
+class _SilentAudio extends PronunciationPlayer {
   @override
   Future<void> speakEnglish(String text) async {}
 }

@@ -10,11 +10,13 @@ import 'package:dillia/core/repositories/user_words_repository.dart';
 import 'package:dillia/core/sync/sync_service.dart';
 import 'package:dillia/core/theme/app_theme.dart';
 import 'package:dillia/features/onboarding/onboarding_flow_screen.dart';
+import 'package:dillia/l10n/app_localizations.dart';
 import 'package:drift/native.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-class _InMemoryCloudStore implements CloudSyncStore {
+class _InMemoryCloudStore extends CloudSyncStore {
   final Set<String> accounts = {};
   final Map<String, Map<String, Map<String, Object?>>> eventsByUid = {};
   final Map<String, Map<String, Map<String, Object?>>> wordsByUid = {};
@@ -287,12 +289,20 @@ void main() {
       (tester) async {
     var completed = false;
     await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.dark(),
-        home: OnboardingFlowScreen(
-          onComplete: () => completed = true,
-          onGoogleSignUp: () async => false, // zaten kayit var
-          onGoogleSignIn: () async => false, // kayit bulunamadi
+      ProviderScope(
+        child: MaterialApp(
+          theme: AppTheme.dark(),
+          locale: const Locale('tr'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          home: OnboardingFlowScreen(
+            onComplete: () => completed = true,
+            onGoogleSignUp: () async => false, // zaten kayit var
+            onGoogleSignIn: () async => false, // kayit bulunamadi
+          ),
         ),
       ),
     );

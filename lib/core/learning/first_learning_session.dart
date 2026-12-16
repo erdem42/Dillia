@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../config/app_config.dart';
+import '../repositories/review_repository.dart';
 
 /// İlk öğrenme sabit tur sırası (spec bölüm 5).
 enum FirstLearningRound {
@@ -80,12 +81,14 @@ class FirstLearningProgress {
     required this.retriedInRound,
     required this.speechAvailable,
     required this.exampleWordIds,
+    this.kaynak = WordSource.sistem,
   });
 
   factory FirstLearningProgress.start({
     required List<String> groupWordIds,
     required bool speechAvailable,
     required List<String> exampleWordIds,
+    WordSource kaynak = WordSource.sistem,
   }) {
     if (groupWordIds.isEmpty) {
       return FirstLearningProgress(
@@ -95,6 +98,7 @@ class FirstLearningProgress {
         retriedInRound: const {},
         speechAvailable: speechAvailable,
         exampleWordIds: const [],
+        kaynak: kaynak,
       );
     }
     return FirstLearningProgress(
@@ -104,6 +108,7 @@ class FirstLearningProgress {
       retriedInRound: const {},
       speechAvailable: speechAvailable,
       exampleWordIds: List<String>.unmodifiable(exampleWordIds),
+      kaynak: kaynak,
     );
   }
 
@@ -113,6 +118,7 @@ class FirstLearningProgress {
   final Set<String> retriedInRound;
   final bool speechAvailable;
   final List<String> exampleWordIds;
+  final WordSource kaynak;
 
   bool get isCompleted => round == FirstLearningRound.completed;
 
@@ -166,6 +172,7 @@ class FirstLearningProgress {
       retriedInRound: Set<String>.unmodifiable(nextRetried),
       speechAvailable: speechAvailable,
       exampleWordIds: exampleWordIds,
+      kaynak: kaynak,
     );
   }
 
@@ -179,6 +186,7 @@ class FirstLearningProgress {
           retriedInRound: const {},
           speechAvailable: speechAvailable,
           exampleWordIds: exampleWordIds,
+          kaynak: kaynak,
         );
       case FirstLearningRound.tur2Choice3:
         return FirstLearningProgress(
@@ -188,6 +196,7 @@ class FirstLearningProgress {
           retriedInRound: const {},
           speechAvailable: speechAvailable,
           exampleWordIds: exampleWordIds,
+          kaynak: kaynak,
         );
       case FirstLearningRound.tur3Matching:
         if (speechAvailable) {
@@ -198,6 +207,7 @@ class FirstLearningProgress {
             retriedInRound: const {},
             speechAvailable: speechAvailable,
             exampleWordIds: exampleWordIds,
+            kaynak: kaynak,
           );
         }
         return _enterExamplesOrComplete();
@@ -212,6 +222,7 @@ class FirstLearningProgress {
           retriedInRound: const {},
           speechAvailable: speechAvailable,
           exampleWordIds: exampleWordIds,
+          kaynak: kaynak,
         );
     }
   }
@@ -225,6 +236,7 @@ class FirstLearningProgress {
         retriedInRound: const {},
         speechAvailable: speechAvailable,
         exampleWordIds: exampleWordIds,
+        kaynak: kaynak,
       );
     }
     return FirstLearningProgress(
@@ -234,6 +246,7 @@ class FirstLearningProgress {
       retriedInRound: const {},
       speechAvailable: speechAvailable,
       exampleWordIds: exampleWordIds,
+      kaynak: kaynak,
     );
   }
 
@@ -244,6 +257,7 @@ class FirstLearningProgress {
         'retriedInRound': retriedInRound.toList(),
         'speechAvailable': speechAvailable,
         'exampleWordIds': exampleWordIds,
+        'kaynak': kaynak.value,
       };
 
   String toJsonString() => jsonEncode(toJson());
@@ -254,6 +268,7 @@ class FirstLearningProgress {
       (r) => r.name == roundName,
       orElse: () => FirstLearningRound.tur1Choice2,
     );
+    final kaynakRaw = json['kaynak'] as String?;
     return FirstLearningProgress(
       groupWordIds: List<String>.from(json['groupWordIds'] as List<dynamic>),
       round: round,
@@ -263,6 +278,8 @@ class FirstLearningProgress {
       speechAvailable: json['speechAvailable'] as bool? ?? false,
       exampleWordIds:
           List<String>.from(json['exampleWordIds'] as List<dynamic>),
+      kaynak:
+          kaynakRaw == WordSource.kendi.value ? WordSource.kendi : WordSource.sistem,
     );
   }
 

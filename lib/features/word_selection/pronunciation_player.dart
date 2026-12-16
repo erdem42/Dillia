@@ -1,18 +1,57 @@
+import 'dart:io';
+
+import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 
-/// Kelime telaffuzunu seslendiren soyutlama.
-/// MP3 paketleri P16'da R2 ile geldiğinde dosya oynatıcı buraya bağlanır;
-/// şimdilik cihazın İngilizce TTS motorunu güvenli biçimde kullanır.
-abstract interface class PronunciationPlayer {
+/// Kelime telaffuzunu seslendiren soyutlama (spec bölüm 3, 13, 18, 19).
+/// - Geçerli bir yerel ses dosyası varsa (`DeviceFileSource`) onu çalar.
+/// - Dosya yoksa veya çalınamazsa İngilizce TTS motoruna düşer.
+/// - Ses hiçbir koşulda uygulamayı çökertmez.
+abstract class PronunciationPlayer {
   Future<void> speakEnglish(String text);
+
+  Future<void> playFileOrSpeak({
+    String? localFilePath,
+    required String fallbackText,
+    bool allowTtsFallback = true,
+  }) =>
+      allowTtsFallback ? speakEnglish(fallbackText) : Future.value();
 }
 
-class TtsPronunciationPlayer implements PronunciationPlayer {
-  TtsPronunciationPlayer({FlutterTts? tts}) : _tts = tts ?? FlutterTts();
+class TtsPronunciationPlayer extends PronunciationPlayer {
+  TtsPronunciationPlayer({FlutterTts? tts, AudioPlayer? audioPlayer})
+      : _tts = tts ?? FlutterTts(),
+        _injectedPlayer = audioPlayer;
 
   final FlutterTts _tts;
+  final AudioPlayer? _injectedPlayer;
+  AudioPlayer? _lazyPlayer;
   bool _configured = false;
+
+  @override
+  Future<void> playFileOrSpeak({
+    String? localFilePath,
+    required String fallbackText,
+    bool allowTtsFallback = true,
+  }) async {
+    if (localFilePath != null && localFilePath.isNotEmpty) {
+      try {
+        final f = File(localFilePath);
+        if (f.existsSync() && f.lengthSync() > 0) {
+          final player = _injectedPlayer ?? (_lazyPlayer ??= AudioPlayer());
+          await player.stop();
+          await player.play(DeviceFileSource(localFilePath));
+          return;
+        }
+      } catch (_) {
+        // Dosya bozuksa ve izin verildiyse TTS'e düşer (spec bölüm 19).
+      }
+    }
+    if (allowTtsFallback) {
+      await speakEnglish(fallbackText);
+    }
+  }
 
   @override
   Future<void> speakEnglish(String text) async {

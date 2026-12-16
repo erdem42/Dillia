@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/config/app_config_provider.dart';
 import '../../core/database/content_database.dart';
 import '../../core/database/database_providers.dart';
+import '../../core/database/user_database.dart';
 import '../../core/error/app_failure.dart';
 import '../../core/learning/distractor_picker.dart';
 import '../../core/learning/exercise_selector.dart';
@@ -19,15 +20,21 @@ import '../exercises/fill_in_blank_screen.dart';
 import '../exercises/letter_scramble_screen.dart';
 import '../exercises/matching_screen.dart';
 import '../exercises/multiple_choice_screen.dart';
+import '../exercises/sentence_build_screen.dart';
+import '../exercises/speak_screen.dart';
+import '../exercises/speech_service.dart';
 import '../exercises/typing_screen.dart';
 import '../first_learning/session_summary_screen.dart';
 
 /// Tekrar oturumu ekranı (spec bölüm 3, 4, 5, 17, 19, P11).
 ///
+/// - Sistem ve kendi kelimelerini destekler.
 /// - Her puanlı cevap tek transaction'da kaydedilir; kayıt bitmeden sonraki
 ///   soruya geçilmez.
-/// - Kayıt başarısız olursa soru aynı kalır ve "Kaydedilemedi. Tekrar dene."
-///   gösterilir.
+/// - Kayıt başarısız olursa soru aynı kalır, "Kaydedilemedi. Tekrar dene." ve
+///   "Tekrar dene" düğmesiyle aynı cevabı yeniden kaydetmeye izin verir.
+/// - Basamağa göre puansız ek egzersizleri (Cümle telaffuz, Cümle kur) ve
+///   oturumda bir kez ara eşleştirmeyi çalıştırır.
 class ReviewSessionScreen extends ConsumerStatefulWidget {
   const ReviewSessionScreen({
     super.key,
@@ -47,9 +54,26 @@ class _ReviewSessionScreenState extends ConsumerState<ReviewSessionScreen> {
   late ReviewSessionState _session;
   late final Map<String, ContentWord> _wordMap;
   final Random _rng = Random();
+
   int _stepNonce = 0;
   bool _showingMidMatching = false;
+  SpeechStatus _speechStatus = SpeechStatus.unavailable;
+
+  /// Aktif adım için seçilmiş egzersiz ve şıklar (yeniden çizimde değişmez).
+  int? _lockedNonce;
+  ExerciseType? _lockedType;
+  List<ContentWord>? _lockedOptions;
+
+  /// Puansız ek egzersiz kuyruğu (puanlı cevap kaydedildikten hemen sonra).
+  final List<({ContentWord word, ExerciseType bonus})> _pendingBonuses = [];
+  final Set<String> _sentenceBuildShownWordIds = {};
+
+  /// Kayıt hatası durumunda bekleyen cevap (soru ilerlemez, Tekrar dene ile denenir).
+  ({String wordId, String exerciseName, AnswerResult result})?
+      _failedSubmission;
   String? _saveErrorMessage;
+  bool _saving = false;
+
   int _newCount = 0;
   int _reinforcingCount = 0;
   int _masteredCount = 0;
@@ -60,6 +84,12 @@ class _ReviewSessionScreenState extends ConsumerState<ReviewSessionScreen> {
     _session = widget.initialState;
     _wordMap = {for (final w in widget.allWords) w.id: w};
     _persistSession();
+    _checkSpeech();
+  }
+
+  Future<void> _checkSpeech() async {
+    final status = await ref.read(speechServiceProvider).checkAvailability();
+    if (mounted) setState(() => _speechStatus = status);
   }
 
   Future<void> _persistSession() async {
@@ -72,20 +102,41 @@ class _ReviewSessionScreenState extends ConsumerState<ReviewSessionScreen> {
     }
   }
 
+  static ExerciseType? _parseExerciseType(String? raw) {
+    if (raw == null || raw.isEmpty) return null;
+    for (final v in ExerciseType.values) {
+      if (v.name == raw) return v;
+    }
+    return null;
+  }
+
+  WordCapabilities _capabilitiesFor(ContentWord word) => WordCapabilities(
+        hasVisual: word.gorsel != null && word.gorsel!.isNotEmpty,
+        hasAudio: word.sesKelime.isNotEmpty,
+        hasExample: word.ornekEn != null && word.ornekEn!.trim().isNotEmpty,
+        hasOrnekForm:
+            word.ornekForm != null && word.ornekForm!.trim().isNotEmpty,
+      );
+
   Future<void> _handleAnswer({
     required String wordId,
     required String exerciseName,
     required AnswerResult result,
   }) async {
+    if (_saving) return;
+    _saving = true;
+
     final l10n = AppLocalizations.of(context);
     final isScored = !_session.inEndRetryPhase;
     WordStage stageBefore = WordStage.yeni;
+    var dogruSayaciBefore = 0;
 
     if (isScored) {
       try {
         final existing =
             await ref.read(reviewRepositoryProvider).getProgress(wordId);
-        stageBefore = WordStage.fromDogruSayaci(existing?.dogruSayaci ?? 0);
+        dogruSayaciBefore = existing?.dogruSayaci ?? 0;
+        stageBefore = WordStage.fromDogruSayaci(dogruSayaciBefore);
 
         final nextState = await ref
             .read(reviewSessionRepositoryProvider)
@@ -107,11 +158,46 @@ class _ReviewSessionScreenState extends ConsumerState<ReviewSessionScreen> {
             _masteredCount++;
         }
       } on AppFailure catch (f) {
-        // Spec bölüm 19: kayıt başarısızsa soru aynı kalır.
+        // Spec bölüm 19: kayıt başarısızsa soru aynı kalır, mesaj ve Tekrar dene çıkar.
+        _saving = false;
         if (mounted) {
-          setState(() => _saveErrorMessage = f.userMessage(l10n));
+          setState(() {
+            _failedSubmission = (
+              wordId: wordId,
+              exerciseName: exerciseName,
+              result: result,
+            );
+            _saveErrorMessage = f.userMessage(l10n);
+          });
         }
         return;
+      }
+    }
+
+    _saving = false;
+    _failedSubmission = null;
+    ref
+      ..invalidate(allWordProgressMapProvider)
+      ..invalidate(homeDashboardStatsProvider);
+
+    // Doğru cevaplanan puanlı sorudan sonra puansız ek egzersiz var mı kontrol et.
+    final answeredWord = _wordMap[wordId];
+    if (isScored && result == AnswerResult.dogru && answeredWord != null) {
+      final soundEnabled =
+          ref.read(soundEnabledProvider).asData?.value ?? true;
+      final bonuses = const ExerciseSelector().selectBonusExercises(
+        kaynak: _session.kaynak,
+        dogruSayaci: dogruSayaciBefore,
+        word: _capabilitiesFor(answeredWord),
+        soundEnabled: soundEnabled,
+        speechAvailable: _speechStatus == SpeechStatus.ready,
+      );
+      for (final b in bonuses) {
+        if (b == ExerciseType.cumleKur &&
+            !_sentenceBuildShownWordIds.add(wordId)) {
+          continue;
+        }
+        _pendingBonuses.add((word: answeredWord, bonus: b));
       }
     }
 
@@ -126,18 +212,30 @@ class _ReviewSessionScreenState extends ConsumerState<ReviewSessionScreen> {
       setState(() {
         _saveErrorMessage = null;
         _session = showMatch ? nextSession.markMatchingShown() : nextSession;
-        _showingMidMatching = showMatch;
+        _showingMidMatching = showMatch && _pendingBonuses.isEmpty;
         _stepNonce++;
       });
     }
 
     await _persistSession();
-    ref.invalidate(homeDashboardStatsProvider);
+  }
+
+  void _completeBonusStep() {
+    if (_pendingBonuses.isNotEmpty) {
+      _pendingBonuses.removeAt(0);
+    }
+    setState(() {
+      _stepNonce++;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_session.isCompleted && !_showingMidMatching) {
+    final l10n = AppLocalizations.of(context);
+
+    if (_session.isCompleted &&
+        !_showingMidMatching &&
+        _pendingBonuses.isEmpty) {
       return SessionSummaryScreen(
         totalWorked: _session.completedWordIds.length,
         newCount: _newCount,
@@ -147,21 +245,37 @@ class _ReviewSessionScreenState extends ConsumerState<ReviewSessionScreen> {
       );
     }
 
+    final progressAsync = ref.watch(allWordProgressMapProvider);
+    final soundEnabled =
+        ref.watch(soundEnabledProvider).asData?.value ?? true;
+
+    if (progressAsync.isLoading && !progressAsync.hasValue) {
+      return const Scaffold(
+        key: Key('screen_review_session'),
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
+    final progressMap = progressAsync.asData?.value ?? const {};
+
     final wordId = _session.currentWordId;
     final word = wordId != null ? _wordMap[wordId] : null;
+    final stepDisplay =
+        (_session.completedWordIds.length + 1).clamp(1, _session.totalOriginalCount);
 
     return Scaffold(
       key: const Key('screen_review_session'),
       appBar: AppBar(
         leading: IconButton(
+          key: const Key('review_close_button'),
           onPressed: () async {
             await _persistSession();
+            ref.invalidate(homeDashboardStatsProvider);
             if (context.mounted) Navigator.of(context).pop();
           },
           icon: const Icon(Icons.close),
         ),
         title: Text(
-          '${_session.completedWordIds.length + 1} / ${_session.totalOriginalCount}',
+          '$stepDisplay / ${_session.totalOriginalCount}',
           style: const TextStyle(fontSize: 15, color: AppColors.textSecondary),
         ),
         centerTitle: true,
@@ -173,37 +287,46 @@ class _ReviewSessionScreenState extends ConsumerState<ReviewSessionScreen> {
               Container(
                 key: const Key('review_save_error_banner'),
                 margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-                padding: const EdgeInsets.all(12),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                 decoration: BoxDecoration(
                   color: AppColors.wrong.withValues(alpha: 0.16),
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(color: AppColors.wrong),
                 ),
-                child: Text(
-                  _saveErrorMessage!,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(color: AppColors.wrong),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        _saveErrorMessage!,
+                        style: const TextStyle(color: AppColors.wrong),
+                      ),
+                    ),
+                    if (_failedSubmission != null)
+                      TextButton(
+                        key: const Key('review_save_retry_button'),
+                        onPressed: () {
+                          final pending = _failedSubmission!;
+                          _handleAnswer(
+                            wordId: pending.wordId,
+                            exerciseName: pending.exerciseName,
+                            result: pending.result,
+                          );
+                        },
+                        child: Text(l10n.actionRetry),
+                      ),
+                  ],
                 ),
               ),
             Expanded(
               child: PhotoSlideSwitcher(
                 child: KeyedSubtree(
                   key: ValueKey('review_$_stepNonce'),
-                  child: _showingMidMatching
-                      ? MatchingExercise(
-                          words: _session.completedWordIds
-                              .map((id) => _wordMap[id])
-                              .whereType<ContentWord>()
-                              .take(5)
-                              .toList(),
-                          onCompleted: () => setState(() {
-                            _showingMidMatching = false;
-                            _stepNonce++;
-                          }),
-                        )
-                      : (word != null
-                          ? _buildExerciseForWord(word)
-                          : const SizedBox.shrink()),
+                  child: _buildStepBody(
+                    word: word,
+                    progressMap: progressMap,
+                    soundEnabled: soundEnabled,
+                  ),
                 ),
               ),
             ),
@@ -213,27 +336,82 @@ class _ReviewSessionScreenState extends ConsumerState<ReviewSessionScreen> {
     );
   }
 
-  Widget _buildExerciseForWord(ContentWord word) {
-    final distractors = pickDistractors(
-      target: word,
-      allWords: widget.allWords,
-      count: 3,
-      random: _rng,
-    );
-    final options = [word, ...distractors]..shuffle(_rng);
+  Widget _buildStepBody({
+    required ContentWord? word,
+    required Map<String, UserWordProgressOrRow> progressMap,
+    required bool soundEnabled,
+  }) {
+    if (_pendingBonuses.isNotEmpty) {
+      final currentBonus = _pendingBonuses.first;
+      if (currentBonus.bonus == ExerciseType.cumleTelaffuz) {
+        return SpeakExercise(
+          promptText: currentBonus.word.ornekEn ?? currentBonus.word.en,
+          isSentence: true,
+          autoSkipWhenUnavailable: true,
+          onCompleted: _completeBonusStep,
+        );
+      }
+      return SentenceBuildExercise(
+        target: currentBonus.word,
+        onCompleted: (_) => _completeBonusStep(),
+      );
+    }
 
-    final type = const ExerciseSelector().selectReviewExercise(
-      kaynak: _session.kaynak,
-      dogruSayaci: 0,
-      word: WordCapabilities(
-        hasVisual: word.gorsel != null,
-        hasAudio: true,
-        hasExample: word.ornekEn != null,
-        hasOrnekForm: word.ornekForm != null,
-      ),
-      soundEnabled: true,
-      random: _rng,
+    if (_showingMidMatching) {
+      final maxPairs = ref.read(appConfigProvider).eslestirmeMaxCift;
+      return MatchingExercise(
+        words: _session.completedWordIds
+            .map((id) => _wordMap[id])
+            .whereType<ContentWord>()
+            .take(maxPairs)
+            .toList(),
+        onCompleted: () => setState(() {
+          _showingMidMatching = false;
+          _stepNonce++;
+        }),
+      );
+    }
+
+    if (word == null) return const SizedBox.shrink();
+    return _buildExerciseForWord(
+      word: word,
+      progressRow: progressMap[word.id],
+      soundEnabled: soundEnabled,
     );
+  }
+
+  Widget _buildExerciseForWord({
+    required ContentWord word,
+    required WordProgressRow? progressRow,
+    required bool soundEnabled,
+  }) {
+    final isDifficult =
+        _session.kaynak == WordSource.sistem && (progressRow?.zor ?? false);
+
+    if (_lockedNonce != _stepNonce ||
+        _lockedType == null ||
+        _lockedOptions == null) {
+      final distractors = pickDistractors(
+        target: word,
+        allWords: widget.allWords,
+        count: 3,
+        random: _rng,
+      );
+      _lockedOptions = [word, ...distractors]..shuffle(_rng);
+      _lockedType = const ExerciseSelector().selectReviewExercise(
+        kaynak: _session.kaynak,
+        dogruSayaci: progressRow?.dogruSayaci ?? 0,
+        word: _capabilitiesFor(word),
+        soundEnabled: soundEnabled,
+        isDifficult: isDifficult,
+        lastExercise: _parseExerciseType(progressRow?.sonEgzersiz),
+        random: _rng,
+      );
+      _lockedNonce = _stepNonce;
+    }
+
+    final type = _lockedType!;
+    final options = _lockedOptions!;
 
     return switch (type) {
       ExerciseType.cumledeBosluk => FillInBlankExercise(
@@ -255,7 +433,7 @@ class _ReviewSessionScreenState extends ConsumerState<ReviewSessionScreen> {
         ),
       ExerciseType.yazmaGorselli || ExerciseType.yazmaSade => TypingExercise(
           target: word,
-          showVisual: type == ExerciseType.yazmaGorselli,
+          showVisual: type == ExerciseType.yazmaGorselli && word.gorsel != null,
           showLetterBoxes: type == ExerciseType.yazmaGorselli,
           onCompleted: (res) => _handleAnswer(
             wordId: word.id,
@@ -263,12 +441,37 @@ class _ReviewSessionScreenState extends ConsumerState<ReviewSessionScreen> {
             result: res,
           ),
         ),
+      ExerciseType.secmeliSesTrToEn => MultipleChoiceExercise(
+          target: word,
+          options: options,
+          mode: MultipleChoiceMode.audioTrToEn,
+          showVisual: isDifficult && word.gorsel != null,
+          showAudio: soundEnabled && word.sesKelime.isNotEmpty,
+          onCompleted: (ok) => _handleAnswer(
+            wordId: word.id,
+            exerciseName: type.name,
+            result: ok ? AnswerResult.dogru : AnswerResult.yanlis,
+          ),
+        ),
+      ExerciseType.secmeliEnToTr => MultipleChoiceExercise(
+          target: word,
+          options: options,
+          mode: MultipleChoiceMode.enToTr,
+          showVisual: word.gorsel != null,
+          showAudio: soundEnabled && word.sesKelime.isNotEmpty,
+          onCompleted: (ok) => _handleAnswer(
+            wordId: word.id,
+            exerciseName: type.name,
+            result: ok ? AnswerResult.dogru : AnswerResult.yanlis,
+          ),
+        ),
       _ => MultipleChoiceExercise(
           target: word,
           options: options,
-          mode: type == ExerciseType.secmeliEnToTr
-              ? MultipleChoiceMode.enToTr
-              : MultipleChoiceMode.trToEn,
+          mode: MultipleChoiceMode.trToEn,
+          showVisual: word.gorsel != null,
+          showAudio: isDifficult && soundEnabled && word.sesKelime.isNotEmpty,
+          showOptionAudio: soundEnabled && word.sesKelime.isNotEmpty,
           onCompleted: (ok) => _handleAnswer(
             wordId: word.id,
             exerciseName: type.name,
@@ -278,3 +481,5 @@ class _ReviewSessionScreenState extends ConsumerState<ReviewSessionScreen> {
     };
   }
 }
+
+typedef UserWordProgressOrRow = WordProgressRow;

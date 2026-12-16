@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../../l10n/app_localizations.dart';
 
 /// Günlük hak bitti ekranı (çizim: sayfa 20 & 32).
 /// Reklam yüklenemezse veya günlük 1 reklam hakkı kullanıldıysa reklam
@@ -25,6 +26,8 @@ class QuotaExhaustedScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+
     return Scaffold(
       key: const Key('screen_quota_exhausted'),
       body: SafeArea(
@@ -51,7 +54,7 @@ class QuotaExhaustedScreen extends StatelessWidget {
               ),
               const SizedBox(height: 24),
               Text(
-                'Bugünlük $dailyQuota kelime tamam',
+                l10n.quotaExhaustedTitle(dailyQuota),
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                       fontWeight: FontWeight.w800,
@@ -59,7 +62,7 @@ class QuotaExhaustedScreen extends StatelessWidget {
               ),
               const SizedBox(height: 10),
               Text(
-                'Yeni kelimeler yarın yeniden açılır.\nTekrarların her zaman açık.',
+                l10n.quotaExhaustedBody,
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                       color: AppColors.textSecondary,
@@ -70,7 +73,7 @@ class QuotaExhaustedScreen extends StatelessWidget {
                 FilledButton(
                   key: const Key('watch_ad_button'),
                   onPressed: onWatchAd,
-                  child: Text('Reklam izle, $adBonus kelime daha'),
+                  child: Text(l10n.watchAdBonusButton(adBonus)),
                 ),
                 const SizedBox(height: 12),
                 SizedBox(
@@ -78,22 +81,22 @@ class QuotaExhaustedScreen extends StatelessWidget {
                   child: OutlinedButton(
                     key: const Key('go_premium_button'),
                     onPressed: onGoPremium,
-                    child: const Text('Premium ile sınırsız'),
+                    child: Text(l10n.goPremiumUnlimitedButton),
                   ),
                 ),
               ] else
                 FilledButton(
                   key: const Key('go_premium_button'),
                   onPressed: onGoPremium,
-                  child: const Text('Premium ile sınırsız'),
+                  child: Text(l10n.goPremiumUnlimitedButton),
                 ),
               const SizedBox(height: 12),
               TextButton(
                 key: const Key('continue_tomorrow_button'),
                 onPressed: onContinueTomorrow,
-                child: const Text(
-                  'Yarın devam ederim',
-                  style: TextStyle(color: AppColors.textSecondary),
+                child: Text(
+                  l10n.continueTomorrowButton,
+                  style: const TextStyle(color: AppColors.textSecondary),
                 ),
               ),
               const Spacer(),

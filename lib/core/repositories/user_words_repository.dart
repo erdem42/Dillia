@@ -4,6 +4,7 @@ import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
 import '../config/app_config.dart';
+import '../database/content_database.dart';
 import '../database/user_database.dart';
 import '../learning/exercise_selector.dart';
 
@@ -191,6 +192,30 @@ class UserWordsRepository {
         hasAudio: hasValidLocalFile(word.sesYolu),
         hasExample: word.ornekEn != null && word.ornekEn!.trim().isNotEmpty,
       );
+
+  /// Kullanıcının kendi kelimesini tüm egzersiz ekranlarının kullandığı ortak
+  /// [ContentWord] modeline dönüştürür. Sonradan silinmiş ses/görsel dosyası
+  /// otomatik olarak yok sayılır (dosyasız gibi davranır, çökmez).
+  static ContentWord toExerciseWord(UserWordRow word) {
+    final hasImage = hasValidLocalFile(word.gorselYolu);
+    final hasAudio = hasValidLocalFile(word.sesYolu);
+    return ContentWord(
+      id: word.id,
+      en: word.en,
+      tr: word.tr,
+      pos: '',
+      kategori: '',
+      seviye: '',
+      gorselTip: hasImage ? 'dosya' : null,
+      gorsel: hasImage ? word.gorselYolu : null,
+      sesKelime: hasAudio ? word.sesYolu! : '',
+      ornekEn: word.ornekEn,
+      ornekTr: word.ornekTr,
+      ornekForm: null,
+      sesOrnek: null,
+      altSiralar: null,
+    );
+  }
 
   Future<List<UserListSummary>> getListSummaries() async {
     final lists = await (_db.select(_db.userLists)

@@ -1,35 +1,124 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/config/app_config_provider.dart';
 import '../../core/database/database_providers.dart';
 import '../../core/database/user_database.dart';
+import '../../core/learning/first_learning_session.dart';
+import '../../core/learning/review_session.dart';
 import '../../core/learning/word_state.dart';
 import '../../core/navigation/navigation_providers.dart';
+import '../../core/repositories/review_repository.dart';
 import '../../core/repositories/user_words_repository.dart';
 import '../../core/theme/app_colors.dart';
+import '../../l10n/app_localizations.dart';
+import '../first_learning/first_learning_session_screen.dart';
+import '../monetization/monetization_navigation.dart';
+import '../review/review_session_screen.dart';
 import 'word_detail_screen.dart';
 
-/// Liste içi ekranı (çizim: ekran çizimleri MVP, sayfa 26).
+/// Liste içi ekranı (çizim: ekran çizimleri MVP, sayfa 26, P12).
+/// - Ekran veritabanına doğrudan erişmez; tüm veriler repository sağlayıcılarından okunur.
+/// - Çalış düğmesi en az `setCalismaMinKelime` (5) kelimede açılır.
+/// - Yeni kelimelerin öğrenilmesi günlük hakka bağlıdır; tamamlanmış kelimelerin
+///   tekrar oturumu her zaman açıktır.
 class ListDetailScreen extends ConsumerWidget {
   const ListDetailScreen({super.key, required this.summary});
 
   final UserListSummary summary;
 
+  Future<void> _startStudy(
+    BuildContext context,
+    WidgetRef ref,
+    String listId,
+  ) async {
+    final config = ref.read(appConfigProvider);
+    final words =
+        await ref.read(userWordsRepositoryProvider).getWordsInList(listId);
+    if (words.length < config.setCalismaMinKelime) return;
+
+    final progressMap =
+        await ref.read(reviewRepositoryProvider).getAllProgressMap();
+    final allOwnWords =
+        await ref.read(userWordsRepositoryProvider).getAllActiveWords();
+    final exercisePool =
+        allOwnWords.map(UserWordsRepository.toExerciseWord).toList();
+
+    final unlearnedIds = [
+      for (final w in words)
+        if (!(progressMap[w.id]?.ilkOgrenmeBitti ?? false)) w.id,
+    ];
+
+    if (unlearnedIds.isNotEmpty) {
+      final quota = await ref.read(dailyQuotaProvider.future);
+      if (!quota.isPremium && quota.remaining <= 0) {
+        if (!context.mounted) return;
+        await openQuotaExhaustedFlow(context, ref);
+        return;
+      }
+
+      final groups = splitIntoLearningGroups<String>(
+        unlearnedIds,
+        isPremium: quota.isPremium,
+        freeQuota: quota.remaining,
+        config: config,
+      );
+      if (groups.isEmpty || !context.mounted) return;
+
+      await launchFirstLearningSession(
+        context: context,
+        ref: ref,
+        groupWordIds: groups.first,
+        allWords: exercisePool,
+        kaynak: WordSource.kendi,
+      );
+    } else {
+      // Tüm kelimelerin ilk öğrenmesi tamamlandıysa set tekrar oturumu açılır.
+      if (!context.mounted) return;
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => ReviewSessionScreen(
+            initialState: ReviewSessionState.start(
+              kaynak: WordSource.kendi,
+              wordIds: words.map((w) => w.id).toList(),
+            ),
+            allWords: exercisePool,
+          ),
+        ),
+      );
+    }
+
+    ref
+      ..invalidate(listWordsProvider(listId))
+      ..invalidate(userListSummariesProvider)
+      ..invalidate(allWordProgressMapProvider)
+      ..invalidate(homeDashboardStatsProvider);
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final wordsAsync = ref.watch(_listWordsProvider(summary.list.id));
+    final l10n = AppLocalizations.of(context);
+    final minStudyWords = ref.watch(appConfigProvider).setCalismaMinKelime;
+    final wordsAsync = ref.watch(listWordsProvider(summary.list.id));
     final progressMap =
-        ref.watch(_allWordProgressMapProvider).asData?.value ?? const {};
+        ref.watch(allWordProgressMapProvider).asData?.value ?? const {};
+    final liveSummaries =
+        ref.watch(userListSummariesProvider).asData?.value ?? const [];
+    final activeSummary = liveSummaries
+            .where((s) => s.list.id == summary.list.id)
+            .firstOrNull ??
+        summary;
 
-    final ratio = summary.totalWords > 0
-        ? (summary.learnedWords / summary.totalWords).clamp(0.0, 1.0)
+    final ratio = activeSummary.totalWords > 0
+        ? (activeSummary.learnedWords / activeSummary.totalWords)
+            .clamp(0.0, 1.0)
         : 0.0;
 
     return Scaffold(
       key: const Key('screen_list_detail'),
       appBar: AppBar(
         title: Text(
-          summary.list.ad,
+          activeSummary.list.ad,
           style: const TextStyle(fontWeight: FontWeight.w800),
         ),
       ),
@@ -50,7 +139,7 @@ class ListDetailScreen extends ConsumerWidget {
                         children: [
                           Expanded(
                             child: Text(
-                              '${summary.totalWords} kelime',
+                              l10n.systemWordsCount(activeSummary.totalWords),
                               style: const TextStyle(
                                 fontSize: 16,
                                 fontWeight: FontWeight.w700,
@@ -58,7 +147,10 @@ class ListDetailScreen extends ConsumerWidget {
                             ),
                           ),
                           Text(
-                            '${summary.learnedWords} / ${summary.totalWords} öğrenildi',
+                            l10n.learnedProgressBadge(
+                              activeSummary.learnedWords,
+                              activeSummary.totalWords,
+                            ),
                             style: const TextStyle(
                               color: AppColors.textSecondary,
                               fontSize: 14,
@@ -83,16 +175,22 @@ class ListDetailScreen extends ConsumerWidget {
               ),
               const SizedBox(height: 14),
 
-              // Çalış düğmesi (5 kelimede açılır)
+              // Çalış düğmesi (setCalismaMinKelime = 5 kelimede açılır)
               FilledButton(
                 key: const Key('list_detail_study_button'),
-                onPressed: summary.canStudy ? () {} : null,
-                child: const Text('Çalış'),
+                onPressed: activeSummary.canStudy
+                    ? () => _startStudy(context, ref, activeSummary.list.id)
+                    : null,
+                child: Text(l10n.actionStudy),
               ),
-              if (!summary.canStudy) ...[
+              if (!activeSummary.canStudy) ...[
                 const SizedBox(height: 8),
                 Text(
-                  '${summary.totalWords} / 5 · çalışmak için ${summary.missingForStudy} kelime daha ekle',
+                  l10n.listMissingWordsHint(
+                    activeSummary.totalWords,
+                    minStudyWords,
+                    activeSummary.missingForStudy,
+                  ),
                   textAlign: TextAlign.center,
                   style: const TextStyle(
                     color: AppColors.textSecondary,
@@ -110,10 +208,10 @@ class ListDetailScreen extends ConsumerWidget {
                   error: (_, _) => const SizedBox.shrink(),
                   data: (words) {
                     if (words.isEmpty) {
-                      return const Center(
+                      return Center(
                         child: Text(
-                          'Bu listede henüz kelime yok.',
-                          style: TextStyle(color: AppColors.textSecondary),
+                          l10n.listEmptyWordsText,
+                          style: const TextStyle(color: AppColors.textSecondary),
                         ),
                       );
                     }
@@ -133,17 +231,23 @@ class ListDetailScreen extends ConsumerWidget {
                                 stage: WordStage.fromDogruSayaci(
                                   progressMap[words[i].id]?.dogruSayaci ?? 0,
                                 ),
-                                onTap: () => Navigator.of(context).push(
-                                  MaterialPageRoute<void>(
-                                    builder: (_) => WordDetailScreen(
-                                      word: words[i],
-                                      stage: WordStage.fromDogruSayaci(
-                                        progressMap[words[i].id]?.dogruSayaci ??
-                                            0,
+                                onTap: () async {
+                                  await Navigator.of(context).push(
+                                    MaterialPageRoute<void>(
+                                      builder: (_) => WordDetailScreen(
+                                        word: words[i],
+                                        stage: WordStage.fromDogruSayaci(
+                                          progressMap[words[i].id]
+                                                  ?.dogruSayaci ??
+                                              0,
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                ),
+                                  );
+                                  ref.invalidate(
+                                    listWordsProvider(activeSummary.list.id),
+                                  );
+                                },
                               ),
                             ],
                           ],
@@ -161,10 +265,12 @@ class ListDetailScreen extends ConsumerWidget {
                 child: OutlinedButton(
                   key: const Key('list_detail_add_word_button'),
                   onPressed: () {
-                    ref.read(selectedTabProvider.notifier).select(AppTab.addWord);
+                    ref
+                        .read(selectedTabProvider.notifier)
+                        .select(AppTab.addWord);
                     Navigator.of(context).pop();
                   },
-                  child: const Text('Kelime ekle'),
+                  child: Text(l10n.addWordTitle),
                 ),
               ),
             ],
@@ -175,16 +281,9 @@ class ListDetailScreen extends ConsumerWidget {
   }
 }
 
-final _listWordsProvider =
+final listWordsProvider =
     FutureProvider.family<List<UserWordRow>, String>((ref, listId) {
   return ref.watch(userWordsRepositoryProvider).getWordsInList(listId);
-});
-
-final _allWordProgressMapProvider =
-    FutureProvider<Map<String, WordProgressRow>>((ref) async {
-  final db = ref.watch(userDatabaseProvider);
-  final rows = await db.select(db.wordProgress).get();
-  return {for (final r in rows) r.kelimeId: r};
 });
 
 class _WordRow extends StatelessWidget {
@@ -200,25 +299,27 @@ class _WordRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final (label, bg, fg) = switch (stage) {
       WordStage.oturmus => (
-          'Oturmuş',
+          l10n.sessionStageMastered,
           AppColors.correct.withValues(alpha: 0.16),
           AppColors.correct,
         ),
       WordStage.pekisiyor => (
-          'Pekişiyor',
+          l10n.sessionStageReinforcing,
           AppColors.accent.withValues(alpha: 0.18),
           AppColors.accentLight,
         ),
       WordStage.yeni => (
-          'Yeni',
+          l10n.sessionStageNew,
           AppColors.background,
           AppColors.textSecondary,
         ),
     };
 
     return InkWell(
+      key: Key('list_word_row_${word.id}'),
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),

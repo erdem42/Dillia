@@ -1,12 +1,15 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/config/app_config_provider.dart';
 import '../../core/database/content_database.dart';
 import '../../core/database/database_providers.dart';
 import '../../core/quota/local_day.dart';
 import '../../core/repositories/review_repository.dart';
+import '../../core/repositories/user_words_repository.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/photo_slide_switcher.dart';
+import '../../l10n/app_localizations.dart';
 import '../exercises/matching_screen.dart';
 import '../exercises/speak_screen.dart';
 import '../exercises/speech_service.dart';
@@ -16,8 +19,8 @@ import 'zipla_kelime_game_screen.dart';
 /// Oyna ekranı (spec bölüm 5, 7, P13, çizim: Oyna & Oyna konuşma yok).
 ///
 /// - Tarih seçici (Bugün, Dün, öğrenme yapılan tarihler).
-/// - O gün öğrenilen kelimeler.
-/// - 4 isteğe bağlı oyun: Eşleştirme, Telaffuz kontrol, Örnek cümleler,
+/// - O gün öğrenilen kelimeler (sistem + kendi kelimeleri).
+/// - İsteğe bağlı oyunlar: Eşleştirme, Telaffuz kontrol, Örnek cümleler,
 ///   Zıpla Kelime 3D.
 /// - Hiçbiri puan vermez, olay yazmaz, FSRS tekrar zamanını değiştirmez.
 class PlayScreen extends ConsumerStatefulWidget {
@@ -45,16 +48,23 @@ class _PlayScreenState extends ConsumerState<PlayScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final config = ref.watch(appConfigProvider);
     final wordsAsync = ref.watch(contentWordsProvider);
+    final ownWordsAsync = ref.watch(_activeOwnExerciseWordsProvider);
     final eventsAsync = ref.watch(_learnedEventsProvider);
+    final soundEnabled =
+        ref.watch(soundEnabledProvider).asData?.value ?? true;
 
     return Scaffold(
       key: const Key('screen_play'),
-      appBar: AppBar(title: const Text('Oyna')),
+      appBar: AppBar(title: Text(l10n.playSectionTitle)),
       body: wordsAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (_, _) => const SizedBox.shrink(),
-        data: (allWords) {
+        data: (allSystemWords) {
+          final ownWords = ownWordsAsync.asData?.value ?? const [];
+          final allWords = [...allSystemWords, ...ownWords];
           final wordMap = {for (final w in allWords) w.id: w};
           final events = eventsAsync.asData?.value ?? const [];
 
@@ -71,15 +81,18 @@ class _PlayScreenState extends ConsumerState<PlayScreen> {
           final today = LocalDay.fromDateTime(DateTime.now());
           final yesterday = today.addDays(-1);
           final days = byDay.keys.toList()..sort((a, b) => b.compareTo(a));
-          final activeDay = _selectedDay != null && byDay.containsKey(_selectedDay)
-              ? _selectedDay!
-              : (days.isNotEmpty ? days.first : today.iso);
-          final dayWords = byDay[activeDay] ?? allWords.take(5).toList();
-          final speechReady = _speechStatus == SpeechStatus.ready;
+          final activeDay =
+              _selectedDay != null && byDay.containsKey(_selectedDay)
+                  ? _selectedDay!
+                  : (days.isNotEmpty ? days.first : today.iso);
+          final dayWords = byDay[activeDay] ??
+              allWords.take(config.eslestirmeMaxCift).toList();
+          final speechReady =
+              soundEnabled && _speechStatus == SpeechStatus.ready;
 
           String dayLabel(String iso) {
-            if (iso == today.iso) return 'Bugün';
-            if (iso == yesterday.iso) return 'Dün';
+            if (iso == today.iso) return l10n.dayToday;
+            if (iso == yesterday.iso) return l10n.dayYesterday;
             return iso;
           }
 
@@ -112,14 +125,15 @@ class _PlayScreenState extends ConsumerState<PlayScreen> {
                     children: [
                       Row(
                         children: [
-                          const Expanded(
+                          Expanded(
                             child: Text(
-                              'O gün öğrendiğin kelimeler',
-                              style: TextStyle(fontWeight: FontWeight.w700),
+                              l10n.playLearnedThatDay,
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.w700),
                             ),
                           ),
                           Text(
-                            '${dayWords.length} kelime',
+                            l10n.systemWordsCount(dayWords.length),
                             style: const TextStyle(
                               color: AppColors.textSecondary,
                               fontSize: 13,
@@ -156,26 +170,28 @@ class _PlayScreenState extends ConsumerState<PlayScreen> {
                 ),
               ),
               const SizedBox(height: 20),
-              const Text(
-                'Oyunlar',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+              Text(
+                l10n.playGamesHeader,
+                style:
+                    const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
               ),
               const SizedBox(height: 12),
               _GameCard(
                 key: const Key('play_game_matching'),
                 icon: Icons.compare_arrows,
-                title: 'Eşleştirme',
+                title: l10n.exerciseMatchingTitle,
                 subtitle: _completedGames.contains('matching')
-                    ? '✓ Bitti'
-                    : 'İngilizce ve Türkçeyi eşleştir',
+                    ? l10n.playDoneBadge
+                    : l10n.playMatchingSubtitle,
+                isCompleted: _completedGames.contains('matching'),
                 buttonLabel: _completedGames.contains('matching')
-                    ? 'Tekrar oyna'
-                    : 'Başla',
+                    ? l10n.playAgainButton
+                    : l10n.actionStart,
                 filled: !_completedGames.contains('matching'),
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(
                     builder: (_) => Scaffold(
-                      appBar: AppBar(title: const Text('Eşleştirme')),
+                      appBar: AppBar(title: Text(l10n.exerciseMatchingTitle)),
                       body: SafeArea(
                         child: MatchingExercise(
                           words: dayWords,
@@ -193,15 +209,16 @@ class _PlayScreenState extends ConsumerState<PlayScreen> {
               _GameCard(
                 key: const Key('play_game_speak'),
                 icon: Icons.mic_none,
-                title: 'Telaffuz kontrol',
+                title: l10n.playSpeakTitle,
                 subtitle: speechReady
                     ? (_completedGames.contains('speak')
-                        ? '✓ Bitti'
-                        : 'Sesli söyle')
-                    : 'Konuşma tanıma hazır değil',
+                        ? l10n.playDoneBadge
+                        : l10n.playSpeakSubtitle)
+                    : l10n.playSpeakUnavailable,
+                isCompleted: _completedGames.contains('speak'),
                 buttonLabel: _completedGames.contains('speak')
-                    ? 'Tekrar oyna'
-                    : 'Başla',
+                    ? l10n.playAgainButton
+                    : l10n.actionStart,
                 filled: speechReady && !_completedGames.contains('speak'),
                 onTap: speechReady
                     ? () => Navigator.of(context).push(
@@ -221,13 +238,14 @@ class _PlayScreenState extends ConsumerState<PlayScreen> {
               _GameCard(
                 key: const Key('play_game_examples'),
                 icon: Icons.subject,
-                title: 'Örnek cümleler',
+                title: l10n.sessionExamplesTitle,
                 subtitle: _completedGames.contains('examples')
-                    ? '✓ Bitti'
-                    : 'Sesle ve Türkçesiyle',
+                    ? l10n.playDoneBadge
+                    : l10n.playExamplesSubtitle,
+                isCompleted: _completedGames.contains('examples'),
                 buttonLabel: _completedGames.contains('examples')
-                    ? 'Tekrar oyna'
-                    : 'Başla',
+                    ? l10n.playAgainButton
+                    : l10n.actionStart,
                 filled: false,
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(
@@ -245,13 +263,14 @@ class _PlayScreenState extends ConsumerState<PlayScreen> {
               _GameCard(
                 key: const Key('play_game_zipla'),
                 icon: Icons.sports_esports_outlined,
-                title: 'Zıpla Kelime 3D',
+                title: l10n.playZiplaTitle,
                 subtitle: _completedGames.contains('zipla')
-                    ? '✓ Bitti'
-                    : 'Doğru kelimeye zıpla',
+                    ? l10n.playDoneBadge
+                    : l10n.playZiplaSubtitle,
+                isCompleted: _completedGames.contains('zipla'),
                 buttonLabel: _completedGames.contains('zipla')
-                    ? 'Tekrar oyna'
-                    : 'Başla',
+                    ? l10n.playAgainButton
+                    : l10n.actionStart,
                 filled: true,
                 onTap: () async {
                   await Navigator.of(context).push(
@@ -266,9 +285,7 @@ class _PlayScreenState extends ConsumerState<PlayScreen> {
               ),
               const SizedBox(height: 16),
               Text(
-                speechReady
-                    ? 'Oyunlar isteğe bağlıdır. Puan vermez, tekrar zamanını değiştirmez.'
-                    : 'Telaffuz için internet ve telefonun İngilizce ses paketi gerekir. Hazır olunca açılır.',
+                speechReady ? l10n.playFooterReady : l10n.playFooterNoSpeech,
                 style: const TextStyle(
                   color: AppColors.textSecondary,
                   fontSize: 13,
@@ -287,6 +304,13 @@ final _learnedEventsProvider = FutureProvider((ref) async {
   return events
       .where((e) => e.tur == ReviewEventType.ilkOgrenmeTamam.value)
       .toList();
+});
+
+final _activeOwnExerciseWordsProvider =
+    FutureProvider<List<ContentWord>>((ref) async {
+  final words =
+      await ref.watch(userWordsRepositoryProvider).getAllActiveWords();
+  return words.map(UserWordsRepository.toExerciseWord).toList();
 });
 
 class _DayPill extends StatelessWidget {
@@ -334,6 +358,7 @@ class _GameCard extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.subtitle,
+    required this.isCompleted,
     required this.buttonLabel,
     required this.filled,
     required this.onTap,
@@ -342,6 +367,7 @@ class _GameCard extends StatelessWidget {
   final IconData icon;
   final String title;
   final String subtitle;
+  final bool isCompleted;
   final String buttonLabel;
   final bool filled;
   final VoidCallback? onTap;
@@ -378,13 +404,12 @@ class _GameCard extends StatelessWidget {
                   Text(
                     subtitle,
                     style: TextStyle(
-                      color: subtitle.startsWith('✓')
+                      color: isCompleted
                           ? AppColors.correct
                           : AppColors.textSecondary,
                       fontSize: 13,
-                      fontWeight: subtitle.startsWith('✓')
-                          ? FontWeight.w600
-                          : FontWeight.w400,
+                      fontWeight:
+                          isCompleted ? FontWeight.w600 : FontWeight.w400,
                     ),
                   ),
                 ],
@@ -452,10 +477,13 @@ class _SpeakPlaySessionPageState extends State<_SpeakPlaySessionPage> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final word = widget.words[_index];
     return Scaffold(
       appBar: AppBar(
-        title: Text('Telaffuz kontrol · ${_index + 1} / ${widget.words.length}'),
+        title: Text(
+          '${l10n.playSpeakTitle} · ${_index + 1} / ${widget.words.length}',
+        ),
       ),
       body: SafeArea(
         child: PhotoSlideSwitcher(
@@ -480,15 +508,19 @@ class _ExamplesPlayPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Örnek cümleler')),
+      appBar: AppBar(title: Text(l10n.sessionExamplesTitle)),
       body: ListView.separated(
         padding: const EdgeInsets.all(20),
         itemCount: words.length + 1,
         separatorBuilder: (_, _) => const SizedBox(height: 12),
         itemBuilder: (context, index) {
           if (index == words.length) {
-            return FilledButton(onPressed: onDone, child: const Text('Bitir'));
+            return FilledButton(
+              onPressed: onDone,
+              child: Text(l10n.sessionSummaryFinish),
+            );
           }
           final w = words[index];
           final sentence = w.ornekEn ?? w.en;

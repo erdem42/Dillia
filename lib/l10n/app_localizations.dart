@@ -151,6 +151,12 @@ abstract class AppLocalizations {
   /// **'{count} kelime'**
   String systemWordsCount(int count);
 
+  /// No description provided for @learnedProgressBadge.
+  ///
+  /// In tr, this message translates to:
+  /// **'{learned} / {total} öğrenildi'**
+  String learnedProgressBadge(int learned, int total);
+
   /// No description provided for @newWordsSectionTitle.
   ///
   /// In tr, this message translates to:
@@ -162,6 +168,114 @@ abstract class AppLocalizations {
   /// In tr, this message translates to:
   /// **'Sistem'**
   String get systemWordsRowTitle;
+
+  /// No description provided for @todayGroupCount.
+  ///
+  /// In tr, this message translates to:
+  /// **'Bugünün grubu: {count} kelime'**
+  String todayGroupCount(int count);
+
+  /// No description provided for @ownWordsSectionTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Kendi kelimelerim'**
+  String get ownWordsSectionTitle;
+
+  /// No description provided for @ownWordsPendingCount.
+  ///
+  /// In tr, this message translates to:
+  /// **'{count} kelime bekliyor'**
+  String ownWordsPendingCount(int count);
+
+  /// No description provided for @noWordsYet.
+  ///
+  /// In tr, this message translates to:
+  /// **'Henüz kelime yok'**
+  String get noWordsYet;
+
+  /// No description provided for @actionAdd.
+  ///
+  /// In tr, this message translates to:
+  /// **'Ekle'**
+  String get actionAdd;
+
+  /// No description provided for @reviewSectionTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Tekrar'**
+  String get reviewSectionTitle;
+
+  /// No description provided for @dueWordsCount.
+  ///
+  /// In tr, this message translates to:
+  /// **'{count} kelime zamanı geldi'**
+  String dueWordsCount(int count);
+
+  /// No description provided for @noDueWordsNow.
+  ///
+  /// In tr, this message translates to:
+  /// **'Şimdilik tekrar yok'**
+  String get noDueWordsNow;
+
+  /// No description provided for @learnFewWordsFirst.
+  ///
+  /// In tr, this message translates to:
+  /// **'Önce birkaç kelime öğren'**
+  String get learnFewWordsFirst;
+
+  /// No description provided for @actionReview.
+  ///
+  /// In tr, this message translates to:
+  /// **'Tekrar et'**
+  String get actionReview;
+
+  /// No description provided for @playSectionTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Oyna'**
+  String get playSectionTitle;
+
+  /// No description provided for @playTodayLearnedSubtitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Bugün öğrendiğin {count} kelimeyle'**
+  String playTodayLearnedSubtitle(int count);
+
+  /// No description provided for @playLearnedWordsSubtitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Öğrendiğin kelimelerle oyna'**
+  String get playLearnedWordsSubtitle;
+
+  /// No description provided for @resumeFirstLearningTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Yarıda kalan öğrenme grubu'**
+  String get resumeFirstLearningTitle;
+
+  /// No description provided for @resumeReviewTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Yarıda kalan tekrar oturumu'**
+  String get resumeReviewTitle;
+
+  /// No description provided for @backupCardTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'İlerlemeni yedekle'**
+  String get backupCardTitle;
+
+  /// No description provided for @backupCardBody.
+  ///
+  /// In tr, this message translates to:
+  /// **'Hesap açarsan kelimelerin telefon değişse de kaybolmaz.'**
+  String get backupCardBody;
+
+  /// No description provided for @backupCardButton.
+  ///
+  /// In tr, this message translates to:
+  /// **'Hesap oluştur'**
+  String get backupCardButton;
 
   /// No description provided for @quotaBadge.
   ///
@@ -228,6 +342,18 @@ abstract class AppLocalizations {
   /// In tr, this message translates to:
   /// **'Öğren'**
   String get wordSelectionLearn;
+
+  /// No description provided for @levelFilterAll.
+  ///
+  /// In tr, this message translates to:
+  /// **'Tümü'**
+  String get levelFilterAll;
+
+  /// No description provided for @packageMissingOfflineNote.
+  ///
+  /// In tr, this message translates to:
+  /// **'Bu kelimenin ses paketi henüz inmedi (internet gerekli).'**
+  String get packageMissingOfflineNote;
 
   /// No description provided for @flashcardTapToFlip.
   ///
@@ -415,11 +541,23 @@ abstract class AppLocalizations {
   /// **'Mikrofon izni kapalı'**
   String get exerciseMicDeniedTitle;
 
+  /// No description provided for @exerciseSpeakUnavailableBody.
+  ///
+  /// In tr, this message translates to:
+  /// **'Telaffuz için internet ve telefonun İngilizce konuşma paketi gerekir.'**
+  String get exerciseSpeakUnavailableBody;
+
   /// No description provided for @sessionRoundProgress.
   ///
   /// In tr, this message translates to:
   /// **'Tur {round} · {current} / {total}'**
   String sessionRoundProgress(int round, int current, int total);
+
+  /// No description provided for @sessionRoundNamed.
+  ///
+  /// In tr, this message translates to:
+  /// **'Tur {round} · {title}'**
+  String sessionRoundNamed(int round, String title);
 
   /// No description provided for @sessionExamplesTitle.
   ///
@@ -451,6 +589,12 @@ abstract class AppLocalizations {
   /// **'{count} kelime çalıştın'**
   String sessionSummarySubtitle(int count);
 
+  /// No description provided for @sessionSummaryTomorrowDue.
+  ///
+  /// In tr, this message translates to:
+  /// **'Yarın {count} kelime tekrar seni bekliyor'**
+  String sessionSummaryTomorrowDue(int count);
+
   /// No description provided for @sessionStageNew.
   ///
   /// In tr, this message translates to:
@@ -469,11 +613,941 @@ abstract class AppLocalizations {
   /// **'Oturmuş'**
   String get sessionStageMastered;
 
+  /// No description provided for @sessionSummaryPlayButton.
+  ///
+  /// In tr, this message translates to:
+  /// **'Oyna'**
+  String get sessionSummaryPlayButton;
+
   /// No description provided for @sessionSummaryFinish.
   ///
   /// In tr, this message translates to:
   /// **'Bitir'**
   String get sessionSummaryFinish;
+
+  /// No description provided for @targetListLabel.
+  ///
+  /// In tr, this message translates to:
+  /// **'Eklenecek liste'**
+  String get targetListLabel;
+
+  /// No description provided for @selectListPlaceholder.
+  ///
+  /// In tr, this message translates to:
+  /// **'Liste seç'**
+  String get selectListPlaceholder;
+
+  /// No description provided for @noListsYetHint.
+  ///
+  /// In tr, this message translates to:
+  /// **'Henüz listen yok. Aşağıdan yeni liste oluşturabilirsin.'**
+  String get noListsYetHint;
+
+  /// No description provided for @newListPlusButton.
+  ///
+  /// In tr, this message translates to:
+  /// **'+ Yeni liste'**
+  String get newListPlusButton;
+
+  /// No description provided for @newListDialogTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Yeni liste'**
+  String get newListDialogTitle;
+
+  /// No description provided for @listNameHint.
+  ///
+  /// In tr, this message translates to:
+  /// **'Liste adı'**
+  String get listNameHint;
+
+  /// No description provided for @newListMinWordsNote.
+  ///
+  /// In tr, this message translates to:
+  /// **'Kelimeleri sonra eklersin. Çalış düğmesi listede en az {min} kelime olunca açılır.'**
+  String newListMinWordsNote(int min);
+
+  /// No description provided for @actionCancel.
+  ///
+  /// In tr, this message translates to:
+  /// **'Vazgeç'**
+  String get actionCancel;
+
+  /// No description provided for @actionCreate.
+  ///
+  /// In tr, this message translates to:
+  /// **'Oluştur'**
+  String get actionCreate;
+
+  /// No description provided for @fieldEnglish.
+  ///
+  /// In tr, this message translates to:
+  /// **'İngilizce'**
+  String get fieldEnglish;
+
+  /// No description provided for @fieldTurkish.
+  ///
+  /// In tr, this message translates to:
+  /// **'Türkçe'**
+  String get fieldTurkish;
+
+  /// No description provided for @fieldExampleOptional.
+  ///
+  /// In tr, this message translates to:
+  /// **'Örnek cümle (isteğe bağlı)'**
+  String get fieldExampleOptional;
+
+  /// No description provided for @addWordMediaHint.
+  ///
+  /// In tr, this message translates to:
+  /// **'Görsel ve ses sonra kelimenin kartından eklenir.\nEklersen daha çok egzersiz açılır.'**
+  String get addWordMediaHint;
+
+  /// No description provided for @wordAddedSuccess.
+  ///
+  /// In tr, this message translates to:
+  /// **'Kelime eklendi.'**
+  String get wordAddedSuccess;
+
+  /// No description provided for @validationEmptyWord.
+  ///
+  /// In tr, this message translates to:
+  /// **'İngilizce ve Türkçe alanlarını doldur.'**
+  String get validationEmptyWord;
+
+  /// No description provided for @validationWordTooLong.
+  ///
+  /// In tr, this message translates to:
+  /// **'Kelime en fazla {max} karakter olabilir.'**
+  String validationWordTooLong(int max);
+
+  /// No description provided for @validationSentenceTooLong.
+  ///
+  /// In tr, this message translates to:
+  /// **'Örnek cümle en fazla {max} karakter olabilir.'**
+  String validationSentenceTooLong(int max);
+
+  /// No description provided for @validationEmptyListName.
+  ///
+  /// In tr, this message translates to:
+  /// **'Liste adı boş olamaz.'**
+  String get validationEmptyListName;
+
+  /// No description provided for @noListsEmptyTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Henüz listen yok'**
+  String get noListsEmptyTitle;
+
+  /// No description provided for @noListsEmptyBody.
+  ///
+  /// In tr, this message translates to:
+  /// **'Kendi kelimelerinle liste yap. {min} kelimeden sonra çalışabilirsin.'**
+  String noListsEmptyBody(int min);
+
+  /// No description provided for @createFirstListButton.
+  ///
+  /// In tr, this message translates to:
+  /// **'İlk listeni oluştur'**
+  String get createFirstListButton;
+
+  /// No description provided for @wordsByDateTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Tarihe göre kelimeler'**
+  String get wordsByDateTitle;
+
+  /// No description provided for @dayToday.
+  ///
+  /// In tr, this message translates to:
+  /// **'Bugün'**
+  String get dayToday;
+
+  /// No description provided for @dayYesterday.
+  ///
+  /// In tr, this message translates to:
+  /// **'Dün'**
+  String get dayYesterday;
+
+  /// No description provided for @actionStudy.
+  ///
+  /// In tr, this message translates to:
+  /// **'Çalış'**
+  String get actionStudy;
+
+  /// No description provided for @listMissingWordsHint.
+  ///
+  /// In tr, this message translates to:
+  /// **'{current} / {min} · çalışmak için {missing} kelime daha ekle'**
+  String listMissingWordsHint(int current, int min, int missing);
+
+  /// No description provided for @listEmptyWordsText.
+  ///
+  /// In tr, this message translates to:
+  /// **'Bu listede henüz kelime yok.'**
+  String get listEmptyWordsText;
+
+  /// No description provided for @listAllLearnedNote.
+  ///
+  /// In tr, this message translates to:
+  /// **'Bu listedeki tüm kelimelerin ilk öğrenmesi tamamlandı.'**
+  String get listAllLearnedNote;
+
+  /// No description provided for @wordDetailTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Kelime'**
+  String get wordDetailTitle;
+
+  /// No description provided for @difficultBadge.
+  ///
+  /// In tr, this message translates to:
+  /// **'Zor'**
+  String get difficultBadge;
+
+  /// No description provided for @visualSectionTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Görsel'**
+  String get visualSectionTitle;
+
+  /// No description provided for @addImageButton.
+  ///
+  /// In tr, this message translates to:
+  /// **'Görsel ekle'**
+  String get addImageButton;
+
+  /// No description provided for @changeImageButton.
+  ///
+  /// In tr, this message translates to:
+  /// **'Görseli değiştir'**
+  String get changeImageButton;
+
+  /// No description provided for @imageSourceGallery.
+  ///
+  /// In tr, this message translates to:
+  /// **'Galeriden seç'**
+  String get imageSourceGallery;
+
+  /// No description provided for @imageSourceCamera.
+  ///
+  /// In tr, this message translates to:
+  /// **'Kamerayla çek'**
+  String get imageSourceCamera;
+
+  /// No description provided for @audioSectionTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Ses'**
+  String get audioSectionTitle;
+
+  /// No description provided for @myVoiceTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Kendi sesim'**
+  String get myVoiceTitle;
+
+  /// No description provided for @myVoiceSubtitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Kısa kayıt'**
+  String get myVoiceSubtitle;
+
+  /// No description provided for @myVoiceBadge.
+  ///
+  /// In tr, this message translates to:
+  /// **'Kendi kaydın'**
+  String get myVoiceBadge;
+
+  /// No description provided for @phoneVoiceTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Telefon sesi'**
+  String get phoneVoiceTitle;
+
+  /// No description provided for @phoneVoiceSubtitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Cihaza göre'**
+  String get phoneVoiceSubtitle;
+
+  /// No description provided for @phoneVoiceBadge.
+  ///
+  /// In tr, this message translates to:
+  /// **'Telefon sesi'**
+  String get phoneVoiceBadge;
+
+  /// No description provided for @wordDetailMediaHint.
+  ///
+  /// In tr, this message translates to:
+  /// **'Görsel ve ses eklersen daha çok egzersiz açılır.'**
+  String get wordDetailMediaHint;
+
+  /// No description provided for @localMediaNoSyncNotice.
+  ///
+  /// In tr, this message translates to:
+  /// **'Telefonda saklanan kendi ses ve görsellerin bulut yedeğine girmez.'**
+  String get localMediaNoSyncNotice;
+
+  /// No description provided for @recordDialogTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Kendi sesini kaydet'**
+  String get recordDialogTitle;
+
+  /// No description provided for @recordStartButton.
+  ///
+  /// In tr, this message translates to:
+  /// **'Kaydı başlat'**
+  String get recordStartButton;
+
+  /// No description provided for @recordStopButton.
+  ///
+  /// In tr, this message translates to:
+  /// **'Kaydı bitir'**
+  String get recordStopButton;
+
+  /// No description provided for @recordRerecordButton.
+  ///
+  /// In tr, this message translates to:
+  /// **'Tekrar kaydet'**
+  String get recordRerecordButton;
+
+  /// No description provided for @recordSaveButton.
+  ///
+  /// In tr, this message translates to:
+  /// **'Kaydet'**
+  String get recordSaveButton;
+
+  /// No description provided for @errorRecordMicPermission.
+  ///
+  /// In tr, this message translates to:
+  /// **'Kayıt için mikrofon izni gerekir.'**
+  String get errorRecordMicPermission;
+
+  /// No description provided for @playLearnedThatDay.
+  ///
+  /// In tr, this message translates to:
+  /// **'O gün öğrendiğin kelimeler'**
+  String get playLearnedThatDay;
+
+  /// No description provided for @playGamesHeader.
+  ///
+  /// In tr, this message translates to:
+  /// **'Oyunlar'**
+  String get playGamesHeader;
+
+  /// No description provided for @playDoneBadge.
+  ///
+  /// In tr, this message translates to:
+  /// **'✓ Bitti'**
+  String get playDoneBadge;
+
+  /// No description provided for @playAgainButton.
+  ///
+  /// In tr, this message translates to:
+  /// **'Tekrar oyna'**
+  String get playAgainButton;
+
+  /// No description provided for @playMatchingSubtitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'İngilizce ve Türkçeyi eşleştir'**
+  String get playMatchingSubtitle;
+
+  /// No description provided for @playSpeakTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Telaffuz kontrol'**
+  String get playSpeakTitle;
+
+  /// No description provided for @playSpeakSubtitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Sesli söyle'**
+  String get playSpeakSubtitle;
+
+  /// No description provided for @playSpeakUnavailable.
+  ///
+  /// In tr, this message translates to:
+  /// **'Konuşma tanıma hazır değil'**
+  String get playSpeakUnavailable;
+
+  /// No description provided for @playExamplesSubtitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Sesle ve Türkçesiyle'**
+  String get playExamplesSubtitle;
+
+  /// No description provided for @playZiplaTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Zıpla Kelime 3D'**
+  String get playZiplaTitle;
+
+  /// No description provided for @playZiplaSubtitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Doğru kelimeye zıpla'**
+  String get playZiplaSubtitle;
+
+  /// No description provided for @playFooterReady.
+  ///
+  /// In tr, this message translates to:
+  /// **'Oyunlar isteğe bağlıdır. Puan vermez, tekrar zamanını değiştirmez.'**
+  String get playFooterReady;
+
+  /// No description provided for @playFooterNoSpeech.
+  ///
+  /// In tr, this message translates to:
+  /// **'Telaffuz için internet ve telefonun İngilizce ses paketi gerekir. Hazır olunca açılır.'**
+  String get playFooterNoSpeech;
+
+  /// No description provided for @ziplaScoreLabel.
+  ///
+  /// In tr, this message translates to:
+  /// **'Skor: {score}'**
+  String ziplaScoreLabel(int score);
+
+  /// No description provided for @ziplaGameOver.
+  ///
+  /// In tr, this message translates to:
+  /// **'Yandın!'**
+  String get ziplaGameOver;
+
+  /// No description provided for @ziplaFinalScore.
+  ///
+  /// In tr, this message translates to:
+  /// **'Toplam skor: {score}'**
+  String ziplaFinalScore(int score);
+
+  /// No description provided for @ziplaTapHint.
+  ///
+  /// In tr, this message translates to:
+  /// **'Doğru anlamın olduğu platforma dokun'**
+  String get ziplaTapHint;
+
+  /// No description provided for @ziplaLevelHeader.
+  ///
+  /// In tr, this message translates to:
+  /// **'Seviye {level}  ·  {hearts}'**
+  String ziplaLevelHeader(int level, String hearts);
+
+  /// No description provided for @ziplaBestLevel.
+  ///
+  /// In tr, this message translates to:
+  /// **'En iyi seviye: {best}'**
+  String ziplaBestLevel(int best);
+
+  /// No description provided for @ziplaHoldInstruction.
+  ///
+  /// In tr, this message translates to:
+  /// **'Sol ya da sağ yarıya basılı tut, bırak. Halka nereye ineceğini gösterir.'**
+  String get ziplaHoldInstruction;
+
+  /// No description provided for @ziplaLevelComplete.
+  ///
+  /// In tr, this message translates to:
+  /// **'Seviye {level} tamam!'**
+  String ziplaLevelComplete(int level);
+
+  /// No description provided for @ziplaOutOfLives.
+  ///
+  /// In tr, this message translates to:
+  /// **'Canın bitti'**
+  String get ziplaOutOfLives;
+
+  /// No description provided for @ziplaStarsScore.
+  ///
+  /// In tr, this message translates to:
+  /// **'{stars}  ·  Skor {score}'**
+  String ziplaStarsScore(String stars, int score);
+
+  /// No description provided for @ziplaLevelProgress.
+  ///
+  /// In tr, this message translates to:
+  /// **'Seviye {level}  ·  {got}/{goal}'**
+  String ziplaLevelProgress(int level, int got, int goal);
+
+  /// No description provided for @ziplaNoMistakes.
+  ///
+  /// In tr, this message translates to:
+  /// **'Hiç hata yapmadın!'**
+  String get ziplaNoMistakes;
+
+  /// No description provided for @ziplaReviewMissed.
+  ///
+  /// In tr, this message translates to:
+  /// **'Tekrar et: {items}'**
+  String ziplaReviewMissed(String items);
+
+  /// No description provided for @ziplaNextLevelTap.
+  ///
+  /// In tr, this message translates to:
+  /// **'Sıradaki seviye için dokun'**
+  String get ziplaNextLevelTap;
+
+  /// No description provided for @ziplaRetryTap.
+  ///
+  /// In tr, this message translates to:
+  /// **'Tekrar denemek için dokun'**
+  String get ziplaRetryTap;
+
+  /// No description provided for @quotaExhaustedTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Bugünlük {count} kelime tamam'**
+  String quotaExhaustedTitle(int count);
+
+  /// No description provided for @quotaExhaustedBody.
+  ///
+  /// In tr, this message translates to:
+  /// **'Yeni kelimeler yarın yeniden açılır.\nTekrarların her zaman açık.'**
+  String get quotaExhaustedBody;
+
+  /// No description provided for @watchAdBonusButton.
+  ///
+  /// In tr, this message translates to:
+  /// **'Reklam izle, {bonus} kelime daha'**
+  String watchAdBonusButton(int bonus);
+
+  /// No description provided for @goPremiumUnlimitedButton.
+  ///
+  /// In tr, this message translates to:
+  /// **'Premium ile sınırsız'**
+  String get goPremiumUnlimitedButton;
+
+  /// No description provided for @continueTomorrowButton.
+  ///
+  /// In tr, this message translates to:
+  /// **'Yarın devam ederim'**
+  String get continueTomorrowButton;
+
+  /// No description provided for @premiumTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Premium'**
+  String get premiumTitle;
+
+  /// No description provided for @premiumHeading.
+  ///
+  /// In tr, this message translates to:
+  /// **'Dillia Premium'**
+  String get premiumHeading;
+
+  /// No description provided for @premiumBenefitUnlimitedNew.
+  ///
+  /// In tr, this message translates to:
+  /// **'Sınırsız yeni kelime'**
+  String get premiumBenefitUnlimitedNew;
+
+  /// No description provided for @premiumBenefitUnlimitedOwn.
+  ///
+  /// In tr, this message translates to:
+  /// **'Kendi kelimelerinde de sınır yok'**
+  String get premiumBenefitUnlimitedOwn;
+
+  /// No description provided for @premiumBenefitNoAds.
+  ///
+  /// In tr, this message translates to:
+  /// **'Reklam izlemek yok'**
+  String get premiumBenefitNoAds;
+
+  /// No description provided for @premiumPlanMonthly.
+  ///
+  /// In tr, this message translates to:
+  /// **'Aylık'**
+  String get premiumPlanMonthly;
+
+  /// No description provided for @premiumPlanMonthlyPrice.
+  ///
+  /// In tr, this message translates to:
+  /// **'₺49,99 / ay'**
+  String get premiumPlanMonthlyPrice;
+
+  /// No description provided for @premiumPlanAnnual.
+  ///
+  /// In tr, this message translates to:
+  /// **'Yıllık'**
+  String get premiumPlanAnnual;
+
+  /// No description provided for @premiumPlanAnnualPrice.
+  ///
+  /// In tr, this message translates to:
+  /// **'₺349,99 / yıl'**
+  String get premiumPlanAnnualPrice;
+
+  /// No description provided for @premiumPlanBestBadge.
+  ///
+  /// In tr, this message translates to:
+  /// **'En uygun'**
+  String get premiumPlanBestBadge;
+
+  /// No description provided for @premiumContinueButton.
+  ///
+  /// In tr, this message translates to:
+  /// **'Devam et'**
+  String get premiumContinueButton;
+
+  /// No description provided for @premiumRestoreButton.
+  ///
+  /// In tr, this message translates to:
+  /// **'Satın alımı geri yükle'**
+  String get premiumRestoreButton;
+
+  /// No description provided for @actionNotNow.
+  ///
+  /// In tr, this message translates to:
+  /// **'Şimdi değil'**
+  String get actionNotNow;
+
+  /// No description provided for @onboardingTagline.
+  ///
+  /// In tr, this message translates to:
+  /// **'Kelimeleri sen seç, kalıcı öğren'**
+  String get onboardingTagline;
+
+  /// No description provided for @onboardingDailyInfo.
+  ///
+  /// In tr, this message translates to:
+  /// **'Günde {count} yeni kelime.\nİnternetsiz, telefonunda.'**
+  String onboardingDailyInfo(int count);
+
+  /// No description provided for @onboardingAlreadyHaveAccount.
+  ///
+  /// In tr, this message translates to:
+  /// **'Zaten hesabım var'**
+  String get onboardingAlreadyHaveAccount;
+
+  /// No description provided for @onboardingLanguageTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Hangi dili biliyorsun?'**
+  String get onboardingLanguageTitle;
+
+  /// No description provided for @onboardingLanguageBody.
+  ///
+  /// In tr, this message translates to:
+  /// **'Arayüz ve çeviriler bu dilde olacak. İngilizce öğreneceksin.'**
+  String get onboardingLanguageBody;
+
+  /// No description provided for @onboardingLanguageTurkish.
+  ///
+  /// In tr, this message translates to:
+  /// **'Türkçe'**
+  String get onboardingLanguageTurkish;
+
+  /// No description provided for @onboardingOtherLanguagesSoon.
+  ///
+  /// In tr, this message translates to:
+  /// **'Diğer diller yakında.'**
+  String get onboardingOtherLanguagesSoon;
+
+  /// No description provided for @onboardingCreateAccountTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Hesabını oluştur'**
+  String get onboardingCreateAccountTitle;
+
+  /// No description provided for @onboardingCreateAccountBody.
+  ///
+  /// In tr, this message translates to:
+  /// **'İlerlemen hesabına kaydedilir, telefonu değiştirsen de kaybolmaz. Hesap açmazsan ilerlemen sadece bu telefonda kalır.'**
+  String get onboardingCreateAccountBody;
+
+  /// No description provided for @onboardingContinueWithGoogle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Google ile devam et'**
+  String get onboardingContinueWithGoogle;
+
+  /// No description provided for @onboardingAccountExistsTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Bu hesapla kayıt var'**
+  String get onboardingAccountExistsTitle;
+
+  /// No description provided for @onboardingAccountExistsBody.
+  ///
+  /// In tr, this message translates to:
+  /// **'Bu hesapla daha önce Dillia\'ya kayıt olmuşsun. Giriş yapıp ilerlemene devam edebilirsin.'**
+  String get onboardingAccountExistsBody;
+
+  /// No description provided for @onboardingSignInButton.
+  ///
+  /// In tr, this message translates to:
+  /// **'Giriş yap'**
+  String get onboardingSignInButton;
+
+  /// No description provided for @onboardingChooseAnotherAccount.
+  ///
+  /// In tr, this message translates to:
+  /// **'Başka hesap seç'**
+  String get onboardingChooseAnotherAccount;
+
+  /// No description provided for @onboardingWelcomeBackTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Tekrar hoş geldin'**
+  String get onboardingWelcomeBackTitle;
+
+  /// No description provided for @onboardingWelcomeBackBody.
+  ///
+  /// In tr, this message translates to:
+  /// **'Hesabınla giriş yap, ilerlemen geri gelsin.'**
+  String get onboardingWelcomeBackBody;
+
+  /// No description provided for @onboardingSignInWithGoogle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Google ile giriş yap'**
+  String get onboardingSignInWithGoogle;
+
+  /// No description provided for @onboardingNoAccountStartLearn.
+  ///
+  /// In tr, this message translates to:
+  /// **'Hesabın yok mu? Öğren ile başla'**
+  String get onboardingNoAccountStartLearn;
+
+  /// No description provided for @onboardingAccountNotFoundTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Bu hesapla kayıt bulunamadı'**
+  String get onboardingAccountNotFoundTitle;
+
+  /// No description provided for @onboardingAccountNotFoundBody.
+  ///
+  /// In tr, this message translates to:
+  /// **'Bu hesapta Dillia ilerlemesi yok. Yeni başlamak için Öğren\'i seç.'**
+  String get onboardingAccountNotFoundBody;
+
+  /// No description provided for @onboardingTryAnotherAccount.
+  ///
+  /// In tr, this message translates to:
+  /// **'Başka hesap dene'**
+  String get onboardingTryAnotherAccount;
+
+  /// No description provided for @onboardingLoadingTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'İlerlemen yükleniyor'**
+  String get onboardingLoadingTitle;
+
+  /// No description provided for @onboardingLoadingBody.
+  ///
+  /// In tr, this message translates to:
+  /// **'Kelimelerin ve tekrar zamanların geri geliyor. Biraz sürebilir.'**
+  String get onboardingLoadingBody;
+
+  /// No description provided for @actionSkip.
+  ///
+  /// In tr, this message translates to:
+  /// **'Geç'**
+  String get actionSkip;
+
+  /// No description provided for @actionNext.
+  ///
+  /// In tr, this message translates to:
+  /// **'İleri'**
+  String get actionNext;
+
+  /// No description provided for @onboardingHowItWorksTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Nasıl çalışır?'**
+  String get onboardingHowItWorksTitle;
+
+  /// No description provided for @onboardingHowStep1Title.
+  ///
+  /// In tr, this message translates to:
+  /// **'1. Kelimeni seç'**
+  String get onboardingHowStep1Title;
+
+  /// No description provided for @onboardingHowStep1Body.
+  ///
+  /// In tr, this message translates to:
+  /// **'Bildiklerini atla, öğrenmek istediklerine Öğren de.'**
+  String get onboardingHowStep1Body;
+
+  /// No description provided for @onboardingHowStep2Title.
+  ///
+  /// In tr, this message translates to:
+  /// **'2. Kartla öğren'**
+  String get onboardingHowStep2Title;
+
+  /// No description provided for @onboardingHowStep2Body.
+  ///
+  /// In tr, this message translates to:
+  /// **'Görsel, ses ve örnek cümleyle.'**
+  String get onboardingHowStep2Body;
+
+  /// No description provided for @onboardingHowStep3Title.
+  ///
+  /// In tr, this message translates to:
+  /// **'3. Tekrar et'**
+  String get onboardingHowStep3Title;
+
+  /// No description provided for @onboardingHowStep3Body.
+  ///
+  /// In tr, this message translates to:
+  /// **'Zamanı gelen kelimeler sana sorulur.'**
+  String get onboardingHowStep3Body;
+
+  /// No description provided for @onboardingReminderTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Her gün hatırlatalım mı?'**
+  String get onboardingReminderTitle;
+
+  /// No description provided for @onboardingReminderBody.
+  ///
+  /// In tr, this message translates to:
+  /// **'Tekrarlar zamanında yapılınca kelimeler kalıcı olur.'**
+  String get onboardingReminderBody;
+
+  /// No description provided for @onboardingRemindButton.
+  ///
+  /// In tr, this message translates to:
+  /// **'Hatırlat'**
+  String get onboardingRemindButton;
+
+  /// No description provided for @profileNoAccountTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Hesap yok'**
+  String get profileNoAccountTitle;
+
+  /// No description provided for @profileNoAccountBody.
+  ///
+  /// In tr, this message translates to:
+  /// **'İlerlemen sadece bu telefonda. Hesap açarsan yedeklenir.'**
+  String get profileNoAccountBody;
+
+  /// No description provided for @profileSignedInTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Hesap'**
+  String get profileSignedInTitle;
+
+  /// No description provided for @profileSignedInBody.
+  ///
+  /// In tr, this message translates to:
+  /// **'Giriş yaptın, ilerlemen hesabına kayıtlı.'**
+  String get profileSignedInBody;
+
+  /// No description provided for @profileSignOutButton.
+  ///
+  /// In tr, this message translates to:
+  /// **'Çıkış yap'**
+  String get profileSignOutButton;
+
+  /// No description provided for @profileDeleteAccountButton.
+  ///
+  /// In tr, this message translates to:
+  /// **'Hesabı sil'**
+  String get profileDeleteAccountButton;
+
+  /// No description provided for @profileSignOutConfirmTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Çıkış yapmak istiyor musun?'**
+  String get profileSignOutConfirmTitle;
+
+  /// No description provided for @profileSignOutConfirmBody.
+  ///
+  /// In tr, this message translates to:
+  /// **'Hesabındaki ilerleme bulutta güvende kalır. Bu telefondaki yerel kopya temizlenir.'**
+  String get profileSignOutConfirmBody;
+
+  /// No description provided for @profileUnsyncedWarningTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Bazı cevapların henüz kaydedilmedi'**
+  String get profileUnsyncedWarningTitle;
+
+  /// No description provided for @profileUnsyncedWarningBody.
+  ///
+  /// In tr, this message translates to:
+  /// **'İnternet olmadığı için henüz buluta gitmeyen ilerlemen var. Şimdi çıkarsan bu eşitlenmemiş kayıtlar silinir ve kaybolur.'**
+  String get profileUnsyncedWarningBody;
+
+  /// No description provided for @profileForceSignOutButton.
+  ///
+  /// In tr, this message translates to:
+  /// **'Yine de çık ve sil'**
+  String get profileForceSignOutButton;
+
+  /// No description provided for @profileDeleteConfirmTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Hesabını silmek istiyor musun?'**
+  String get profileDeleteConfirmTitle;
+
+  /// No description provided for @profileDeleteConfirmBody.
+  ///
+  /// In tr, this message translates to:
+  /// **'Buluttaki ve bu telefondaki tüm kelime ilerlemen kalıcı olarak silinir. Aboneliğin varsa mağazadan ayrıca iptal etmen gerekir.'**
+  String get profileDeleteConfirmBody;
+
+  /// No description provided for @profileFreePlanBadge.
+  ///
+  /// In tr, this message translates to:
+  /// **'Ücretsiz plan'**
+  String get profileFreePlanBadge;
+
+  /// No description provided for @profilePremiumBody.
+  ///
+  /// In tr, this message translates to:
+  /// **'Sınırsız yeni kelime, kendi kelimelerinde sınır yok.'**
+  String get profilePremiumBody;
+
+  /// No description provided for @profileUpgradePremiumButton.
+  ///
+  /// In tr, this message translates to:
+  /// **'Premium\'a geç'**
+  String get profileUpgradePremiumButton;
+
+  /// No description provided for @profileSettingSound.
+  ///
+  /// In tr, this message translates to:
+  /// **'Ses'**
+  String get profileSettingSound;
+
+  /// No description provided for @profileSettingReminder.
+  ///
+  /// In tr, this message translates to:
+  /// **'Günlük hatırlatma'**
+  String get profileSettingReminder;
+
+  /// No description provided for @profileSettingDarkTheme.
+  ///
+  /// In tr, this message translates to:
+  /// **'Koyu tema'**
+  String get profileSettingDarkTheme;
+
+  /// No description provided for @downloadAllContentTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Tüm içeriği indir'**
+  String get downloadAllContentTitle;
+
+  /// No description provided for @downloadAllContentSubtitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Tüm ses ve görsel paketlerini telefona indir'**
+  String get downloadAllContentSubtitle;
+
+  /// No description provided for @downloadAllContentDone.
+  ///
+  /// In tr, this message translates to:
+  /// **'Tüm içerik cihazda hazır.'**
+  String get downloadAllContentDone;
+
+  /// No description provided for @downloadAllContentOffline.
+  ///
+  /// In tr, this message translates to:
+  /// **'İndirme için internet bağlantısı gerekli.'**
+  String get downloadAllContentOffline;
 
   /// No description provided for @exercisePlaygroundTitle.
   ///

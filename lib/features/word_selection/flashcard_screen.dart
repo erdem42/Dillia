@@ -1,19 +1,26 @@
+import 'dart:io';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/content_update/content_updater.dart';
 import '../../core/database/content_database.dart';
+import '../../core/database/database_providers.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_theme.dart';
 import '../../core/widgets/photo_slide_switcher.dart';
 import '../../l10n/app_localizations.dart';
 import 'pronunciation_player.dart';
 
-/// Flash kart ekranı (spec bölüm 3, çizim: Flash kart ön & arka).
+/// Flash kart ekranı (spec bölüm 3 & 18, çizim: Flash kart ön & arka).
 ///
 /// - Üstte görsel (emoji, renk veya sayı; soyut kelimede görsel alanı yok).
 /// - Altta İngilizce kelime (okunuş yazısı yok, telaffuz Dinle düğmesiyle).
 /// - Karta dokununca alt alan kayarak çevrilir: Türkçe anlam + örnek cümle.
 /// - Birden fazla kelime verildiğinde kartlar arasında sağa/sola kayarak geçiş
 ///   yapılır (`PageView` + kayma animasyonu).
+/// - Medya paketi eksik/bozuksa yeniden indirmeyi dener; çevrimdışıysa `Dinle`
+///   pasif olur ve uygulama çökmez (P16).
 class FlashcardScreen extends ConsumerStatefulWidget {
   const FlashcardScreen({
     super.key,
@@ -37,6 +44,7 @@ class _FlashcardScreenState extends ConsumerState<FlashcardScreen> {
   late final PageController _pageController;
   late int _currentIndex;
   final Set<int> _flippedIndices = {};
+  final Set<String> _audioUnavailableWordIds = {};
 
   @override
   void initState() {
@@ -65,10 +73,29 @@ class _FlashcardScreenState extends ConsumerState<FlashcardScreen> {
     });
   }
 
+  Future<void> _handleListen(ContentWord activeWord) async {
+    final updater = ref.read(contentUpdaterProvider);
+    if (updater != null && !updater.isWordMediaReady(activeWord.id)) {
+      final redownloaded =
+          await updater.ensureWordPackageDownloaded(activeWord.id);
+      if (!redownloaded) {
+        if (mounted) {
+          setState(() => _audioUnavailableWordIds.add(activeWord.id));
+        }
+        return;
+      }
+    }
+    await ref.read(pronunciationPlayerProvider).speakEnglish(activeWord.en);
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final activeWord = _deck[_currentIndex];
+    final soundEnabled =
+        ref.watch(soundEnabledProvider).asData?.value ?? true;
+    final listenEnabled =
+        soundEnabled && !_audioUnavailableWordIds.contains(activeWord.id);
 
     return Scaffold(
       key: const Key('screen_flashcard'),
@@ -180,9 +207,9 @@ class _FlashcardScreenState extends ConsumerState<FlashcardScreen> {
                         height: 56,
                         child: OutlinedButton.icon(
                           key: const Key('flashcard_listen_button'),
-                          onPressed: () => ref
-                              .read(pronunciationPlayerProvider)
-                              .speakEnglish(activeWord.en),
+                          onPressed: listenEnabled
+                              ? () => _handleListen(activeWord)
+                              : null,
                           icon: const Icon(Icons.volume_up_outlined, size: 20),
                           label: Text(l10n.flashcardListen),
                         ),
@@ -215,6 +242,30 @@ class _VisualBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (gorselTip == 'dosya') {
+      final f = File(gorsel);
+      if (!f.existsSync() || f.lengthSync() == 0) {
+        return const SizedBox.shrink();
+      }
+      return Container(
+        width: double.infinity,
+        decoration: BoxDecoration(
+          color: AppColors.background,
+          borderRadius: BorderRadius.circular(18),
+        ),
+        padding: const EdgeInsets.all(14),
+        alignment: Alignment.center,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(14),
+          child: Image.file(
+            f,
+            fit: BoxFit.contain,
+            errorBuilder: (_, _, _) => const SizedBox.shrink(),
+          ),
+        ),
+      );
+    }
+
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
@@ -241,7 +292,10 @@ class _VisualBox extends StatelessWidget {
           ),
         _ => Text(
             gorsel,
-            style: const TextStyle(fontSize: 84),
+            style: const TextStyle(
+              fontSize: 84,
+              fontFamilyFallback: AppTheme.emojiFontFallback,
+            ),
           ),
       },
     );

@@ -1,3 +1,4 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -5,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'app/app.dart';
+import 'core/auth/crashlytics_reporter.dart';
 import 'core/config/app_config.dart';
 import 'core/config/app_config_provider.dart';
 import 'core/database/content_database_loader.dart';
@@ -21,10 +23,20 @@ Future<void> main() async {
 
   ProviderContainer? container;
 
+  // Firebase yapılandırma dosyası (google-services.json) varsa başlat;
+  // yoksa uygulama offline-first olarak çalışmaya devam eder.
+  var firebaseReady = false;
+  try {
+    await Firebase.initializeApp();
+    firebaseReady = Firebase.apps.isNotEmpty;
+  } catch (_) {}
+
   // Yakalanmamış her hata buraya gelir: kaydedilir, uygulama çökmez,
   // "Bir şey ters gitti" ekranı açılır (bölüm 19).
   GlobalErrorHandler(
-    reporter: const DebugErrorReporter(),
+    reporter: firebaseReady
+        ? CrashlyticsErrorReporter()
+        : const DebugErrorReporter(),
     onUnexpectedError: () =>
         container?.read(unexpectedErrorProvider.notifier).report(),
   ).install();
@@ -34,12 +46,6 @@ Future<void> main() async {
   ErrorWidget.builder =
       (_) => const ColoredBox(color: AppColors.background);
 
-  // Firebase yapılandırma dosyası (google-services.json) varsa başlat;
-  // yoksa uygulama offline-first olarak çalışmaya devam eder.
-  try {
-    await Firebase.initializeApp();
-  } catch (_) {}
-
   final config = await AppConfig.load(rootBundle);
   final supportDir = await getApplicationSupportDirectory();
   final deviceId = await DeviceIdStore(supportDir).getOrCreate();
@@ -47,17 +53,25 @@ Future<void> main() async {
     baseDirectory: supportDir,
     bundle: rootBundle,
   );
-  // P2'de Firebase girişi yok; hesapsız kullanıcı user_local.db ile açılır.
-  final userDbResult = await UserDatabaseManager(supportDir).openForUid(null);
+
+  final currentUid =
+      firebaseReady ? FirebaseAuth.instance.currentUser?.uid : null;
+  final userDbResult =
+      await UserDatabaseManager(supportDir).openForUid(currentUid);
 
   container = ProviderContainer(
     overrides: [
       appConfigProvider.overrideWithValue(config),
+      appSupportDirectoryProvider.overrideWithValue(supportDir),
       deviceIdProvider.overrideWithValue(deviceId),
       contentDatabaseProvider.overrideWithValue(contentDb),
-      userDatabaseProvider.overrideWithValue(userDbResult.database),
+      initialUserDatabaseProvider.overrideWithValue(userDbResult.database),
+      requireOnboardingGateProvider.overrideWithValue(true),
     ],
   );
+  if (currentUid != null) {
+    container.read(activeAccountUidProvider.notifier).setUid(currentUid);
+  }
 
   runApp(
     UncontrolledProviderScope(
