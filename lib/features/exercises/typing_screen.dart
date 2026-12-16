@@ -163,7 +163,7 @@ class _TypingExerciseState extends ConsumerState<TypingExercise> {
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(14),
-                borderSide: const BorderSide(color: AppColors.accent, width: 2),
+                borderSide: BorderSide(color: AppColors.accent, width: 2),
               ),
               disabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(14),
@@ -180,7 +180,7 @@ class _TypingExerciseState extends ConsumerState<TypingExercise> {
               l10n.exerciseTypingEmptyWarning,
               key: const Key('typing_empty_warning'),
               textAlign: TextAlign.center,
-              style: const TextStyle(color: AppColors.wrong),
+              style: TextStyle(color: AppColors.wrong),
             ),
           ],
           if (answered && !isCorrect) ...[
@@ -203,14 +203,14 @@ class _TypingExerciseState extends ConsumerState<TypingExercise> {
                 onPressed: () => ref
                     .read(pronunciationPlayerProvider)
                     .speakEnglish(widget.target.en),
-                icon: const Icon(
+                icon: Icon(
                   Icons.volume_up_outlined,
                   color: AppColors.accentLight,
                   size: 20,
                 ),
                 label: Text(
                   l10n.flashcardListen,
-                  style: const TextStyle(color: AppColors.accentLight),
+                  style: TextStyle(color: AppColors.accentLight),
                 ),
               ),
             ),
@@ -228,7 +228,7 @@ class _TypingExerciseState extends ConsumerState<TypingExercise> {
                       foregroundColor: AppColors.textPrimary,
                       overlayColor: Colors.transparent,
                       splashFactory: NoSplash.splashFactory,
-                      side: const BorderSide(color: AppColors.divider),
+                      side: BorderSide(color: AppColors.divider),
                     ),
                     child: Text(l10n.exerciseDontKnow),
                   ),

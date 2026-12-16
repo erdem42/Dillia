@@ -97,7 +97,7 @@ class _SystemWordsListScreenState extends ConsumerState<SystemWordsListScreen> {
                           ),
                           Text(
                             l10n.learnedProgressBadge(learned, total),
-                            style: const TextStyle(
+                            style: TextStyle(
                               color: AppColors.textSecondary,
                               fontSize: 14,
                             ),
@@ -148,7 +148,7 @@ class _SystemWordsListScreenState extends ConsumerState<SystemWordsListScreen> {
                         clipBehavior: Clip.antiAlias,
                         child: ListView.separated(
                           itemCount: _words.length,
-                          separatorBuilder: (_, _) => const Divider(
+                          separatorBuilder: (_, _) => Divider(
                             height: 1,
                             color: AppColors.divider,
                           ),
@@ -211,7 +211,7 @@ class _SystemWordsListScreenState extends ConsumerState<SystemWordsListScreen> {
                                           const SizedBox(height: 2),
                                           Text(
                                             w.tr,
-                                            style: const TextStyle(
+                                            style: TextStyle(
                                               color: AppColors.textSecondary,
                                               fontSize: 14,
                                             ),
@@ -234,7 +234,7 @@ class _SystemWordsListScreenState extends ConsumerState<SystemWordsListScreen> {
                                         ),
                                         child: Text(
                                           l10n.difficultBadge,
-                                          style: const TextStyle(
+                                          style: TextStyle(
                                             color: AppColors.wrong,
                                             fontSize: 12,
                                             fontWeight: FontWeight.w700,

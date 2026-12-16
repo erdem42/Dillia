@@ -208,7 +208,7 @@ class _OnboardingFlowScreenState extends ConsumerState<OnboardingFlowScreen> {
         Text(
           l10n.onboardingDailyInfo(dailyCount),
           textAlign: TextAlign.center,
-          style: const TextStyle(
+          style: TextStyle(
             color: AppColors.textSecondary,
             fontSize: 16,
             height: 1.4,
@@ -256,7 +256,7 @@ class _OnboardingFlowScreenState extends ConsumerState<OnboardingFlowScreen> {
         const SizedBox(height: 8),
         Text(
           l10n.onboardingLanguageBody,
-          style: const TextStyle(color: AppColors.textSecondary, height: 1.4),
+          style: TextStyle(color: AppColors.textSecondary, height: 1.4),
         ),
         const SizedBox(height: 24),
         Container(
@@ -277,14 +277,14 @@ class _OnboardingFlowScreenState extends ConsumerState<OnboardingFlowScreen> {
                   ),
                 ),
               ),
-              const Icon(Icons.check, color: AppColors.accentLight),
+              Icon(Icons.check, color: AppColors.accentLight),
             ],
           ),
         ),
         const SizedBox(height: 10),
         Text(
           l10n.onboardingOtherLanguagesSoon,
-          style: const TextStyle(color: AppColors.textSecondary, fontSize: 13),
+          style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
         ),
         const Spacer(),
         FilledButton(
@@ -329,7 +329,7 @@ class _OnboardingFlowScreenState extends ConsumerState<OnboardingFlowScreen> {
         Text(
           l10n.onboardingCreateAccountBody,
           textAlign: TextAlign.center,
-          style: const TextStyle(color: AppColors.textSecondary, height: 1.45),
+          style: TextStyle(color: AppColors.textSecondary, height: 1.45),
         ),
         const Spacer(),
         SizedBox(
@@ -342,7 +342,7 @@ class _OnboardingFlowScreenState extends ConsumerState<OnboardingFlowScreen> {
               foregroundColor: AppColors.textPrimary,
               overlayColor: Colors.transparent,
               splashFactory: NoSplash.splashFactory,
-              side: const BorderSide(color: AppColors.divider),
+              side: BorderSide(color: AppColors.divider),
             ),
             child: Text(l10n.onboardingContinueWithGoogle),
           ),
@@ -359,7 +359,7 @@ class _OnboardingFlowScreenState extends ConsumerState<OnboardingFlowScreen> {
           },
           child: Text(
             l10n.actionNotNow,
-            style: const TextStyle(color: AppColors.textSecondary),
+            style: TextStyle(color: AppColors.textSecondary),
           ),
         ),
       ],
@@ -393,7 +393,7 @@ class _OnboardingFlowScreenState extends ConsumerState<OnboardingFlowScreen> {
         Text(
           l10n.onboardingAccountExistsBody,
           textAlign: TextAlign.center,
-          style: const TextStyle(color: AppColors.textSecondary, height: 1.45),
+          style: TextStyle(color: AppColors.textSecondary, height: 1.45),
         ),
         const Spacer(),
         FilledButton(
@@ -410,7 +410,7 @@ class _OnboardingFlowScreenState extends ConsumerState<OnboardingFlowScreen> {
               foregroundColor: AppColors.textPrimary,
               overlayColor: Colors.transparent,
               splashFactory: NoSplash.splashFactory,
-              side: const BorderSide(color: AppColors.divider),
+              side: BorderSide(color: AppColors.divider),
             ),
             child: Text(l10n.onboardingChooseAnotherAccount),
           ),
@@ -452,7 +452,7 @@ class _OnboardingFlowScreenState extends ConsumerState<OnboardingFlowScreen> {
         Text(
           l10n.onboardingWelcomeBackBody,
           textAlign: TextAlign.center,
-          style: const TextStyle(color: AppColors.textSecondary, height: 1.4),
+          style: TextStyle(color: AppColors.textSecondary, height: 1.4),
         ),
         const Spacer(),
         SizedBox(
@@ -465,7 +465,7 @@ class _OnboardingFlowScreenState extends ConsumerState<OnboardingFlowScreen> {
               foregroundColor: AppColors.textPrimary,
               overlayColor: Colors.transparent,
               splashFactory: NoSplash.splashFactory,
-              side: const BorderSide(color: AppColors.divider),
+              side: BorderSide(color: AppColors.divider),
             ),
             child: Text(l10n.onboardingSignInWithGoogle),
           ),
@@ -475,7 +475,7 @@ class _OnboardingFlowScreenState extends ConsumerState<OnboardingFlowScreen> {
           onPressed: () => setState(() => _step = _Step.language),
           child: Text(
             l10n.onboardingNoAccountStartLearn,
-            style: const TextStyle(color: AppColors.textSecondary),
+            style: TextStyle(color: AppColors.textSecondary),
           ),
         ),
       ],
@@ -509,7 +509,7 @@ class _OnboardingFlowScreenState extends ConsumerState<OnboardingFlowScreen> {
         Text(
           l10n.onboardingAccountNotFoundBody,
           textAlign: TextAlign.center,
-          style: const TextStyle(color: AppColors.textSecondary, height: 1.45),
+          style: TextStyle(color: AppColors.textSecondary, height: 1.45),
         ),
         const Spacer(),
         FilledButton(
@@ -525,7 +525,7 @@ class _OnboardingFlowScreenState extends ConsumerState<OnboardingFlowScreen> {
               foregroundColor: AppColors.textPrimary,
               overlayColor: Colors.transparent,
               splashFactory: NoSplash.splashFactory,
-              side: const BorderSide(color: AppColors.divider),
+              side: BorderSide(color: AppColors.divider),
             ),
             child: Text(l10n.onboardingTryAnotherAccount),
           ),
@@ -548,7 +548,7 @@ class _OnboardingFlowScreenState extends ConsumerState<OnboardingFlowScreen> {
           ),
         ),
         const Spacer(),
-        const _CircleHeroIcon(
+        _CircleHeroIcon(
           icon: Icons.cloud_off_outlined,
           iconColor: AppColors.textSecondary,
         ),
@@ -564,7 +564,7 @@ class _OnboardingFlowScreenState extends ConsumerState<OnboardingFlowScreen> {
         Text(
           l10n.offlineAccountBody,
           textAlign: TextAlign.center,
-          style: const TextStyle(color: AppColors.textSecondary, height: 1.45),
+          style: TextStyle(color: AppColors.textSecondary, height: 1.45),
         ),
         const Spacer(),
         SizedBox(
@@ -589,7 +589,7 @@ class _OnboardingFlowScreenState extends ConsumerState<OnboardingFlowScreen> {
           onPressed: _dismissOfflineScreen,
           child: Text(
             l10n.flashcardDone,
-            style: const TextStyle(color: AppColors.textSecondary),
+            style: TextStyle(color: AppColors.textSecondary),
           ),
         ),
       ],
@@ -606,12 +606,12 @@ class _OnboardingFlowScreenState extends ConsumerState<OnboardingFlowScreen> {
           child: Container(
             width: 88,
             height: 88,
-            decoration: const BoxDecoration(
+            decoration: BoxDecoration(
               color: AppColors.card,
               shape: BoxShape.circle,
             ),
             alignment: Alignment.center,
-            child: const SizedBox(
+            child: SizedBox(
               width: 38,
               height: 38,
               child: CircularProgressIndicator(
@@ -631,7 +631,7 @@ class _OnboardingFlowScreenState extends ConsumerState<OnboardingFlowScreen> {
         Text(
           l10n.onboardingLoadingBody,
           textAlign: TextAlign.center,
-          style: const TextStyle(color: AppColors.textSecondary, height: 1.4),
+          style: TextStyle(color: AppColors.textSecondary, height: 1.4),
         ),
       ],
     );
@@ -649,7 +649,7 @@ class _OnboardingFlowScreenState extends ConsumerState<OnboardingFlowScreen> {
             onPressed: () => _finishFlow(enableReminder: false),
             child: Text(
               l10n.actionSkip,
-              style: const TextStyle(color: AppColors.textSecondary),
+              style: TextStyle(color: AppColors.textSecondary),
             ),
           ),
         ),
@@ -703,7 +703,7 @@ class _OnboardingFlowScreenState extends ConsumerState<OnboardingFlowScreen> {
             onPressed: () => _finishFlow(enableReminder: false),
             child: Text(
               l10n.actionSkip,
-              style: const TextStyle(color: AppColors.textSecondary),
+              style: TextStyle(color: AppColors.textSecondary),
             ),
           ),
         ),
@@ -721,7 +721,7 @@ class _OnboardingFlowScreenState extends ConsumerState<OnboardingFlowScreen> {
         Text(
           l10n.onboardingReminderBody,
           textAlign: TextAlign.center,
-          style: const TextStyle(color: AppColors.textSecondary, height: 1.4),
+          style: TextStyle(color: AppColors.textSecondary, height: 1.4),
         ),
         const SizedBox(height: 24),
         Row(
@@ -742,7 +742,7 @@ class _OnboardingFlowScreenState extends ConsumerState<OnboardingFlowScreen> {
         Text(
           l10n.onboardingReminderChangeHint,
           textAlign: TextAlign.center,
-          style: const TextStyle(color: AppColors.textSecondary, fontSize: 13),
+          style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
         ),
         const Spacer(),
         const _PageDots(activeIndex: 1),
@@ -757,7 +757,7 @@ class _OnboardingFlowScreenState extends ConsumerState<OnboardingFlowScreen> {
           onPressed: () => _finishFlow(enableReminder: false),
           child: Text(
             l10n.actionNotNow,
-            style: const TextStyle(color: AppColors.textSecondary),
+            style: TextStyle(color: AppColors.textSecondary),
           ),
         ),
       ],
@@ -809,7 +809,7 @@ class _WelcomeFlashcardHero extends StatelessWidget {
                         borderRadius: BorderRadius.circular(16),
                       ),
                       alignment: Alignment.center,
-                      child: const Icon(
+                      child: Icon(
                         Icons.coffee_outlined,
                         size: 56,
                         color: AppColors.accentLight,
@@ -837,11 +837,11 @@ class _WelcomeFlashcardHero extends StatelessWidget {
 class _CircleHeroIcon extends StatelessWidget {
   const _CircleHeroIcon({
     required this.icon,
-    this.iconColor = AppColors.accentLight,
+    this.iconColor,
   });
 
   final IconData icon;
-  final Color iconColor;
+  final Color? iconColor;
 
   @override
   Widget build(BuildContext context) {
@@ -849,11 +849,15 @@ class _CircleHeroIcon extends StatelessWidget {
       child: Container(
         width: 88,
         height: 88,
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           color: AppColors.card,
           shape: BoxShape.circle,
         ),
-        child: Icon(icon, size: 38, color: iconColor),
+        child: Icon(
+          icon,
+          size: 38,
+          color: iconColor ?? AppColors.accentLight,
+        ),
       ),
     );
   }
@@ -968,7 +972,7 @@ class _HowCard extends StatelessWidget {
                   const SizedBox(height: 4),
                   Text(
                     subtitle,
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: AppColors.textSecondary,
                       height: 1.35,
                     ),

@@ -73,7 +73,7 @@ class _WordDetailScreenState extends ConsumerState<WordDetailScreen> {
             children: [
               ListTile(
                 key: const Key('image_source_gallery'),
-                leading: const Icon(
+                leading: Icon(
                   Icons.photo_library_outlined,
                   color: AppColors.accentLight,
                 ),
@@ -82,7 +82,7 @@ class _WordDetailScreenState extends ConsumerState<WordDetailScreen> {
               ),
               ListTile(
                 key: const Key('image_source_camera'),
-                leading: const Icon(
+                leading: Icon(
                   Icons.photo_camera_outlined,
                   color: AppColors.accentLight,
                 ),
@@ -254,7 +254,7 @@ class _WordDetailScreenState extends ConsumerState<WordDetailScreen> {
                     Text(
                       currentWord.ornekEn!,
                       textAlign: TextAlign.center,
-                      style: const TextStyle(color: AppColors.textSecondary),
+                      style: TextStyle(color: AppColors.textSecondary),
                     ),
                   ],
                   const SizedBox(height: 12),
@@ -269,7 +269,7 @@ class _WordDetailScreenState extends ConsumerState<WordDetailScreen> {
                     ),
                     child: Text(
                       stageLabel,
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: AppColors.textSecondary,
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
@@ -326,7 +326,7 @@ class _WordDetailScreenState extends ConsumerState<WordDetailScreen> {
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              const Icon(
+                              Icon(
                                 Icons.photo_camera_outlined,
                                 color: AppColors.accentLight,
                                 size: 20,
@@ -336,7 +336,7 @@ class _WordDetailScreenState extends ConsumerState<WordDetailScreen> {
                                 hasValidImage
                                     ? l10n.changeImageButton
                                     : l10n.addImageButton,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   color: AppColors.accentLight,
                                   fontWeight: FontWeight.w700,
                                   fontSize: 15,
@@ -387,7 +387,7 @@ class _WordDetailScreenState extends ConsumerState<WordDetailScreen> {
                             currentWord.sesTuru == 'kendi'
                                 ? l10n.myVoiceBadge
                                 : l10n.phoneVoiceBadge,
-                            style: const TextStyle(
+                            style: TextStyle(
                               color: AppColors.accentLight,
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
@@ -481,7 +481,7 @@ class _WordDetailScreenState extends ConsumerState<WordDetailScreen> {
           const SizedBox(height: 14),
           Text(
             l10n.wordDetailMediaHint,
-            style: const TextStyle(color: AppColors.textSecondary, fontSize: 13),
+            style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
           ),
         ],
       ),
@@ -550,7 +550,7 @@ class _VoiceRecordSheetState extends ConsumerState<_VoiceRecordSheet> {
             Text(
               widget.word.en,
               textAlign: TextAlign.center,
-              style: const TextStyle(
+              style: TextStyle(
                 color: AppColors.accentLight,
                 fontSize: 22,
                 fontWeight: FontWeight.w700,
@@ -561,7 +561,7 @@ class _VoiceRecordSheetState extends ConsumerState<_VoiceRecordSheet> {
               Text(
                 _errorText!,
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: AppColors.wrong),
+                style: TextStyle(color: AppColors.wrong),
               ),
               const SizedBox(height: 12),
             ],
@@ -662,7 +662,7 @@ class _AudioOptionBox extends StatelessWidget {
               const SizedBox(height: 2),
               Text(
                 subtitle,
-                style: const TextStyle(
+                style: TextStyle(
                   color: AppColors.textSecondary,
                   fontSize: 13,
                 ),

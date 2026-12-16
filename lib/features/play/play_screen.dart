@@ -62,6 +62,7 @@ class _PlayScreenState extends ConsumerState<PlayScreen> {
   String? _localSelectedDay;
   SpeechStatus _speechStatus = SpeechStatus.unavailable;
   final Set<String> _completedGames = {};
+  bool _showAllDayWords = false;
 
   @override
   void initState() {
@@ -198,7 +199,10 @@ class _PlayScreenState extends ConsumerState<PlayScreen> {
                         ref
                             .read(selectedPlayDayProvider.notifier)
                             .selectDay(d);
-                        setState(() => _localSelectedDay = d);
+                        setState(() {
+                          _localSelectedDay = d;
+                          _showAllDayWords = false;
+                        });
                       },
                     ),
                     const SizedBox(width: 8),
@@ -222,52 +226,68 @@ class _PlayScreenState extends ConsumerState<PlayScreen> {
                                 : l10n.playSampleWordsTitle,
                             style: const TextStyle(
                               fontWeight: FontWeight.w700,
-                              fontSize: 15,
+                              fontSize: 16,
                             ),
                           ),
                         ),
-                        Text(
-                          l10n.systemWordsCount(dayWords.length),
-                          style: const TextStyle(
-                            color: AppColors.textSecondary,
-                            fontSize: 13,
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.accent.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            l10n.systemWordsCount(dayWords.length),
+                            style: TextStyle(
+                              color: AppColors.accentLight,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 12.5,
+                            ),
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 12),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        for (final w in dayWords)
-                          Material(
-                            color: AppColors.background,
-                            shape: const StadiumBorder(),
-                            clipBehavior: Clip.antiAlias,
-                            child: InkWell(
-                              onTap: soundEnabled
-                                  ? () => ref
-                                      .read(pronunciationPlayerProvider)
-                                      .speakEnglish(w.en)
-                                  : null,
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                  vertical: 8,
-                                ),
-                                child: Text(
-                                  w.en,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 14,
-                                  ),
-                                ),
-                              ),
+                    const SizedBox(height: 14),
+                    _DayWordsGrid(
+                      words: _showAllDayWords || dayWords.length <= 6
+                          ? dayWords
+                          : dayWords.take(6).toList(),
+                      soundEnabled: soundEnabled,
+                      onSpeak: (word) => ref
+                          .read(pronunciationPlayerProvider)
+                          .speakEnglish(word.en),
+                    ),
+                    if (dayWords.length > 6) ...[
+                      const SizedBox(height: 10),
+                      Center(
+                        child: TextButton.icon(
+                          key: const Key('play_toggle_all_words_button'),
+                          onPressed: () => setState(
+                            () => _showAllDayWords = !_showAllDayWords,
+                          ),
+                          icon: Icon(
+                            _showAllDayWords
+                                ? Icons.expand_less
+                                : Icons.expand_more,
+                            size: 18,
+                            color: AppColors.accentLight,
+                          ),
+                          label: Text(
+                            _showAllDayWords
+                                ? l10n.playShowFewerWords
+                                : l10n.playShowAllWords(dayWords.length),
+                            style: TextStyle(
+                              color: AppColors.accentLight,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13.5,
                             ),
                           ),
-                      ],
-                    ),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -342,7 +362,7 @@ class _PlayScreenState extends ConsumerState<PlayScreen> {
             const SizedBox(height: 16),
             Text(
               speechReady ? l10n.playFooterReady : l10n.playFooterNoSpeech,
-              style: const TextStyle(
+              style: TextStyle(
                 color: AppColors.textSecondary,
                 fontSize: 13,
                 height: 1.4,
@@ -621,7 +641,7 @@ class _ExamplesPlayPage extends ConsumerWidget {
               ),
               subtitle: w.ornekTr != null ? Text(w.ornekTr!) : null,
               trailing: IconButton(
-                icon: const Icon(
+                icon: Icon(
                   Icons.volume_up_outlined,
                   color: AppColors.accentLight,
                 ),
@@ -632,6 +652,127 @@ class _ExamplesPlayPage extends ConsumerWidget {
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+/// Günün kelimelerini dağınık balonlar yerine eşit genişlikli, hizalı 2 sütunlu
+/// mini kelime kartları halinde çizer (İngilizce + Türkçe + ses ikonu).
+class _DayWordsGrid extends StatelessWidget {
+  const _DayWordsGrid({
+    required this.words,
+    required this.soundEnabled,
+    required this.onSpeak,
+  });
+
+  final List<ContentWord> words;
+  final bool soundEnabled;
+  final void Function(ContentWord word) onSpeak;
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = <Widget>[];
+    for (var i = 0; i < words.length; i += 2) {
+      if (i > 0) {
+        rows.add(const SizedBox(height: 8));
+      }
+      final left = words[i];
+      final right = i + 1 < words.length ? words[i + 1] : null;
+      rows.add(
+        Row(
+          children: [
+            Expanded(
+              child: _DayWordTile(
+                word: left,
+                soundEnabled: soundEnabled,
+                onTap: soundEnabled ? () => onSpeak(left) : null,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: right != null
+                  ? _DayWordTile(
+                      word: right,
+                      soundEnabled: soundEnabled,
+                      onTap: soundEnabled ? () => onSpeak(right) : null,
+                    )
+                  : const SizedBox.shrink(),
+            ),
+          ],
+        ),
+      );
+    }
+    return Column(
+      key: const Key('play_day_words_grid'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: rows,
+    );
+  }
+}
+
+class _DayWordTile extends StatelessWidget {
+  const _DayWordTile({
+    required this.word,
+    required this.soundEnabled,
+    required this.onTap,
+  });
+
+  final ContentWord word;
+  final bool soundEnabled;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: AppColors.background,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: AppColors.divider),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    word.en,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: AppColors.textPrimary,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14.5,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    word.tr,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: AppColors.textSecondary,
+                      fontSize: 12.5,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (soundEnabled) ...[
+              const SizedBox(width: 6),
+              Icon(
+                Icons.volume_up_outlined,
+                size: 17,
+                color: AppColors.accentLight,
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }

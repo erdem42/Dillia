@@ -26,11 +26,11 @@ class UnexpectedErrorScreen extends StatelessWidget {
               Container(
                 width: 88,
                 height: 88,
-                decoration: const BoxDecoration(
+                decoration: BoxDecoration(
                   color: AppColors.card,
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.error_outline,
                   size: 40,
                   color: AppColors.accentLight,

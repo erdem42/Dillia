@@ -112,7 +112,7 @@ class _FlashcardScreenState extends ConsumerState<FlashcardScreen> {
                     IconButton(
                       key: const Key('flashcard_close_button'),
                       onPressed: () => Navigator.of(context).pop(),
-                      icon: const Icon(
+                      icon: Icon(
                         Icons.close,
                         color: AppColors.textPrimary,
                       ),
@@ -121,7 +121,7 @@ class _FlashcardScreenState extends ConsumerState<FlashcardScreen> {
                     if (_deck.length > 1)
                       Text(
                         '${_currentIndex + 1} / ${_deck.length}',
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: AppColors.textSecondary,
                           fontWeight: FontWeight.w600,
                         ),
@@ -335,7 +335,7 @@ class _CardFrontContent extends StatelessWidget {
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(
+            Icon(
               Icons.sync,
               size: 16,
               color: AppColors.textSecondary,
@@ -374,7 +374,7 @@ class _CardBackContent extends StatelessWidget {
         ),
         if (word.ornekEn != null) ...[
           const SizedBox(height: 16),
-          const Divider(height: 1, color: AppColors.divider),
+          Divider(height: 1, color: AppColors.divider),
           const SizedBox(height: 14),
           Text(
             word.ornekEn!,

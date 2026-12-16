@@ -91,6 +91,9 @@ class UserWordsRepository {
     required String tr,
     String? ornekEn,
     String? ornekTr,
+    String? gorselYolu,
+    String? sesYolu,
+    String? sesTuru,
     DateTime? nowUtc,
   }) async {
     final cleanEn = en.trim();
@@ -125,6 +128,9 @@ class UserWordsRepository {
             ornekTr: Value(cleanExTr != null && cleanExTr.isNotEmpty
                 ? cleanExTr
                 : null),
+            gorselYolu: Value(gorselYolu),
+            sesYolu: Value(sesYolu),
+            sesTuru: Value(sesTuru),
             olusturmaZamani: nowMs,
             guncellemeZamani: nowMs,
           ),

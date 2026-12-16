@@ -113,7 +113,7 @@ class _PremiumScreenState extends State<PremiumScreen> {
               Text(
                 l10n.premiumSamplePricesNote,
                 textAlign: TextAlign.center,
-                style: const TextStyle(
+                style: TextStyle(
                   color: AppColors.textSecondary,
                   fontSize: 13,
                 ),
@@ -123,7 +123,7 @@ class _PremiumScreenState extends State<PremiumScreen> {
                 Text(
                   _errorText!,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(color: AppColors.wrong),
+                  style: TextStyle(color: AppColors.wrong),
                 ),
               ],
               const Spacer(),
@@ -141,14 +141,14 @@ class _PremiumScreenState extends State<PremiumScreen> {
                     onPressed: _busy ? null : _handleRestore,
                     child: Text(
                       l10n.premiumRestoreButton,
-                      style: const TextStyle(color: AppColors.textSecondary),
+                      style: TextStyle(color: AppColors.textSecondary),
                     ),
                   ),
                   TextButton(
                     onPressed: () => Navigator.of(context).pop(),
                     child: Text(
                       l10n.actionNotNow,
-                      style: const TextStyle(color: AppColors.textSecondary),
+                      style: TextStyle(color: AppColors.textSecondary),
                     ),
                   ),
                 ],
@@ -169,7 +169,7 @@ class _BenefitRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        const Icon(Icons.check, color: AppColors.accentLight, size: 22),
+        Icon(Icons.check, color: AppColors.accentLight, size: 22),
         const SizedBox(width: 12),
         Expanded(
           child: Text(
@@ -214,7 +214,7 @@ class _PlanCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(title, style: const TextStyle(color: AppColors.textSecondary)),
+            Text(title, style: TextStyle(color: AppColors.textSecondary)),
             const SizedBox(height: 8),
             Text(
               price,

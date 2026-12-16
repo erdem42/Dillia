@@ -166,7 +166,7 @@ class _FirstLearningSessionScreenState
                     key: const Key('session_pause_button'),
                     tooltip: l10n.sessionPauseLater,
                     onPressed: _pauseLater,
-                    icon: const Icon(Icons.close, color: AppColors.textPrimary),
+                    icon: Icon(Icons.close, color: AppColors.textPrimary),
                   ),
                   Expanded(
                     child: Text(

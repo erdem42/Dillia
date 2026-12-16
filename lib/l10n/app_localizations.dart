@@ -1704,6 +1704,90 @@ abstract class AppLocalizations {
   /// In tr, this message translates to:
   /// **'Ayarlara git'**
   String get actionGoToSettings;
+
+  /// No description provided for @actionRemove.
+  ///
+  /// In tr, this message translates to:
+  /// **'Kaldır'**
+  String get actionRemove;
+
+  /// No description provided for @premiumActiveBadge.
+  ///
+  /// In tr, this message translates to:
+  /// **'Aktif'**
+  String get premiumActiveBadge;
+
+  /// No description provided for @profileSettingReminderHour.
+  ///
+  /// In tr, this message translates to:
+  /// **'Hatırlatma saati'**
+  String get profileSettingReminderHour;
+
+  /// No description provided for @profileChooseCustomHour.
+  ///
+  /// In tr, this message translates to:
+  /// **'Saat seç'**
+  String get profileChooseCustomHour;
+
+  /// No description provided for @profileSettingTheme.
+  ///
+  /// In tr, this message translates to:
+  /// **'Tema'**
+  String get profileSettingTheme;
+
+  /// No description provided for @themeDarkName.
+  ///
+  /// In tr, this message translates to:
+  /// **'Koyu'**
+  String get themeDarkName;
+
+  /// No description provided for @themeMidnightName.
+  ///
+  /// In tr, this message translates to:
+  /// **'Gece'**
+  String get themeMidnightName;
+
+  /// No description provided for @themeForestName.
+  ///
+  /// In tr, this message translates to:
+  /// **'Orman'**
+  String get themeForestName;
+
+  /// No description provided for @themeLightName.
+  ///
+  /// In tr, this message translates to:
+  /// **'Açık'**
+  String get themeLightName;
+
+  /// No description provided for @themeCreamName.
+  ///
+  /// In tr, this message translates to:
+  /// **'Krem'**
+  String get themeCreamName;
+
+  /// No description provided for @addWordOptionalMediaTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Görsel ve ses (isteğe bağlı)'**
+  String get addWordOptionalMediaTitle;
+
+  /// No description provided for @addWordEnterEnglishFirstForAudio.
+  ///
+  /// In tr, this message translates to:
+  /// **'Ses eklemek için önce İngilizce kelimeyi yaz.'**
+  String get addWordEnterEnglishFirstForAudio;
+
+  /// No description provided for @playShowAllWords.
+  ///
+  /// In tr, this message translates to:
+  /// **'Tümünü göster ({count})'**
+  String playShowAllWords(int count);
+
+  /// No description provided for @playShowFewerWords.
+  ///
+  /// In tr, this message translates to:
+  /// **'Daha az göster'**
+  String get playShowFewerWords;
 }
 
 class _AppLocalizationsDelegate

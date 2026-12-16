@@ -26,11 +26,11 @@ class NoInternetFirstLaunchScreen extends StatelessWidget {
                 child: Container(
                   width: 88,
                   height: 88,
-                  decoration: const BoxDecoration(
+                  decoration: BoxDecoration(
                     color: AppColors.card,
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.wifi_off,
                     size: 40,
                     color: AppColors.accentLight,

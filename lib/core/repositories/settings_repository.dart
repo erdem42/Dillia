@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import '../config/app_config.dart';
 import '../database/user_database.dart';
+import '../theme/app_colors.dart';
 
 /// Kullanıcı tercihleri ve yerel uygulama durumu (`user.db` `app_settings` tablosu).
 /// Ekranlar veritabanına doğrudan erişmez; bu repository'yi kullanır.
@@ -14,6 +15,7 @@ class SettingsRepository {
   static const String keySoundEnabled = 'ses_acik';
   static const String keyReminderEnabled = 'hatirlatma_acik';
   static const String keyReminderHour = 'hatirlatma_saati';
+  static const String keyThemePreset = 'tema_secimi';
   static const String keyOnboardingDone = 'onboarding_tamam';
   static const String keyKnownSystemWords = 'bilinen_sistem_kelimeleri';
   static const String keyBackupCardDismissedMs = 'yedekle_karti_kapatildi_ms';
@@ -25,6 +27,7 @@ class SettingsRepository {
     keySoundEnabled,
     keyReminderEnabled,
     keyReminderHour,
+    keyThemePreset,
   };
 
   Future<String?> getString(String key) async {
@@ -66,6 +69,12 @@ class SettingsRepository {
 
   Future<void> setReminderHour(String hour) =>
       setString(keyReminderHour, hour);
+
+  Future<AppThemePreset> getThemePreset() async =>
+      AppThemePreset.fromId(await getString(keyThemePreset));
+
+  Future<void> setThemePreset(AppThemePreset preset) =>
+      setString(keyThemePreset, preset.id);
 
   Future<bool> isOnboardingCompleted() async =>
       (await getString(keyOnboardingDone)) == '1';

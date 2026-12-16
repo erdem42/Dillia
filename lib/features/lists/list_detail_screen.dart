@@ -151,7 +151,7 @@ class ListDetailScreen extends ConsumerWidget {
                               activeSummary.learnedWords,
                               activeSummary.totalWords,
                             ),
-                            style: const TextStyle(
+                            style: TextStyle(
                               color: AppColors.textSecondary,
                               fontSize: 14,
                             ),
@@ -192,7 +192,7 @@ class ListDetailScreen extends ConsumerWidget {
                     activeSummary.missingForStudy,
                   ),
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: AppColors.textSecondary,
                     fontSize: 13,
                   ),
@@ -211,7 +211,7 @@ class ListDetailScreen extends ConsumerWidget {
                       return Center(
                         child: Text(
                           l10n.listEmptyWordsText,
-                          style: const TextStyle(color: AppColors.textSecondary),
+                          style: TextStyle(color: AppColors.textSecondary),
                         ),
                       );
                     }
@@ -222,7 +222,7 @@ class ListDetailScreen extends ConsumerWidget {
                           children: [
                             for (var i = 0; i < words.length; i++) ...[
                               if (i > 0)
-                                const Divider(
+                                Divider(
                                   height: 1,
                                   color: AppColors.divider,
                                 ),
@@ -339,7 +339,7 @@ class _WordRow extends StatelessWidget {
                   const SizedBox(height: 2),
                   Text(
                     word.tr,
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: AppColors.textSecondary,
                       fontSize: 14,
                     ),

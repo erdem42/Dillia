@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'app_colors.dart';
 
-/// Koyu tema. v1'de tek tema var.
+/// Çoklu tema üreticisi (Koyu, Gece, Orman, Açık, Krem).
 abstract final class AppTheme {
   static const double cardRadius = 20;
   static const double buttonRadius = 16;
@@ -10,24 +10,29 @@ abstract final class AppTheme {
   static const String emojiFontFamily = 'NotoColorEmoji';
   static const List<String> emojiFontFallback = [emojiFontFamily];
 
-  static ThemeData dark() {
-    const scheme = ColorScheme.dark(
-      primary: AppColors.accent,
-      onPrimary: AppColors.onAccent,
-      secondary: AppColors.accentLight,
-      onSecondary: AppColors.onAccent,
-      surface: AppColors.background,
-      onSurface: AppColors.textPrimary,
-      onSurfaceVariant: AppColors.textSecondary,
-      surfaceContainer: AppColors.card,
-      outline: AppColors.divider,
-      outlineVariant: AppColors.divider,
-      error: AppColors.wrong,
+  static ThemeData dark() => forPreset(AppThemePreset.koyu);
+
+  static ThemeData forPreset(AppThemePreset preset) {
+    final p = AppPalette.forPreset(preset);
+    final brightness = preset.isDark ? Brightness.dark : Brightness.light;
+
+    final scheme = (preset.isDark ? ColorScheme.dark : ColorScheme.light)(
+      primary: p.accent,
+      onPrimary: p.onAccent,
+      secondary: p.accentLight,
+      onSecondary: p.onAccent,
+      surface: p.background,
+      onSurface: p.textPrimary,
+      onSurfaceVariant: p.textSecondary,
+      surfaceContainer: p.card,
+      outline: p.divider,
+      outlineVariant: p.divider,
+      error: p.wrong,
     );
 
     final base = ThemeData(
       useMaterial3: true,
-      brightness: Brightness.dark,
+      brightness: brightness,
       colorScheme: scheme,
       fontFamily: primaryFontFamily,
       splashFactory: NoSplash.splashFactory,
@@ -37,19 +42,16 @@ abstract final class AppTheme {
       focusColor: Colors.transparent,
     );
 
-    // ÖNEMLİ: NotoColorEmoji küresel textTheme fallback'ine konulmaz; çünkü
-    // emoji fontu 0-9 rakamlarını da içerir ve sayıları silik bitmap olarak çizer.
-    // Tüm metin ve sayılar net vektörel Inter fontuyla çizilir.
     final interTextTheme = base.textTheme.apply(
       fontFamily: primaryFontFamily,
-      bodyColor: AppColors.textPrimary,
-      displayColor: AppColors.textPrimary,
+      bodyColor: p.textPrimary,
+      displayColor: p.textPrimary,
     );
 
     return base.copyWith(
-      scaffoldBackgroundColor: AppColors.background,
-      canvasColor: AppColors.background,
-      dividerColor: AppColors.divider,
+      scaffoldBackgroundColor: p.background,
+      canvasColor: p.background,
+      dividerColor: p.divider,
       splashFactory: NoSplash.splashFactory,
       splashColor: Colors.transparent,
       highlightColor: Colors.transparent,
@@ -57,68 +59,71 @@ abstract final class AppTheme {
       focusColor: Colors.transparent,
       textTheme: interTextTheme.copyWith(
         displayLarge: interTextTheme.displayLarge?.copyWith(
-          color: AppColors.textPrimary,
+          color: p.textPrimary,
           fontWeight: FontWeight.w700,
           letterSpacing: -0.5,
         ),
         displayMedium: interTextTheme.displayMedium?.copyWith(
-          color: AppColors.textPrimary,
+          color: p.textPrimary,
           fontWeight: FontWeight.w700,
           letterSpacing: -0.4,
         ),
         displaySmall: interTextTheme.displaySmall?.copyWith(
-          color: AppColors.textPrimary,
+          color: p.textPrimary,
           fontWeight: FontWeight.w700,
           letterSpacing: -0.3,
         ),
         headlineMedium: interTextTheme.headlineMedium?.copyWith(
-          color: AppColors.textPrimary,
+          color: p.textPrimary,
           fontWeight: FontWeight.w700,
           letterSpacing: -0.3,
         ),
         headlineSmall: interTextTheme.headlineSmall?.copyWith(
-          color: AppColors.textPrimary,
+          color: p.textPrimary,
           fontWeight: FontWeight.w700,
           letterSpacing: -0.2,
         ),
         titleLarge: interTextTheme.titleLarge?.copyWith(
-          color: AppColors.textPrimary,
+          color: p.textPrimary,
           fontWeight: FontWeight.w700,
           letterSpacing: -0.2,
         ),
         titleMedium: interTextTheme.titleMedium?.copyWith(
-          color: AppColors.textPrimary,
+          color: p.textPrimary,
           fontWeight: FontWeight.w600,
         ),
         bodyLarge: interTextTheme.bodyLarge?.copyWith(
-          color: AppColors.textPrimary,
+          color: p.textPrimary,
         ),
         bodyMedium: interTextTheme.bodyMedium?.copyWith(
-          color: AppColors.textPrimary,
+          color: p.textPrimary,
         ),
         bodySmall: interTextTheme.bodySmall?.copyWith(
-          color: AppColors.textSecondary,
+          color: p.textSecondary,
         ),
       ),
-      appBarTheme: const AppBarTheme(
-        backgroundColor: AppColors.background,
-        foregroundColor: AppColors.textPrimary,
+      appBarTheme: AppBarTheme(
+        backgroundColor: p.background,
+        foregroundColor: p.textPrimary,
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
       ),
-      cardTheme: const CardThemeData(
-        color: AppColors.card,
+      cardTheme: CardThemeData(
+        color: p.card,
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.all(Radius.circular(cardRadius)),
+          borderRadius: const BorderRadius.all(Radius.circular(cardRadius)),
+          side: preset.isDark
+              ? BorderSide.none
+              : BorderSide(color: p.divider, width: 1),
         ),
       ),
-      bottomNavigationBarTheme: const BottomNavigationBarThemeData(
-        backgroundColor: AppColors.background,
-        selectedItemColor: AppColors.accentLight,
-        unselectedItemColor: AppColors.textSecondary,
+      bottomNavigationBarTheme: BottomNavigationBarThemeData(
+        backgroundColor: p.background,
+        selectedItemColor: p.accentLight,
+        unselectedItemColor: p.textSecondary,
         type: BottomNavigationBarType.fixed,
         elevation: 0,
         showSelectedLabels: false,
@@ -126,8 +131,8 @@ abstract final class AppTheme {
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: AppColors.accent,
-          foregroundColor: AppColors.onAccent,
+          backgroundColor: p.accent,
+          foregroundColor: p.onAccent,
           overlayColor: Colors.transparent,
           splashFactory: NoSplash.splashFactory,
           minimumSize: const Size.fromHeight(56),
@@ -143,10 +148,10 @@ abstract final class AppTheme {
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: AppColors.accentLight,
+          foregroundColor: p.accentLight,
           overlayColor: Colors.transparent,
           splashFactory: NoSplash.splashFactory,
-          side: const BorderSide(color: AppColors.accentLight),
+          side: BorderSide(color: p.accentLight),
           textStyle: const TextStyle(
             fontFamily: primaryFontFamily,
             fontWeight: FontWeight.w700,
@@ -158,7 +163,7 @@ abstract final class AppTheme {
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
-          foregroundColor: AppColors.textSecondary,
+          foregroundColor: p.textSecondary,
           overlayColor: Colors.transparent,
           splashFactory: NoSplash.splashFactory,
           textStyle: const TextStyle(
@@ -183,8 +188,8 @@ abstract final class AppTheme {
       switchTheme: const SwitchThemeData(
         overlayColor: WidgetStatePropertyAll(Colors.transparent),
       ),
-      listTileTheme: const ListTileThemeData(
-        iconColor: AppColors.textSecondary,
+      listTileTheme: ListTileThemeData(
+        iconColor: p.textSecondary,
       ),
     );
   }

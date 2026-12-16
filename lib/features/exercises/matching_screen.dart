@@ -236,7 +236,7 @@ class _MatchTile extends StatelessWidget {
           child: Row(
             children: [
               if (isMatched && !checkmarkTrailing) ...[
-                const Icon(Icons.check, size: 18, color: AppColors.correct),
+                Icon(Icons.check, size: 18, color: AppColors.correct),
                 const SizedBox(width: 8),
               ] else if (!isMatched && showSpeaker) ...[
                 Icon(
@@ -260,7 +260,7 @@ class _MatchTile extends StatelessWidget {
               ),
               if (isMatched && checkmarkTrailing) ...[
                 const SizedBox(width: 8),
-                const Icon(Icons.check, size: 18, color: AppColors.correct),
+                Icon(Icons.check, size: 18, color: AppColors.correct),
               ],
             ],
           ),

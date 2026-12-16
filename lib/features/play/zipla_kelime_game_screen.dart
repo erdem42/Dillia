@@ -508,7 +508,7 @@ class _ZiplaKelimeGameScreenState extends ConsumerState<ZiplaKelimeGameScreen>
                           IconButton(
                             key: const Key('zipla_close_button'),
                             onPressed: () => Navigator.of(context).pop(),
-                            icon: const Icon(
+                            icon: Icon(
                               Icons.close,
                               color: AppColors.textPrimary,
                             ),
@@ -537,7 +537,7 @@ class _ZiplaKelimeGameScreenState extends ConsumerState<ZiplaKelimeGameScreen>
                                 ),
                                 Text(
                                   l10n.ziplaBestLevel(_best),
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 12,
                                     color: AppColors.textSecondary,
                                   ),
@@ -598,7 +598,7 @@ class _ZiplaKelimeGameScreenState extends ConsumerState<ZiplaKelimeGameScreen>
                               _reverse
                                   ? l10n.exerciseWhichTurkish
                                   : l10n.exerciseWhichEnglish,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 14,
                                 color: AppColors.textSecondary,
                               ),
@@ -608,7 +608,7 @@ class _ZiplaKelimeGameScreenState extends ConsumerState<ZiplaKelimeGameScreen>
                               Text(
                                 l10n.ziplaHoldInstruction,
                                 textAlign: TextAlign.center,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 13,
                                   color: AppColors.textSecondary,
                                 ),
@@ -659,7 +659,7 @@ class _ZiplaKelimeGameScreenState extends ConsumerState<ZiplaKelimeGameScreen>
                                       .join(' · '),
                                 ),
                           textAlign: TextAlign.center,
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: AppColors.textSecondary,
                             fontSize: 14,
                           ),
@@ -669,7 +669,7 @@ class _ZiplaKelimeGameScreenState extends ConsumerState<ZiplaKelimeGameScreen>
                           _state == _GameState.won
                               ? l10n.ziplaNextLevelTap
                               : l10n.ziplaRetryTap,
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: AppColors.accentLight,
                             fontWeight: FontWeight.w700,
                           ),

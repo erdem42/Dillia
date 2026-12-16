@@ -12,19 +12,21 @@ import 'package:dillia/core/error/app_failure.dart';
 import 'package:dillia/core/learning/review_session.dart';
 import 'package:dillia/core/learning/word_state.dart';
 import 'package:dillia/core/media/local_media_service.dart';
-import 'package:dillia/core/navigation/navigation_providers.dart';
 import 'package:dillia/core/repositories/first_learning_repository.dart';
 import 'package:dillia/core/repositories/review_repository.dart';
 import 'package:dillia/core/repositories/review_session_repository.dart';
 import 'package:dillia/core/repositories/settings_repository.dart';
 import 'package:dillia/core/repositories/user_words_repository.dart';
 import 'package:dillia/core/sync/sync_service.dart';
+import 'package:dillia/core/theme/app_colors.dart';
 import 'package:dillia/core/theme/app_theme.dart';
+import 'package:dillia/features/add_word/add_word_screen.dart';
 import 'package:dillia/features/exercises/speech_service.dart';
 import 'package:dillia/features/home/home_screen.dart';
 import 'package:dillia/features/lists/list_detail_screen.dart';
 import 'package:dillia/features/lists/lists_screen.dart';
 import 'package:dillia/features/lists/word_detail_screen.dart';
+import 'package:dillia/features/play/play_screen.dart';
 import 'package:dillia/features/profile/profile_screen.dart';
 import 'package:dillia/features/review/review_session_screen.dart';
 import 'package:dillia/features/word_selection/pronunciation_player.dart';
@@ -555,17 +557,164 @@ void main() {
       ).pop();
       await tester.pumpAndSettle();
 
-      // 3. Tarihe gore kelimeler ("4 Aralık") satirina tiklayinca Oyunlar sekmesine gecer.
+      // 3. Listeler ekraninda artik "Tarihe göre kelimeler" gosterilmez.
+      expect(find.text('Tarihe göre kelimeler'), findsNothing);
+    });
+
+    testWidgets(
+        'Kelime ekle ekraninda ayni sayfadan gorsel ve ses eklenip kelimeyle kaydedilir',
+        (tester) async {
+      final tempDir = Directory.systemTemp.createTempSync('dillia_add_media_');
+      final userDb = UserDatabase(NativeDatabase.memory());
+      final fakeMedia = _FakeLocalMediaService(tempDir);
+      addTearDown(() async {
+        await userDb.close();
+        if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+      });
+
+      final container = ProviderContainer.test(
+        overrides: [
+          appConfigProvider.overrideWithValue(config),
+          deviceIdProvider.overrideWithValue('dev-1'),
+          userDatabaseProvider.overrideWithValue(userDb),
+          localMediaServiceProvider.overrideWithValue(fakeMedia),
+          pronunciationPlayerProvider.overrideWithValue(_SilentPlayer()),
+        ],
+      );
+
+      await tester.pumpWidget(
+        _wrapApp(container, const Scaffold(body: AddWordScreen())),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const Key('add_word_en_input')),
+        'apple',
+      );
+      await tester.enterText(
+        find.byKey(const Key('add_word_tr_input')),
+        'elma',
+      );
+
+      // Ayni sayfadan gorsel ekle
+      await tester.ensureVisible(
+        find.byKey(const Key('add_word_image_button')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('add_word_image_button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('add_word_image_gallery')));
+      await tester.pumpAndSettle();
+
+      // Ayni sayfadan telefon sesi (TTS) ekle
+      await tester.ensureVisible(
+        find.byKey(const Key('add_word_tts_voice_button')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('add_word_tts_voice_button')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('add_word_listen_audio_button')),
+        findsOneWidget,
+      );
+
+      // Ekle dugmesine bas -> kelime gorselYolu ve sesYolu ile birlikte kaydedilir
+      await tester.tap(find.byKey(const Key('add_word_submit_button')));
+      await tester.pumpAndSettle();
+
+      final savedWords =
+          await container.read(userWordsRepositoryProvider).getAllActiveWords();
+      expect(savedWords.length, 1);
+      expect(savedWords.first.en, 'apple');
+      expect(savedWords.first.gorselYolu, isNotNull);
+      expect(savedWords.first.sesYolu, isNotNull);
+      expect(savedWords.first.sesTuru, 'tts');
+    });
+
+    testWidgets(
+        'Profil sayfasi: Giris yap butonu, Ucretsiz plan yok, hatirlatma saati, acik ve farkli temalar calisir; Oyunlar 2 sutunlu dizilir',
+        (tester) async {
+      addTearDown(() => AppColors.applyPreset(AppThemePreset.koyu));
+      final contentDb =
+          ContentDatabase.readOnlyFile(File('assets/content/content.db'));
+      final userDb = UserDatabase(NativeDatabase.memory());
+      addTearDown(() async {
+        await contentDb.close();
+        await userDb.close();
+      });
+
+      final container = ProviderContainer.test(
+        overrides: [
+          appConfigProvider.overrideWithValue(config),
+          deviceIdProvider.overrideWithValue('dev-1'),
+          contentDatabaseProvider.overrideWithValue(contentDb),
+          userDatabaseProvider.overrideWithValue(userDb),
+          pronunciationPlayerProvider.overrideWithValue(_SilentPlayer()),
+          speechServiceProvider.overrideWithValue(_UnavailableSpeech()),
+        ],
+      );
+
+      await tester.pumpWidget(_wrapApp(container, const ProfileScreen()));
+      await tester.pumpAndSettle();
+
+      // Hesap olustur yaninda Giris yap dugmesi var; Ucretsiz plan yazisi yok.
+      expect(
+        find.byKey(const Key('profile_create_account_button')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('profile_sign_in_button')), findsOneWidget);
+      expect(find.text('Giriş yap'), findsOneWidget);
+      expect(find.text('Ücretsiz plan'), findsNothing);
+
+      // Gunluk hatirlatma saati secimi (09:00) hem saati kaydeder hem hatirlatmayi acar.
       await tester.scrollUntilVisible(
-        find.byKey(const Key('lists_date_row_2026-12-04')),
+        find.byKey(const Key('profile_reminder_hour_09:00')),
         200,
         scrollable: find.byType(Scrollable).first,
       );
-      expect(find.text('4 Aralık'), findsOneWidget);
-      await tester.tap(find.byKey(const Key('lists_date_row_2026-12-04')));
+      await tester.tap(find.byKey(const Key('profile_reminder_hour_09:00')));
       await tester.pumpAndSettle();
-      expect(container.read(selectedTabProvider), AppTab.play);
-      expect(container.read(selectedPlayDayProvider), '2026-12-04');
+      expect(
+        await container.read(settingsRepositoryProvider).getReminderHour(),
+        '09:00',
+      );
+      expect(
+        await container.read(settingsRepositoryProvider).isReminderEnabled(),
+        isTrue,
+      );
+
+      // Koyu tema anahtarini kapatinca Acik temaya gecer; Krem temasini secince kaydedilir.
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('profile_dark_theme_switch')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(find.byKey(const Key('profile_dark_theme_switch')));
+      await tester.pumpAndSettle();
+      expect(
+        await container.read(settingsRepositoryProvider).getThemePreset(),
+        AppThemePreset.acik,
+      );
+      expect(AppColors.currentPreset.isDark, isFalse);
+
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('theme_chip_krem')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(find.byKey(const Key('theme_chip_krem')));
+      await tester.pumpAndSettle();
+      expect(
+        await container.read(settingsRepositoryProvider).getThemePreset(),
+        AppThemePreset.krem,
+      );
+
+      // Oyunlar ekraninda gunun kelimeleri 2 sutunlu duzenli izgara (play_day_words_grid) ile gosterilir.
+      await tester.pumpWidget(
+        _wrapApp(container, const Scaffold(body: PlayScreen(isTab: true))),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('play_day_words_grid')), findsOneWidget);
     });
   });
 

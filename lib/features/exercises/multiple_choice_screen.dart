@@ -217,13 +217,13 @@ class _OptionRow extends StatelessWidget {
             color: AppColors.card,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
-              side: const BorderSide(color: AppColors.divider),
+              side: BorderSide(color: AppColors.divider),
             ),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
               key: Key('mc_option_audio_${option.id}'),
               onTap: onSpeak,
-              child: const SizedBox(
+              child: SizedBox(
                 width: 56,
                 height: 60,
                 child: Icon(
@@ -287,13 +287,13 @@ class _SpeakerCircleButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: AppColors.card,
-      shape: const CircleBorder(
+      shape: CircleBorder(
         side: BorderSide(color: AppColors.accentLight),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onPressed,
-        child: const SizedBox(
+        child: SizedBox(
           width: 48,
           height: 48,
           child: Icon(

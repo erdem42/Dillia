@@ -82,7 +82,7 @@ class _CreateListScreenState extends ConsumerState<CreateListScreen> {
             children: [
               Text(
                 l10n.listNameHint,
-                style: const TextStyle(
+                style: TextStyle(
                   color: AppColors.textSecondary,
                   fontSize: 14,
                 ),
@@ -93,7 +93,7 @@ class _CreateListScreenState extends ConsumerState<CreateListScreen> {
                 controller: _controller,
                 autofocus: true,
                 onSubmitted: (_) => _submit(),
-                style: const TextStyle(
+                style: TextStyle(
                   color: AppColors.textPrimary,
                   fontSize: 17,
                 ),
@@ -107,19 +107,19 @@ class _CreateListScreenState extends ConsumerState<CreateListScreen> {
                   enabledBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(14),
                     borderSide:
-                        const BorderSide(color: AppColors.accent, width: 1.5),
+                        BorderSide(color: AppColors.accent, width: 1.5),
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(14),
                     borderSide:
-                        const BorderSide(color: AppColors.accent, width: 2),
+                        BorderSide(color: AppColors.accent, width: 2),
                   ),
                 ),
               ),
               const SizedBox(height: 12),
               Text(
                 l10n.newListMinWordsNote(minWords),
-                style: const TextStyle(
+                style: TextStyle(
                   color: AppColors.textSecondary,
                   fontSize: 13.5,
                   height: 1.45,
@@ -129,7 +129,7 @@ class _CreateListScreenState extends ConsumerState<CreateListScreen> {
                 const SizedBox(height: 12),
                 Text(
                   _errorText!,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: AppColors.wrong,
                     fontWeight: FontWeight.w600,
                   ),

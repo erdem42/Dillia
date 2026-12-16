@@ -41,11 +41,11 @@ class QuotaExhaustedScreen extends StatelessWidget {
                 child: Container(
                   width: 88,
                   height: 88,
-                  decoration: const BoxDecoration(
+                  decoration: BoxDecoration(
                     color: AppColors.card,
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.check,
                     size: 40,
                     color: AppColors.accentLight,
@@ -107,7 +107,7 @@ class QuotaExhaustedScreen extends StatelessWidget {
                 onPressed: onContinueTomorrow,
                 child: Text(
                   l10n.continueTomorrowButton,
-                  style: const TextStyle(color: AppColors.textSecondary),
+                  style: TextStyle(color: AppColors.textSecondary),
                 ),
               ),
               const Spacer(),

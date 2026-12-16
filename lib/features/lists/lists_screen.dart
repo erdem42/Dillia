@@ -3,21 +3,18 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/config/app_config_provider.dart';
 import '../../core/database/database_providers.dart';
-import '../../core/navigation/navigation_providers.dart';
-import '../../core/repositories/review_repository.dart';
 import '../../core/repositories/user_words_repository.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/screen_title.dart';
 import '../../l10n/app_localizations.dart';
-import '../play/play_screen.dart';
 import 'create_list_screen.dart';
 import 'list_detail_screen.dart';
 import 'system_words_list_screen.dart';
 
-/// Listeler sekmesi (çizim: ekran çizimleri MVP, sayfa 4, 25 & 29).
-/// - "+ Yeni liste" ve "İlk listeni oluştur" sayfa 25'teki tam ekranı açar.
+/// Listeler sekmesi:
+/// - "+ Yeni liste" ve "İlk listeni oluştur" tam ekran yeni liste sayfasını açar.
 /// - "Sistem kelimeleri" kartı tıklanınca sistem kelimeleri listesini açar.
-/// - "Tarihe göre kelimeler" satırları tıklanınca Oyunlar sekmesini o tarihle açar.
+/// - Kullanıcının oluşturduğu kelime listelerini gösterir.
 class ListsScreen extends ConsumerWidget {
   const ListsScreen({super.key});
 
@@ -39,7 +36,6 @@ class ListsScreen extends ConsumerWidget {
     final stats = ref.watch(homeDashboardStatsProvider).asData?.value;
     final totalSystem = ref.watch(contentWordCountProvider).asData?.value ?? 0;
     final learnedSystem = stats?.learnedSystemCount ?? 0;
-    final dateCounts = ref.watch(_learnedDateCountsProvider).asData?.value ?? {};
 
     return SafeArea(
       key: const Key('screen_lists'),
@@ -111,7 +107,7 @@ class ListsScreen extends ConsumerWidget {
                                             learnedSystem,
                                             totalSystem,
                                           ),
-                                          style: const TextStyle(
+                                          style: TextStyle(
                                             color: AppColors.textSecondary,
                                             fontSize: 13,
                                           ),
@@ -119,7 +115,7 @@ class ListsScreen extends ConsumerWidget {
                                       ],
                                     ),
                                   ),
-                                  const Icon(
+                                  Icon(
                                     Icons.chevron_right,
                                     color: AppColors.textSecondary,
                                   ),
@@ -160,11 +156,11 @@ class ListsScreen extends ConsumerWidget {
                               Container(
                                 width: 68,
                                 height: 68,
-                                decoration: const BoxDecoration(
+                                decoration: BoxDecoration(
                                   color: AppColors.background,
                                   shape: BoxShape.circle,
                                 ),
-                                child: const Icon(
+                                child: Icon(
                                   Icons.format_list_bulleted,
                                   size: 32,
                                   color: AppColors.accentLight,
@@ -182,7 +178,7 @@ class ListsScreen extends ConsumerWidget {
                               Text(
                                 l10n.noListsEmptyBody(minStudyWords),
                                 textAlign: TextAlign.center,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   color: AppColors.textSecondary,
                                   height: 1.4,
                                 ),
@@ -213,23 +209,6 @@ class ListsScreen extends ConsumerWidget {
                         const SizedBox(height: 12),
                       ],
                     ],
-                    if (dateCounts.isNotEmpty) ...[
-                      const SizedBox(height: 14),
-                      Text(
-                        l10n.wordsByDateTitle,
-                        style: const TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      Card(
-                        clipBehavior: Clip.antiAlias,
-                        child: Column(
-                          children: _buildDateRows(ref, l10n, dateCounts),
-                        ),
-                      ),
-                    ],
                   ],
                 ),
               ),
@@ -239,72 +218,7 @@ class ListsScreen extends ConsumerWidget {
       ),
     );
   }
-
-  List<Widget> _buildDateRows(
-    WidgetRef ref,
-    AppLocalizations l10n,
-    Map<String, int> dateCounts,
-  ) {
-    final sortedDays = dateCounts.keys.toList()..sort((a, b) => b.compareTo(a));
-    final widgets = <Widget>[];
-
-    for (var i = 0; i < sortedDays.length; i++) {
-      final day = sortedDays[i];
-      if (i > 0) {
-        widgets.add(const Divider(height: 1, color: AppColors.divider));
-      }
-      widgets.add(
-        InkWell(
-          key: Key('lists_date_row_$day'),
-          onTap: () {
-            ref.read(selectedPlayDayProvider.notifier).selectDay(day);
-            ref.read(selectedTabProvider.notifier).select(AppTab.play);
-          },
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    formatTurkishDayLabel(day, l10n),
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w700,
-                      fontSize: 15,
-                    ),
-                  ),
-                ),
-                Text(
-                  l10n.systemWordsCount(dateCounts[day] ?? 0),
-                  style: const TextStyle(
-                    color: AppColors.textSecondary,
-                    fontSize: 14,
-                  ),
-                ),
-                const SizedBox(width: 6),
-                const Icon(
-                  Icons.chevron_right,
-                  size: 18,
-                  color: AppColors.textSecondary,
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
-    return widgets;
-  }
 }
-
-final _learnedDateCountsProvider = FutureProvider<Map<String, int>>((ref) async {
-  final events = await ref.watch(reviewRepositoryProvider).getAllEvents();
-  final counts = <String, int>{};
-  for (final e in events) {
-    if (e.tur != ReviewEventType.ilkOgrenmeTamam.value) continue;
-    counts[e.yerelGun] = (counts[e.yerelGun] ?? 0) + 1;
-  }
-  return counts;
-});
 
 class _UserListCard extends StatelessWidget {
   const _UserListCard({
@@ -359,7 +273,7 @@ class _UserListCard extends StatelessWidget {
                         const SizedBox(height: 3),
                         Text(
                           subtitle,
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: AppColors.textSecondary,
                             fontSize: 13,
                           ),
@@ -367,7 +281,7 @@ class _UserListCard extends StatelessWidget {
                       ],
                     ),
                   ),
-                  const Icon(
+                  Icon(
                     Icons.chevron_right,
                     color: AppColors.textSecondary,
                   ),

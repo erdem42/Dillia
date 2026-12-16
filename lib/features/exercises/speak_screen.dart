@@ -179,14 +179,14 @@ class _SpeakExerciseState extends ConsumerState<SpeakExercise> {
               onPressed: () => ref
                   .read(pronunciationPlayerProvider)
                   .speakEnglish(widget.promptText),
-              icon: const Icon(
+              icon: Icon(
                 Icons.volume_up_outlined,
                 color: AppColors.accentLight,
                 size: 20,
               ),
               label: Text(
                 l10n.flashcardListen,
-                style: const TextStyle(color: AppColors.accentLight),
+                style: TextStyle(color: AppColors.accentLight),
               ),
             ),
           ),
@@ -329,7 +329,7 @@ class _SpeakExerciseState extends ConsumerState<SpeakExercise> {
                         foregroundColor: AppColors.textPrimary,
                         overlayColor: Colors.transparent,
                         splashFactory: NoSplash.splashFactory,
-                        side: const BorderSide(color: AppColors.divider),
+                        side: BorderSide(color: AppColors.divider),
                       ),
                       child: Text(l10n.exerciseSpeakRetry),
                     ),
@@ -355,7 +355,7 @@ class _SpeakExerciseState extends ConsumerState<SpeakExercise> {
                   foregroundColor: AppColors.textPrimary,
                   overlayColor: Colors.transparent,
                   splashFactory: NoSplash.splashFactory,
-                  side: const BorderSide(color: AppColors.divider),
+                  side: BorderSide(color: AppColors.divider),
                 ),
                 child: Text(l10n.exerciseSpeakSkip),
               ),
@@ -394,7 +394,7 @@ class _SpeakExerciseState extends ConsumerState<SpeakExercise> {
             child: Container(
               width: 96,
               height: 96,
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 color: AppColors.card,
                 shape: BoxShape.circle,
               ),
@@ -433,7 +433,7 @@ class _SpeakExerciseState extends ConsumerState<SpeakExercise> {
                 foregroundColor: AppColors.textPrimary,
                 overlayColor: Colors.transparent,
                 splashFactory: NoSplash.splashFactory,
-                side: const BorderSide(color: AppColors.divider),
+                side: BorderSide(color: AppColors.divider),
               ),
               child: Text(skipLabel),
             ),

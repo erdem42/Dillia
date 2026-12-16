@@ -133,6 +133,42 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     }
   }
 
+  Future<void> _selectThemePreset(AppThemePreset preset) async {
+    AppColors.applyPreset(preset);
+    await ref.read(settingsRepositoryProvider).setThemePreset(preset);
+    ref.invalidate(themePresetProvider);
+  }
+
+  Future<void> _selectReminderHour(String hour) async {
+    final settings = ref.read(settingsRepositoryProvider);
+    await settings.setReminderHour(hour);
+    await settings.setReminderEnabled(true);
+    ref
+      ..invalidate(reminderHourProvider)
+      ..invalidate(reminderEnabledProvider);
+  }
+
+  Future<void> _pickCustomReminderTime(String currentHour) async {
+    final parts = currentHour.split(':');
+    final initialHour = parts.isNotEmpty ? (int.tryParse(parts[0]) ?? 20) : 20;
+    final initialMin = parts.length > 1 ? (int.tryParse(parts[1]) ?? 0) : 0;
+
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(hour: initialHour, minute: initialMin),
+      builder: (ctx, child) {
+        return MediaQuery(
+          data: MediaQuery.of(ctx).copyWith(alwaysUse24HourFormat: true),
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
+    );
+    if (picked == null || !mounted) return;
+    final formatted =
+        '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}';
+    await _selectReminderHour(formatted);
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -143,6 +179,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         ref.watch(soundEnabledProvider).asData?.value ?? true;
     final reminderEnabled =
         ref.watch(reminderEnabledProvider).asData?.value ?? false;
+    final reminderHour =
+        ref.watch(reminderHourProvider).asData?.value ?? '20:00';
+    final currentPreset =
+        ref.watch(themePresetProvider).asData?.value ?? AppColors.currentPreset;
 
     return Scaffold(
       key: const Key('screen_profile'),
@@ -173,39 +213,46 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         const SizedBox(height: 6),
                         Text(
                           l10n.profileNoAccountBody,
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: AppColors.textSecondary,
                             height: 1.4,
                           ),
                         ),
                         const SizedBox(height: 16),
-                        Wrap(
-                          spacing: 12,
-                          runSpacing: 8,
-                          crossAxisAlignment: WrapCrossAlignment.center,
+                        Row(
                           children: [
-                            OutlinedButton(
-                              key: const Key('profile_create_account_button'),
-                              onPressed: () => _openAuthEntry(
-                                OnboardingEntryMode.createAccount,
-                              ),
-                              style: OutlinedButton.styleFrom(
-                                minimumSize: const Size(128, 44),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(14),
+                            Expanded(
+                              child: FilledButton(
+                                key: const Key('profile_create_account_button'),
+                                onPressed: () => _openAuthEntry(
+                                  OnboardingEntryMode.createAccount,
                                 ),
+                                style: FilledButton.styleFrom(
+                                  overlayColor: Colors.transparent,
+                                  splashFactory: NoSplash.splashFactory,
+                                  minimumSize: const Size.fromHeight(46),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                ),
+                                child: Text(l10n.backupCardButton),
                               ),
-                              child: Text(l10n.backupCardButton),
                             ),
-                            TextButton(
-                              key: const Key('profile_sign_in_button'),
-                              onPressed: () =>
-                                  _openAuthEntry(OnboardingEntryMode.signIn),
-                              child: Text(
-                                l10n.onboardingAlreadyHaveAccount,
-                                style: const TextStyle(
-                                  color: AppColors.textSecondary,
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: OutlinedButton(
+                                key: const Key('profile_sign_in_button'),
+                                onPressed: () =>
+                                    _openAuthEntry(OnboardingEntryMode.signIn),
+                                style: OutlinedButton.styleFrom(
+                                  overlayColor: Colors.transparent,
+                                  splashFactory: NoSplash.splashFactory,
+                                  minimumSize: const Size.fromHeight(46),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
                                 ),
+                                child: Text(l10n.onboardingSignInButton),
                               ),
                             ),
                           ],
@@ -225,7 +272,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         const SizedBox(height: 6),
                         Text(
                           l10n.profileSignedInBody,
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: AppColors.textSecondary,
                             height: 1.4,
                           ),
@@ -250,7 +297,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                               onPressed: _handleDeleteAccount,
                               child: Text(
                                 l10n.profileDeleteAccountButton,
-                                style: const TextStyle(color: AppColors.wrong),
+                                style: TextStyle(color: AppColors.wrong),
                               ),
                             ),
                           ],
@@ -279,32 +326,31 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           ),
                         ),
                       ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 5,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF3E4229),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Text(
-                          isPremium
-                              ? l10n.premiumTitle
-                              : l10n.profileFreePlanBadge,
-                          style: const TextStyle(
-                            color: Color(0xFFD9C766),
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
+                      if (isPremium)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.accent.withValues(alpha: 0.18),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(
+                            l10n.premiumActiveBadge,
+                            style: TextStyle(
+                              color: AppColors.accentLight,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
-                      ),
                     ],
                   ),
                   const SizedBox(height: 6),
                   Text(
                     l10n.profilePremiumBody,
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: AppColors.textSecondary,
                       height: 1.4,
                     ),
@@ -353,12 +399,19 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     ref.invalidate(soundEnabledProvider);
                   },
                 ),
-                const Divider(height: 1, color: AppColors.divider),
+                Divider(height: 1, color: AppColors.divider),
                 SwitchListTile(
                   key: const Key('profile_reminder_switch'),
                   title: Text(
                     l10n.profileSettingReminder,
                     style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  subtitle: Text(
+                    '${l10n.profileSettingReminderHour}: $reminderHour',
+                    style: TextStyle(
+                      color: AppColors.textSecondary,
+                      fontSize: 13,
+                    ),
                   ),
                   activeTrackColor: AppColors.accent,
                   activeThumbColor: AppColors.onAccent,
@@ -370,19 +423,88 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     ref.invalidate(reminderEnabledProvider);
                   },
                 ),
-                const Divider(height: 1, color: AppColors.divider),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final presetHour in const ['09:00', '13:00', '20:00'])
+                        _ReminderHourChip(
+                          key: Key('profile_reminder_hour_$presetHour'),
+                          label: presetHour,
+                          selected:
+                              reminderEnabled && reminderHour == presetHour,
+                          onTap: () => _selectReminderHour(presetHour),
+                        ),
+                      _ReminderHourChip(
+                        key: const Key('profile_reminder_custom_hour'),
+                        label: !const ['09:00', '13:00', '20:00']
+                                .contains(reminderHour)
+                            ? reminderHour
+                            : l10n.profileChooseCustomHour,
+                        icon: Icons.access_time,
+                        selected: reminderEnabled &&
+                            !const ['09:00', '13:00', '20:00']
+                                .contains(reminderHour),
+                        onTap: () => _pickCustomReminderTime(reminderHour),
+                      ),
+                    ],
+                  ),
+                ),
+                Divider(height: 1, color: AppColors.divider),
                 SwitchListTile(
+                  key: const Key('profile_dark_theme_switch'),
                   title: Text(
                     l10n.profileSettingDarkTheme,
                     style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                   activeTrackColor: AppColors.accent,
                   activeThumbColor: AppColors.onAccent,
-                  value: true,
-                  // v1'de tek tema vardır; çizimde aktif turkuaz görünmesi için açık tutulur.
-                  onChanged: (_) {},
+                  value: currentPreset.isDark,
+                  onChanged: (wantDark) => _selectThemePreset(
+                    wantDark ? AppThemePreset.koyu : AppThemePreset.acik,
+                  ),
                 ),
-                const Divider(height: 1, color: AppColors.divider),
+                Padding(
+                  key: const Key('profile_theme_selector'),
+                  padding: const EdgeInsets.fromLTRB(16, 2, 16, 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        l10n.profileSettingTheme,
+                        style: TextStyle(
+                          color: AppColors.textSecondary,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final (preset, label) in [
+                            (AppThemePreset.koyu, l10n.themeDarkName),
+                            (AppThemePreset.gece, l10n.themeMidnightName),
+                            (AppThemePreset.orman, l10n.themeForestName),
+                            (AppThemePreset.acik, l10n.themeLightName),
+                            (AppThemePreset.krem, l10n.themeCreamName),
+                          ])
+                            _ThemePresetChip(
+                              key: Key('theme_chip_${preset.id}'),
+                              preset: preset,
+                              label: label,
+                              selected: currentPreset == preset,
+                              onTap: () => _selectThemePreset(preset),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                Divider(height: 1, color: AppColors.divider),
                 ListTile(
                   key: const Key('profile_download_all_content_tile'),
                   title: Text(
@@ -391,7 +513,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   ),
                   subtitle: Text(
                     _downloadFeedback ?? l10n.downloadAllContentSubtitle,
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: AppColors.textSecondary,
                       fontSize: 13,
                     ),
@@ -402,7 +524,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           height: 22,
                           child: CircularProgressIndicator(strokeWidth: 2.2),
                         )
-                      : const Icon(
+                      : Icon(
                           Icons.download_outlined,
                           color: AppColors.accentLight,
                         ),
@@ -423,7 +545,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               ),
               child: Text(
                 l10n.exercisePlaygroundOpen,
-                style: const TextStyle(color: AppColors.textSecondary),
+                style: TextStyle(color: AppColors.textSecondary),
               ),
             ),
           ],
@@ -469,7 +591,7 @@ class _FullScreenConfirmPage extends StatelessWidget {
                 child: Container(
                   width: 88,
                   height: 88,
-                  decoration: const BoxDecoration(
+                  decoration: BoxDecoration(
                     color: AppColors.card,
                     shape: BoxShape.circle,
                   ),
@@ -488,7 +610,7 @@ class _FullScreenConfirmPage extends StatelessWidget {
               Text(
                 body,
                 textAlign: TextAlign.center,
-                style: const TextStyle(
+                style: TextStyle(
                   color: AppColors.textSecondary,
                   fontSize: 16,
                   height: 1.45,
@@ -515,7 +637,7 @@ class _FullScreenConfirmPage extends StatelessWidget {
                     foregroundColor: AppColors.textPrimary,
                     overlayColor: Colors.transparent,
                     splashFactory: NoSplash.splashFactory,
-                    side: const BorderSide(color: AppColors.divider),
+                    side: BorderSide(color: AppColors.divider),
                   ),
                   child: Text(cancelLabel),
                 ),
@@ -549,7 +671,7 @@ class _UnsyncedSignOutPage extends StatelessWidget {
                 child: Container(
                   width: 88,
                   height: 88,
-                  decoration: const BoxDecoration(
+                  decoration: BoxDecoration(
                     color: AppColors.card,
                     shape: BoxShape.circle,
                   ),
@@ -572,7 +694,7 @@ class _UnsyncedSignOutPage extends StatelessWidget {
               Text(
                 l10n.profileUnsyncedWarningBody,
                 textAlign: TextAlign.center,
-                style: const TextStyle(
+                style: TextStyle(
                   color: AppColors.textSecondary,
                   fontSize: 16,
                   height: 1.45,
@@ -596,7 +718,7 @@ class _UnsyncedSignOutPage extends StatelessWidget {
                     foregroundColor: AppColors.wrong,
                     overlayColor: Colors.transparent,
                     splashFactory: NoSplash.splashFactory,
-                    side: const BorderSide(color: AppColors.wrong),
+                    side: BorderSide(color: AppColors.wrong),
                   ),
                   child: Text(l10n.profileForceSignOutButton),
                 ),
@@ -612,13 +734,130 @@ class _UnsyncedSignOutPage extends StatelessWidget {
                     foregroundColor: AppColors.textPrimary,
                     overlayColor: Colors.transparent,
                     splashFactory: NoSplash.splashFactory,
-                    side: const BorderSide(color: AppColors.divider),
+                    side: BorderSide(color: AppColors.divider),
                   ),
                   child: Text(l10n.actionCancel),
                 ),
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ReminderHourChip extends StatelessWidget {
+  const _ReminderHourChip({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.icon,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+        decoration: BoxDecoration(
+          color: selected
+              ? AppColors.accent.withValues(alpha: 0.18)
+              : AppColors.background,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: selected ? AppColors.accent : AppColors.divider,
+            width: selected ? 1.6 : 1,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (icon != null) ...[
+              Icon(
+                icon,
+                size: 15,
+                color: selected ? AppColors.accentLight : AppColors.textSecondary,
+              ),
+              const SizedBox(width: 5),
+            ],
+            Text(
+              label,
+              style: TextStyle(
+                color: selected ? AppColors.accentLight : AppColors.textPrimary,
+                fontWeight: FontWeight.w700,
+                fontSize: 13.5,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ThemePresetChip extends StatelessWidget {
+  const _ThemePresetChip({
+    super.key,
+    required this.preset,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final AppThemePreset preset;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.forPreset(preset);
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        decoration: BoxDecoration(
+          color: selected
+              ? AppColors.accent.withValues(alpha: 0.16)
+              : AppColors.background,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: selected ? AppColors.accent : AppColors.divider,
+            width: selected ? 1.8 : 1,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 18,
+              height: 18,
+              decoration: BoxDecoration(
+                color: p.background,
+                shape: BoxShape.circle,
+                border: Border.all(color: p.accent, width: 3),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              label,
+              style: TextStyle(
+                color: selected ? AppColors.accentLight : AppColors.textPrimary,
+                fontWeight: FontWeight.w700,
+                fontSize: 13.5,
+              ),
+            ),
+          ],
         ),
       ),
     );

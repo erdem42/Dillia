@@ -459,5 +459,27 @@
   "errorPurchaseFailed": "Satın alma tamamlanamadı.",
 
   "actionRetry": "Tekrar dene",
-  "actionGoToSettings": "Ayarlara git"
+  "actionGoToSettings": "Ayarlara git",
+  "actionRemove": "Kaldır",
+
+  "premiumActiveBadge": "Aktif",
+  "profileSettingReminderHour": "Hatırlatma saati",
+  "profileChooseCustomHour": "Saat seç",
+  "profileSettingTheme": "Tema",
+  "themeDarkName": "Koyu",
+  "themeMidnightName": "Gece",
+  "themeForestName": "Orman",
+  "themeLightName": "Açık",
+  "themeCreamName": "Krem",
+
+  "addWordOptionalMediaTitle": "Görsel ve ses (isteğe bağlı)",
+  "addWordEnterEnglishFirstForAudio": "Ses eklemek için önce İngilizce kelimeyi yaz.",
+
+  "playShowAllWords": "Tümünü göster ({count})",
+  "@playShowAllWords": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "playShowFewerWords": "Daha az göster"
 }

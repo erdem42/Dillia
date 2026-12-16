@@ -31,7 +31,7 @@ class AppShell extends ConsumerWidget {
       bottomNavigationBar: ColoredBox(
         color: AppColors.background,
         child: DecoratedBox(
-          decoration: const BoxDecoration(
+          decoration: BoxDecoration(
             border: Border(top: BorderSide(color: AppColors.divider)),
           ),
           child: SafeArea(

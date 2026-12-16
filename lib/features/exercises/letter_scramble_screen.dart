@@ -105,7 +105,7 @@ class _LetterScrambleExerciseState
                 const SizedBox(width: 12),
                 Material(
                   color: AppColors.card,
-                  shape: const CircleBorder(
+                  shape: CircleBorder(
                     side: BorderSide(color: AppColors.accentLight),
                   ),
                   clipBehavior: Clip.antiAlias,
@@ -114,7 +114,7 @@ class _LetterScrambleExerciseState
                     onTap: () => ref
                         .read(pronunciationPlayerProvider)
                         .speakEnglish(widget.target.en),
-                    child: const SizedBox(
+                    child: SizedBox(
                       width: 48,
                       height: 48,
                       child: Icon(
@@ -239,7 +239,7 @@ class _BankTile extends StatelessWidget {
       color: AppColors.card,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        side: const BorderSide(color: AppColors.divider),
+        side: BorderSide(color: AppColors.divider),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(

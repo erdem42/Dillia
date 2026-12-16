@@ -16,6 +16,7 @@ import '../repositories/settings_repository.dart';
 import '../repositories/user_words_repository.dart';
 import '../sync/firestore_cloud_sync_store.dart';
 import '../sync/sync_service.dart';
+import '../theme/app_colors.dart';
 import 'content_database.dart';
 import 'user_database.dart';
 import 'user_database_manager.dart';
@@ -170,6 +171,14 @@ final soundEnabledProvider = FutureProvider<bool>(
 
 final reminderEnabledProvider = FutureProvider<bool>(
   (ref) => ref.watch(settingsRepositoryProvider).isReminderEnabled(),
+);
+
+final reminderHourProvider = FutureProvider<String>(
+  (ref) => ref.watch(settingsRepositoryProvider).getReminderHour(),
+);
+
+final themePresetProvider = FutureProvider<AppThemePreset>(
+  (ref) => ref.watch(settingsRepositoryProvider).getThemePreset(),
 );
 
 final onboardingCompletedProvider = FutureProvider<bool>(

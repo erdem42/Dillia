@@ -147,7 +147,7 @@ class HomeScreen extends ConsumerWidget {
                 padding: const EdgeInsets.all(16),
                 child: Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.play_circle_outline,
                       color: AppColors.accentLight,
                       size: 28,
@@ -244,7 +244,7 @@ class HomeScreen extends ConsumerWidget {
                           const SizedBox(height: 4),
                           Text(
                             l10n.backupCardBody,
-                            style: const TextStyle(
+                            style: TextStyle(
                               color: AppColors.textSecondary,
                               fontSize: 13,
                               height: 1.35,
@@ -290,7 +290,7 @@ class HomeScreen extends ConsumerWidget {
                             .dismissBackupCard();
                         ref.invalidate(_showBackupCardProvider);
                       },
-                      icon: const Icon(
+                      icon: Icon(
                         Icons.close,
                         size: 20,
                         color: AppColors.textSecondary,
@@ -337,7 +337,7 @@ class HomeScreen extends ConsumerWidget {
                             loading: () => '—',
                             error: (_, _) => '—',
                           ),
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: AppColors.textSecondary,
                             fontSize: 14,
                             fontWeight: FontWeight.w600,
@@ -365,8 +365,17 @@ class HomeScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 14),
 
-          // 2. Yeni kelimeler kartı (hak noktaları + Sistem + Kendi kelimelerim)
+          // 2. Yeni kelimeler kartı — Turkuaz ton ve ikon rozetiyle ayrışır
           Card(
+            key: const Key('home_new_words_card'),
+            color: AppColors.newWordsSurface,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+              side: BorderSide(
+                color: AppColors.accent.withValues(alpha: 0.45),
+                width: 1.3,
+              ),
+            ),
             child: Padding(
               padding: const EdgeInsets.all(18),
               child: Column(
@@ -374,12 +383,27 @@ class HomeScreen extends ConsumerWidget {
                 children: [
                   Row(
                     children: [
+                      Container(
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(
+                          color: AppColors.accent.withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Icon(
+                          Icons.auto_awesome_outlined,
+                          size: 18,
+                          color: AppColors.accentLight,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
                       Expanded(
                         child: Text(
                           l10n.newWordsSectionTitle,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 17,
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.accentLight,
                           ),
                         ),
                       ),
@@ -407,7 +431,7 @@ class HomeScreen extends ConsumerWidget {
                       Text(
                         quotaText,
                         key: const Key('home_quota_badge'),
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: AppColors.textSecondary,
                           fontSize: 13.5,
                           fontWeight: FontWeight.w600,
@@ -415,7 +439,7 @@ class HomeScreen extends ConsumerWidget {
                       ),
                     ],
                   ),
-                  const Padding(
+                  Padding(
                     padding: EdgeInsets.symmetric(vertical: 14),
                     child: Divider(height: 1, color: AppColors.divider),
                   ),
@@ -435,7 +459,7 @@ class HomeScreen extends ConsumerWidget {
                             const SizedBox(height: 2),
                             Text(
                               l10n.todayGroupCount(remainingQuota),
-                              style: const TextStyle(
+                              style: TextStyle(
                                 color: AppColors.textSecondary,
                                 fontSize: 13,
                               ),
@@ -472,7 +496,7 @@ class HomeScreen extends ConsumerWidget {
                       ),
                     ],
                   ),
-                  const Padding(
+                  Padding(
                     padding: EdgeInsets.symmetric(vertical: 14),
                     child: Divider(height: 1, color: AppColors.divider),
                   ),
@@ -494,7 +518,7 @@ class HomeScreen extends ConsumerWidget {
                               pendingOwnNew > 0
                                   ? l10n.ownWordsPendingCount(pendingOwnNew)
                                   : l10n.noWordsYet,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 color: AppColors.textSecondary,
                                 fontSize: 13,
                               ),
@@ -527,23 +551,76 @@ class HomeScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 14),
 
-          // 3. Tekrar kartı (çizim sayfa 1 & 30)
+          // 3. Tekrar kartı — Kehribar/altın ton, çerçeve ve ikon rozetiyle Yeni kelimelerden net ayrışır
           Card(
+            key: const Key('home_review_card'),
+            color: AppColors.reviewSurface,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+              side: BorderSide(
+                color: AppColors.reviewAccent.withValues(alpha: 0.45),
+                width: 1.3,
+              ),
+            ),
             child: Padding(
               padding: const EdgeInsets.all(18),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(
-                    l10n.reviewSectionTitle,
-                    style: const TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w700,
-                    ),
+                  Row(
+                    children: [
+                      Container(
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(
+                          color: AppColors.reviewAccent.withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Icon(
+                          Icons.replay_rounded,
+                          size: 19,
+                          color: AppColors.reviewAccent,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          l10n.reviewSectionTitle,
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.reviewAccent,
+                          ),
+                        ),
+                      ),
+                      if (dueSystem + dueOwn > 0)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color:
+                                AppColors.reviewAccent.withValues(alpha: 0.18),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            l10n.dueWordsCount(dueSystem + dueOwn),
+                            style: TextStyle(
+                              color: AppColors.reviewAccent,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
-                  const Padding(
+                  Padding(
                     padding: EdgeInsets.symmetric(vertical: 14),
-                    child: Divider(height: 1, color: AppColors.divider),
+                    child: Divider(
+                      height: 1,
+                      color: AppColors.reviewAccent.withValues(alpha: 0.24),
+                    ),
                   ),
                   Row(
                     children: [
@@ -565,7 +642,7 @@ class HomeScreen extends ConsumerWidget {
                                   : (learnedSystem > 0
                                       ? l10n.noDueWordsNow
                                       : l10n.learnFewWordsFirst),
-                              style: const TextStyle(
+                              style: TextStyle(
                                 color: AppColors.textSecondary,
                                 fontSize: 13,
                               ),
@@ -576,6 +653,7 @@ class HomeScreen extends ConsumerWidget {
                       _PassiveAwareOutlinedButton(
                         buttonKey: const Key('home_review_system_button'),
                         label: l10n.actionReview,
+                        activeColor: AppColors.reviewAccent,
                         onPressed: dueSystem > 0
                             ? () async {
                                 final words = await _loadWordsForSource(
@@ -608,9 +686,12 @@ class HomeScreen extends ConsumerWidget {
                       ),
                     ],
                   ),
-                  const Padding(
+                  Padding(
                     padding: EdgeInsets.symmetric(vertical: 14),
-                    child: Divider(height: 1, color: AppColors.divider),
+                    child: Divider(
+                      height: 1,
+                      color: AppColors.reviewAccent.withValues(alpha: 0.24),
+                    ),
                   ),
                   Row(
                     children: [
@@ -630,7 +711,7 @@ class HomeScreen extends ConsumerWidget {
                               dueOwn > 0
                                   ? l10n.dueWordsCount(dueOwn)
                                   : l10n.noWordsYet,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 color: AppColors.textSecondary,
                                 fontSize: 13,
                               ),
@@ -641,6 +722,7 @@ class HomeScreen extends ConsumerWidget {
                       _PassiveAwareOutlinedButton(
                         buttonKey: const Key('home_review_own_button'),
                         label: l10n.actionReview,
+                        activeColor: AppColors.reviewAccent,
                         onPressed: dueOwn > 0
                             ? () async {
                                 final words = await _loadWordsForSource(
@@ -688,15 +770,18 @@ class _PassiveAwareOutlinedButton extends StatelessWidget {
     this.buttonKey,
     required this.label,
     required this.onPressed,
+    this.activeColor,
   });
 
   final Key? buttonKey;
   final String label;
   final VoidCallback? onPressed;
+  final Color? activeColor;
 
   @override
   Widget build(BuildContext context) {
     final enabled = onPressed != null;
+    final accent = activeColor ?? AppColors.accentLight;
     return OutlinedButton(
       key: buttonKey,
       onPressed: onPressed,
@@ -705,13 +790,10 @@ class _PassiveAwareOutlinedButton extends StatelessWidget {
         splashFactory: NoSplash.splashFactory,
         minimumSize: const Size(104, 44),
         padding: const EdgeInsets.symmetric(horizontal: 16),
-        foregroundColor:
-            enabled ? AppColors.accentLight : AppColors.textSecondary,
+        foregroundColor: enabled ? accent : AppColors.textSecondary,
         disabledForegroundColor: AppColors.textSecondary.withValues(alpha: 0.5),
         side: BorderSide(
-          color: enabled
-              ? AppColors.accentLight
-              : AppColors.divider.withValues(alpha: 0.7),
+          color: enabled ? accent : AppColors.divider.withValues(alpha: 0.7),
         ),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(14),
@@ -734,14 +816,14 @@ class _ProfileButton extends StatelessWidget {
       message: tooltip,
       child: Material(
         color: AppColors.card,
-        shape: const CircleBorder(
+        shape: CircleBorder(
           side: BorderSide(color: AppColors.divider),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           key: const Key('profile_button'),
           onTap: onPressed,
-          child: const SizedBox(
+          child: SizedBox(
             width: 48,
             height: 48,
             child: Icon(Icons.person_outline, color: AppColors.textPrimary),

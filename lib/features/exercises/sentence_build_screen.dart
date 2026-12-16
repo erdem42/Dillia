@@ -131,7 +131,7 @@ class _SentenceBuildExerciseState extends ConsumerState<SentenceBuildExercise> {
                     key: Key('sentence_placed_$i'),
                     label: Text(_bank[_selectedIndices[i]]),
                     backgroundColor: AppColors.background,
-                    side: const BorderSide(color: AppColors.accentLight),
+                    side: BorderSide(color: AppColors.accentLight),
                     onPressed: answered ? null : () => _remove(i),
                   ),
               ],
@@ -212,7 +212,7 @@ class _WordChip extends StatelessWidget {
       color: AppColors.card,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        side: const BorderSide(color: AppColors.divider),
+        side: BorderSide(color: AppColors.divider),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -221,7 +221,7 @@ class _WordChip extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           child: Text(
             word,
-            style: const TextStyle(
+            style: TextStyle(
               color: AppColors.textPrimary,
               fontSize: 16,
               fontWeight: FontWeight.w700,

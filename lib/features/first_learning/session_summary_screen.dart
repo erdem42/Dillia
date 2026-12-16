@@ -50,11 +50,11 @@ class SessionSummaryScreen extends ConsumerWidget {
                 child: Container(
                   width: 88,
                   height: 88,
-                  decoration: const BoxDecoration(
+                  decoration: BoxDecoration(
                     color: AppColors.card,
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.check,
                     size: 40,
                     color: AppColors.accentLight,
@@ -116,7 +116,7 @@ class SessionSummaryScreen extends ConsumerWidget {
                 child: Text(
                   l10n.sessionSummaryTomorrowDue(effectiveTomorrow),
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: AppColors.textPrimary,
                     fontWeight: FontWeight.w600,
                   ),

@@ -44,7 +44,7 @@ Future<void> main() async {
   // Bozulan parçanın yerine kırmızı hata kutusu değil, sade zemin çizilir.
   // Tam ekran hata sayfasını AppErrorBoundary gösterir.
   ErrorWidget.builder =
-      (_) => const ColoredBox(color: AppColors.background);
+      (_) => ColoredBox(color: AppColors.background);
 
   final config = await AppConfig.load(rootBundle);
   final supportDir = await getApplicationSupportDirectory();

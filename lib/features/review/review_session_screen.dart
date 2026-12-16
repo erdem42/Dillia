@@ -299,7 +299,7 @@ class _ReviewSessionScreenState extends ConsumerState<ReviewSessionScreen> {
         ),
         title: Text(
           exerciseHeaderTitle(),
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 15,
             fontWeight: FontWeight.w700,
             color: AppColors.textSecondary,
@@ -312,7 +312,7 @@ class _ReviewSessionScreenState extends ConsumerState<ReviewSessionScreen> {
             child: Center(
               child: Text(
                 '$stepDisplay / ${_session.totalOriginalCount}',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 13,
                   color: AppColors.textSecondary,
                   fontWeight: FontWeight.w600,
@@ -341,7 +341,7 @@ class _ReviewSessionScreenState extends ConsumerState<ReviewSessionScreen> {
                     Expanded(
                       child: Text(
                         _saveErrorMessage!,
-                        style: const TextStyle(color: AppColors.wrong),
+                        style: TextStyle(color: AppColors.wrong),
                       ),
                     ),
                     if (_failedSubmission != null)

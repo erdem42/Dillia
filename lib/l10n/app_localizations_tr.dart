@@ -911,4 +911,49 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get actionGoToSettings => 'Ayarlara git';
+
+  @override
+  String get actionRemove => 'Kaldır';
+
+  @override
+  String get premiumActiveBadge => 'Aktif';
+
+  @override
+  String get profileSettingReminderHour => 'Hatırlatma saati';
+
+  @override
+  String get profileChooseCustomHour => 'Saat seç';
+
+  @override
+  String get profileSettingTheme => 'Tema';
+
+  @override
+  String get themeDarkName => 'Koyu';
+
+  @override
+  String get themeMidnightName => 'Gece';
+
+  @override
+  String get themeForestName => 'Orman';
+
+  @override
+  String get themeLightName => 'Açık';
+
+  @override
+  String get themeCreamName => 'Krem';
+
+  @override
+  String get addWordOptionalMediaTitle => 'Görsel ve ses (isteğe bağlı)';
+
+  @override
+  String get addWordEnterEnglishFirstForAudio =>
+      'Ses eklemek için önce İngilizce kelimeyi yaz.';
+
+  @override
+  String playShowAllWords(int count) {
+    return 'Tümünü göster ($count)';
+  }
+
+  @override
+  String get playShowFewerWords => 'Daha az göster';
 }

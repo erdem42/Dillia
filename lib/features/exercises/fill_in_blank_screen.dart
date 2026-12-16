@@ -89,7 +89,7 @@ class _FillInBlankExerciseState extends ConsumerState<FillInBlankExercise> {
                     child: Container(
                       width: 88,
                       margin: const EdgeInsets.symmetric(horizontal: 4),
-                      decoration: const BoxDecoration(
+                      decoration: BoxDecoration(
                         border: Border(
                           bottom: BorderSide(
                             color: AppColors.accent,
@@ -124,7 +124,7 @@ class _FillInBlankExerciseState extends ConsumerState<FillInBlankExercise> {
                   const SizedBox(width: 12),
                   Material(
                     color: AppColors.card,
-                    shape: const CircleBorder(
+                    shape: CircleBorder(
                       side: BorderSide(color: AppColors.accentLight),
                     ),
                     clipBehavior: Clip.antiAlias,
@@ -133,7 +133,7 @@ class _FillInBlankExerciseState extends ConsumerState<FillInBlankExercise> {
                       onTap: () => ref
                           .read(pronunciationPlayerProvider)
                           .speakEnglish(sentence),
-                      child: const SizedBox(
+                      child: SizedBox(
                         width: 44,
                         height: 44,
                         child: Icon(

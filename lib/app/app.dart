@@ -17,13 +17,17 @@ class DilliaApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final requireGate = ref.watch(requireOnboardingGateProvider);
+    final preset =
+        ref.watch(themePresetProvider).asData?.value ?? AppThemePreset.koyu;
+    AppColors.applyPreset(preset);
+    final themeData = AppTheme.forPreset(preset);
 
     return MaterialApp(
       onGenerateTitle: (context) => AppLocalizations.of(context).appTitle,
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.dark(),
-      darkTheme: AppTheme.dark(),
-      themeMode: ThemeMode.dark,
+      theme: themeData,
+      darkTheme: themeData,
+      themeMode: preset.isDark ? ThemeMode.dark : ThemeMode.light,
       // Şimdilik sadece Türkçe (bölüm 16, v1 hazırlığı).
       locale: const Locale('tr'),
       supportedLocales: AppLocalizations.supportedLocales,
@@ -32,8 +36,10 @@ class DilliaApp extends ConsumerWidget {
         ...GlobalMaterialLocalizations.delegates,
       ],
       navigatorKey: ref.watch(appNavigatorKeyProvider),
-      builder: (context, child) =>
-          AppErrorBoundary(child: child ?? const SizedBox.shrink()),
+      builder: (context, child) => KeyedSubtree(
+        key: ValueKey<AppThemePreset>(preset),
+        child: AppErrorBoundary(child: child ?? const SizedBox.shrink()),
+      ),
       home: requireGate ? const _OnboardingGate() : const AppShell(),
     );
   }
@@ -51,9 +57,9 @@ class _OnboardingGate extends ConsumerWidget {
 
     final onboardingDoneAsync = ref.watch(onboardingCompletedProvider);
     return onboardingDoneAsync.when(
-      loading: () => const Scaffold(
+      loading: () => Scaffold(
         backgroundColor: AppColors.background,
-        body: Center(child: CircularProgressIndicator()),
+        body: const Center(child: CircularProgressIndicator()),
       ),
       error: (_, _) => const AppShell(),
       data: (done) {

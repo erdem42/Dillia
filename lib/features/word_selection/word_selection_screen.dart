@@ -579,7 +579,7 @@ class _WordSelectionTile extends StatelessWidget {
               Text(
                 missingPackageNote!,
                 key: Key('missing_pkg_note_${word.id}'),
-                style: const TextStyle(
+                style: TextStyle(
                   color: AppColors.textSecondary,
                   fontSize: 12,
                 ),

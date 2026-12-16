@@ -173,7 +173,7 @@ class _DemoTile extends StatelessWidget {
       child: Card(
         child: ListTile(
           title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
-          trailing: const Icon(
+          trailing: Icon(
             Icons.chevron_right,
             color: AppColors.textSecondary,
           ),

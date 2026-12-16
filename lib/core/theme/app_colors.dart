@@ -1,32 +1,197 @@
 import 'package:flutter/widgets.dart';
 
-/// Çizimdeki renkler. Ekranlar renkleri sadece buradan ve temadan alır.
+/// Uygulamada seçilebilen tema seçenekleri.
+enum AppThemePreset {
+  koyu('koyu', isDark: true),
+  gece('gece', isDark: true),
+  orman('orman', isDark: true),
+  acik('acik', isDark: false),
+  krem('krem', isDark: false);
+
+  const AppThemePreset(this.id, {required this.isDark});
+
+  final String id;
+  final bool isDark;
+
+  static AppThemePreset fromId(String? raw) {
+    for (final preset in AppThemePreset.values) {
+      if (preset.id == raw) return preset;
+    }
+    return AppThemePreset.koyu;
+  }
+}
+
+/// Bir temanın tüm renk paleti.
+class AppPalette {
+  const AppPalette({
+    required this.background,
+    required this.card,
+    required this.accent,
+    required this.accentLight,
+    required this.textSecondary,
+    required this.textPrimary,
+    required this.onAccent,
+    required this.divider,
+    required this.correct,
+    required this.wrong,
+    required this.reviewAccent,
+    required this.reviewSurface,
+    required this.newWordsSurface,
+  });
+
+  final Color background;
+  final Color card;
+  final Color accent;
+  final Color accentLight;
+  final Color textSecondary;
+  final Color textPrimary;
+  final Color onAccent;
+  final Color divider;
+  final Color correct;
+  final Color wrong;
+
+  /// Ana sayfadaki Tekrar kartını Yeni kelimeler kartından ayıran vurgu rengi.
+  final Color reviewAccent;
+  final Color reviewSurface;
+  final Color newWordsSurface;
+
+  /// Varsayılan Koyu tema (spec renkleri).
+  static const AppPalette koyu = AppPalette(
+    background: Color(0xFF2B3436),
+    card: Color(0xFF364143),
+    accent: Color(0xFF2DD4BF),
+    accentLight: Color(0xFF5EEAD4),
+    textSecondary: Color(0xFFAEBDBA),
+    textPrimary: Color(0xFFF1F5F4),
+    onAccent: Color(0xFF12302C),
+    divider: Color(0xFF4A5759),
+    correct: Color(0xFF86EFAC),
+    wrong: Color(0xFFF87171),
+    reviewAccent: Color(0xFFFBBF24),
+    reviewSurface: Color(0xFF3D3930),
+    newWordsSurface: Color(0xFF2F4040),
+  );
+
+  /// Derin lacivert Gece teması.
+  static const AppPalette gece = AppPalette(
+    background: Color(0xFF111827),
+    card: Color(0xFF1E293B),
+    accent: Color(0xFF38BDF8),
+    accentLight: Color(0xFF7DD3FC),
+    textSecondary: Color(0xFF94A3B8),
+    textPrimary: Color(0xFFF8FAFC),
+    onAccent: Color(0xFF082F49),
+    divider: Color(0xFF334155),
+    correct: Color(0xFF4ADE80),
+    wrong: Color(0xFFFB7185),
+    reviewAccent: Color(0xFFFBBF24),
+    reviewSurface: Color(0xFF292524),
+    newWordsSurface: Color(0xFF17283C),
+  );
+
+  /// Koyu zümrüt Orman teması.
+  static const AppPalette orman = AppPalette(
+    background: Color(0xFF16241E),
+    card: Color(0xFF20332B),
+    accent: Color(0xFF34D399),
+    accentLight: Color(0xFF6EE7B7),
+    textSecondary: Color(0xFF9CB8AC),
+    textPrimary: Color(0xFFECFDF5),
+    onAccent: Color(0xFF062E20),
+    divider: Color(0xFF314C40),
+    correct: Color(0xFF86EFAC),
+    wrong: Color(0xFFF87171),
+    reviewAccent: Color(0xFFFBBF24),
+    reviewSurface: Color(0xFF2F2E22),
+    newWordsSurface: Color(0xFF1D382C),
+  );
+
+  /// Ferah Açık tema.
+  static const AppPalette acik = AppPalette(
+    background: Color(0xFFF2F6F6),
+    card: Color(0xFFFFFFFF),
+    accent: Color(0xFF0D9488),
+    accentLight: Color(0xFF0F766E),
+    textSecondary: Color(0xFF536866),
+    textPrimary: Color(0xFF122322),
+    onAccent: Color(0xFFFFFFFF),
+    divider: Color(0xFFD5E1DF),
+    correct: Color(0xFF16A34A),
+    wrong: Color(0xFFDC2626),
+    reviewAccent: Color(0xFFD97706),
+    reviewSurface: Color(0xFFFFFBEB),
+    newWordsSurface: Color(0xFFF0FDFA),
+  );
+
+  /// Sıcak göz yormayan Krem (açık) tema.
+  static const AppPalette krem = AppPalette(
+    background: Color(0xFFF7F2E7),
+    card: Color(0xFFFFFDF8),
+    accent: Color(0xFF0F766E),
+    accentLight: Color(0xFF115E59),
+    textSecondary: Color(0xFF6B6255),
+    textPrimary: Color(0xFF24201A),
+    onAccent: Color(0xFFFFFFFF),
+    divider: Color(0xFFE3DBC8),
+    correct: Color(0xFF15803D),
+    wrong: Color(0xFFDC2626),
+    reviewAccent: Color(0xFFC2410C),
+    reviewSurface: Color(0xFFFFF7ED),
+    newWordsSurface: Color(0xFFECFDF5),
+  );
+
+  static AppPalette forPreset(AppThemePreset preset) => switch (preset) {
+        AppThemePreset.koyu => koyu,
+        AppThemePreset.gece => gece,
+        AppThemePreset.orman => orman,
+        AppThemePreset.acik => acik,
+        AppThemePreset.krem => krem,
+      };
+}
+
+/// Aktif temanın renklerini tüm ekranlara sunar.
 abstract final class AppColors {
+  static AppThemePreset _preset = AppThemePreset.koyu;
+  static AppPalette _palette = AppPalette.koyu;
+
+  static AppThemePreset get currentPreset => _preset;
+  static AppPalette get palette => _palette;
+
+  static void applyPreset(AppThemePreset preset) {
+    _preset = preset;
+    _palette = AppPalette.forPreset(preset);
+  }
+
   /// Zemin
-  static const Color background = Color(0xFF2B3436);
+  static Color get background => _palette.background;
 
   /// Kart
-  static const Color card = Color(0xFF364143);
+  static Color get card => _palette.card;
 
   /// Vurgu (dolu düğme, ilerleme çubuğu)
-  static const Color accent = Color(0xFF2DD4BF);
+  static Color get accent => _palette.accent;
 
-  /// Açık vurgu (seçili sekme, başlık, çerçeveli düğme yazısı)
-  static const Color accentLight = Color(0xFF5EEAD4);
+  /// Açık vurgu / vurgu metni (seçili sekme, başlık, çerçeveli düğme yazısı)
+  static Color get accentLight => _palette.accentLight;
 
   /// İkincil yazı
-  static const Color textSecondary = Color(0xFFAEBDBA);
+  static Color get textSecondary => _palette.textSecondary;
 
-  /// Ana yazı (çizimdeki kırık beyaz)
-  static const Color textPrimary = Color(0xFFF1F5F4);
+  /// Ana yazı
+  static Color get textPrimary => _palette.textPrimary;
 
-  /// Dolu vurgu düğmesinin üstündeki koyu yazı
-  static const Color onAccent = Color(0xFF12302C);
+  /// Dolu vurgu düğmesinin üstündeki yazı
+  static Color get onAccent => _palette.onAccent;
 
   /// İnce çizgi ve kart çerçevesi
-  static const Color divider = Color(0xFF4A5759);
+  static Color get divider => _palette.divider;
 
   /// Egzersiz geri bildirimi (bölüm 3)
-  static const Color correct = Color(0xFF86EFAC);
-  static const Color wrong = Color(0xFFF87171);
+  static Color get correct => _palette.correct;
+  static Color get wrong => _palette.wrong;
+
+  /// Ana sayfa Yeni kelimeler / Tekrar ayrımı renkleri
+  static Color get reviewAccent => _palette.reviewAccent;
+  static Color get reviewSurface => _palette.reviewSurface;
+  static Color get newWordsSurface => _palette.newWordsSurface;
 }
