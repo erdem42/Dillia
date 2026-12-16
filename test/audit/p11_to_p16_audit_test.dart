@@ -716,6 +716,95 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('play_day_words_grid')), findsOneWidget);
     });
+
+    testWidgets(
+        'Oyunlar ekraninda Sistem kelimeleri ve kullanicinin kendi listeleri (Mutfak, Seyahat) birbirine karismaz, ayri secilir',
+        (tester) async {
+      final contentDb =
+          ContentDatabase.readOnlyFile(File('assets/content/content.db'));
+      final userDb = UserDatabase(NativeDatabase.memory());
+      addTearDown(() async {
+        await contentDb.close();
+        await userDb.close();
+      });
+
+      final userRepo = UserWordsRepository(userDb, config);
+      final mutfak = await userRepo.createList('Mutfak');
+      final seyahat = await userRepo.createList('Seyahat');
+      final fork = await userRepo.addWord(
+        listeId: mutfak.id,
+        en: 'spatula',
+        tr: 'spatula_tr',
+      );
+      await userRepo.addWord(
+        listeId: mutfak.id,
+        en: 'ladle',
+        tr: 'kepce',
+      );
+      final passport = await userRepo.addWord(
+        listeId: seyahat.id,
+        en: 'boardingpass',
+        tr: 'binis karti',
+      );
+
+      final sameDay = DateTime(2026, 12, 16, 12);
+      // Ayni gun hem sistem kelimesi hem kendi listelerinden kelime ogrenilmis olsun!
+      await FirstLearningRepository(userDb, config).completeGroup(
+        groupWordIds: const ['w0001'],
+        kaynak: WordSource.sistem,
+        cihazId: 'dev-1',
+        nowLocal: sameDay,
+      );
+      await FirstLearningRepository(userDb, config).completeGroup(
+        groupWordIds: [fork.id, passport.id],
+        kaynak: WordSource.kendi,
+        cihazId: 'dev-1',
+        nowLocal: sameDay,
+      );
+
+      final container = ProviderContainer.test(
+        overrides: [
+          appConfigProvider.overrideWithValue(config),
+          deviceIdProvider.overrideWithValue('dev-1'),
+          contentDatabaseProvider.overrideWithValue(contentDb),
+          userDatabaseProvider.overrideWithValue(userDb),
+          pronunciationPlayerProvider.overrideWithValue(_SilentPlayer()),
+          speechServiceProvider.overrideWithValue(_UnavailableSpeech()),
+        ],
+      );
+      final sysWord1 =
+          (await container.read(contentRepositoryProvider).getAllWords()).first;
+
+      await tester.pumpWidget(
+        _wrapApp(container, const Scaffold(body: PlayScreen(isTab: true))),
+      );
+      await tester.pumpAndSettle();
+
+      // 1. Varsayilan olarak "Sistem kelimeleri" secili -> sadece sistem kelimesi gorunur, kendi listeleri karismaz!
+      expect(find.byKey(const Key('play_source_system')), findsOneWidget);
+      expect(find.text(sysWord1.en), findsOneWidget);
+      expect(find.text('spatula'), findsNothing);
+      expect(find.text('boardingpass'), findsNothing);
+
+      // 2. Ustten "Mutfak" listesini sec -> sadece Mutfak kelimeleri gorunur, sistem ve Seyahat karismaz!
+      await tester.tap(find.byKey(Key('play_source_list_${mutfak.id}')));
+      await tester.pumpAndSettle();
+      expect(find.text('spatula'), findsOneWidget);
+      expect(find.text('ladle'), findsOneWidget);
+      expect(find.text(sysWord1.en), findsNothing);
+      expect(find.text('boardingpass'), findsNothing);
+
+      // 3. Ustten "Seyahat" listesini sec -> sadece Seyahat kelimesi gorunur; 1 kelime oldugu icin Eslestirme pasif ve uyarili!
+      await tester.tap(find.byKey(Key('play_source_list_${seyahat.id}')));
+      await tester.pumpAndSettle();
+      expect(find.text('boardingpass'), findsOneWidget);
+      expect(find.text('spatula'), findsNothing);
+      expect(find.text(sysWord1.en), findsNothing);
+      expect(
+        find.text('Oynamak için listede en az 2 kelime olmalı'),
+        findsAtLeastNWidgets(1),
+      );
+    });
   });
 
   group('P15 - Yedekle karti, esitlenmemis cikis uyarisi ve Firestore kurallari', () {

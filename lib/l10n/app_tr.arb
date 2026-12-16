@@ -481,5 +481,6 @@
       "count": { "type": "int" }
     }
   },
-  "playShowFewerWords": "Daha az göster"
+  "playShowFewerWords": "Daha az göster",
+  "playNeedAtLeastTwoWords": "Oynamak için listede en az 2 kelime olmalı"
 }

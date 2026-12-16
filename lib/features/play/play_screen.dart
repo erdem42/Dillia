@@ -59,6 +59,10 @@ class PlayScreen extends ConsumerStatefulWidget {
 }
 
 class _PlayScreenState extends ConsumerState<PlayScreen> {
+  static const String _allListWordsKey = '__all__';
+
+  /// `null` = Sistem kelimeleri; doluysa seçilen kullanıcı listesinin `id`si.
+  String? _selectedListId;
   String? _localSelectedDay;
   SpeechStatus _speechStatus = SpeechStatus.unavailable;
   final Set<String> _completedGames = {};
@@ -80,7 +84,10 @@ class _PlayScreenState extends ConsumerState<PlayScreen> {
     final l10n = AppLocalizations.of(context);
     final config = ref.watch(appConfigProvider);
     final wordsAsync = ref.watch(contentWordsProvider);
-    final ownWordsAsync = ref.watch(_activeOwnExerciseWordsProvider);
+    final userLists =
+        ref.watch(userListSummariesProvider).asData?.value ?? const [];
+    final ownWordRows =
+        ref.watch(_activeOwnWordRowsProvider).asData?.value ?? const [];
     final eventsAsync = ref.watch(_learnedEventsProvider);
     final externalSelectedDay = ref.watch(selectedPlayDayProvider);
     final soundEnabled =
@@ -90,36 +97,88 @@ class _PlayScreenState extends ConsumerState<PlayScreen> {
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (_, _) => const SizedBox.shrink(),
       data: (allSystemWords) {
-        final ownWords = ownWordsAsync.asData?.value ?? const [];
-        final allWords = [...allSystemWords, ...ownWords];
-        final wordMap = {for (final w in allWords) w.id: w};
-        final events = eventsAsync.asData?.value ?? const [];
+        final activeListSummary = _selectedListId == null
+            ? null
+            : userLists
+                .where((s) => s.list.id == _selectedListId)
+                .firstOrNull;
+        final isSystemSelected = activeListSummary == null;
 
-        final byDay = <String, List<ContentWord>>{};
-        for (final e in events) {
-          final wid = e.kelimeId;
-          if (wid == null) continue;
-          final w = wordMap[wid];
-          if (w == null) continue;
-          final list = byDay.putIfAbsent(e.yerelGun, () => []);
-          if (!list.any((x) => x.id == w.id)) list.add(w);
+        final events = eventsAsync.asData?.value ?? const [];
+        final today = LocalDay.fromDateTime(DateTime.now());
+
+        late final List<ContentWord> dayWords;
+        late final List<String> dayOptions;
+        late final String activeDayKey;
+        late final String wordsCardTitle;
+
+        if (isSystemSelected) {
+          // SADECE sistem kelimeleri ve sistem ilk_ogrenme_tamam olayları
+          final sysMap = {for (final w in allSystemWords) w.id: w};
+          final byDay = <String, List<ContentWord>>{};
+          for (final e in events) {
+            if (e.kaynak != WordSource.sistem.value) continue;
+            final wid = e.kelimeId;
+            if (wid == null) continue;
+            final w = sysMap[wid];
+            if (w == null) continue;
+            final list = byDay.putIfAbsent(e.yerelGun, () => []);
+            if (!list.any((x) => x.id == w.id)) list.add(w);
+          }
+
+          final days = byDay.keys.toList()..sort((a, b) => b.compareTo(a));
+          final chosenDay = externalSelectedDay ?? _localSelectedDay;
+          activeDayKey = chosenDay != null && byDay.containsKey(chosenDay)
+              ? chosenDay
+              : (days.isNotEmpty ? days.first : today.iso);
+          dayOptions = days.isNotEmpty ? days : [today.iso];
+          final hasLearnedForDay = byDay.containsKey(activeDayKey);
+          dayWords = byDay[activeDayKey] ??
+              allSystemWords.take(config.eslestirmeMaxCift).toList();
+          wordsCardTitle = hasLearnedForDay
+              ? l10n.playLearnedThatDay
+              : l10n.playSampleWordsTitle;
+        } else {
+          // SADECE seçilen kullanıcı listesine ait kendi kelimeleri (sistem kelimeleri karışmaz)
+          final listWords = ownWordRows
+              .where((r) => r.listeId == activeListSummary.list.id)
+              .map(UserWordsRepository.toExerciseWord)
+              .toList();
+          final listMap = {for (final w in listWords) w.id: w};
+
+          final byDay = <String, List<ContentWord>>{};
+          for (final e in events) {
+            if (e.kaynak != WordSource.kendi.value) continue;
+            final wid = e.kelimeId;
+            if (wid == null) continue;
+            final w = listMap[wid];
+            if (w == null) continue;
+            final list = byDay.putIfAbsent(e.yerelGun, () => []);
+            if (!list.any((x) => x.id == w.id)) list.add(w);
+          }
+
+          final days = byDay.keys.toList()..sort((a, b) => b.compareTo(a));
+          dayOptions = [_allListWordsKey, ...days];
+          final chosen = _localSelectedDay;
+          activeDayKey =
+              (chosen != null && dayOptions.contains(chosen))
+                  ? chosen
+                  : _allListWordsKey;
+          dayWords = activeDayKey == _allListWordsKey
+              ? listWords
+              : (byDay[activeDayKey] ?? const []);
+          wordsCardTitle = activeDayKey == _allListWordsKey
+              ? activeListSummary.list.ad
+              : l10n.playLearnedThatDay;
         }
 
-        final today = LocalDay.fromDateTime(DateTime.now());
-        final days = byDay.keys.toList()..sort((a, b) => b.compareTo(a));
-        final chosenDay = externalSelectedDay ?? _localSelectedDay;
-        final activeDay = chosenDay != null && byDay.containsKey(chosenDay)
-            ? chosenDay
-            : (days.isNotEmpty ? days.first : today.iso);
-
-        final hasLearnedForDay = byDay.containsKey(activeDay);
-        final dayWords = byDay[activeDay] ??
-            allWords.take(config.eslestirmeMaxCift).toList();
         final speechReady =
             soundEnabled && _speechStatus == SpeechStatus.ready;
+        final canPlayPairGames = dayWords.length >= 2;
+        final canPlaySingleWordGames = dayWords.isNotEmpty;
 
         void openMatching() {
-          if (dayWords.isEmpty) return;
+          if (!canPlayPairGames) return;
           Navigator.of(context).push(
             MaterialPageRoute<void>(
               builder: (_) => Scaffold(
@@ -140,7 +199,7 @@ class _PlayScreenState extends ConsumerState<PlayScreen> {
         }
 
         void openSpeak() {
-          if (!speechReady || dayWords.isEmpty) return;
+          if (!speechReady || !canPlaySingleWordGames) return;
           Navigator.of(context).push(
             MaterialPageRoute<void>(
               builder: (_) => _SpeakPlaySessionPage(
@@ -155,7 +214,7 @@ class _PlayScreenState extends ConsumerState<PlayScreen> {
         }
 
         void openExamples() {
-          if (dayWords.isEmpty) return;
+          if (!canPlaySingleWordGames) return;
           Navigator.of(context).push(
             MaterialPageRoute<void>(
               builder: (_) => _ExamplesPlayPage(
@@ -170,11 +229,10 @@ class _PlayScreenState extends ConsumerState<PlayScreen> {
         }
 
         Future<void> openZipla() async {
-          final pool = dayWords.length >= 2 ? dayWords : allWords;
-          if (pool.isEmpty) return;
+          if (!canPlayPairGames) return;
           await Navigator.of(context).push(
             MaterialPageRoute<void>(
-              builder: (_) => ZiplaKelimeGameScreen(words: pool),
+              builder: (_) => ZiplaKelimeGameScreen(words: dayWords),
             ),
           );
           if (mounted) setState(() => _completedGames.add('zipla'));
@@ -185,32 +243,85 @@ class _PlayScreenState extends ConsumerState<PlayScreen> {
           children: [
             if (widget.isTab) ...[
               ScreenTitle(l10n.tabPlay),
-              const SizedBox(height: 16),
+              const SizedBox(height: 14),
             ],
+
+            // Kaynak / Liste seçici: Sistem kelimeleri + kullanıcının kendi listeleri ayrı ayrı
             SingleChildScrollView(
+              key: const Key('play_source_selector'),
               scrollDirection: Axis.horizontal,
               child: Row(
                 children: [
-                  for (final d in (days.isNotEmpty ? days : [today.iso])) ...[
-                    _DayPill(
-                      label: formatTurkishDayLabel(d, l10n),
-                      selected: d == activeDay,
+                  _SourceSelectorTab(
+                    key: const Key('play_source_system'),
+                    icon: Icons.menu_book_outlined,
+                    label: l10n.systemWordsTitle,
+                    selected: isSystemSelected,
+                    onTap: () {
+                      setState(() {
+                        _selectedListId = null;
+                        _localSelectedDay = null;
+                        _showAllDayWords = false;
+                      });
+                    },
+                  ),
+                  for (final summary in userLists) ...[
+                    const SizedBox(width: 8),
+                    _SourceSelectorTab(
+                      key: Key('play_source_list_${summary.list.id}'),
+                      icon: Icons.format_list_bulleted,
+                      label: '${summary.list.ad} (${summary.totalWords})',
+                      selected: activeListSummary?.list.id == summary.list.id,
                       onTap: () {
                         ref
                             .read(selectedPlayDayProvider.notifier)
-                            .selectDay(d);
+                            .selectDay(null);
                         setState(() {
-                          _localSelectedDay = d;
+                          _selectedListId = summary.list.id;
+                          _localSelectedDay = _allListWordsKey;
                           _showAllDayWords = false;
                         });
                       },
                     ),
-                    const SizedBox(width: 8),
                   ],
                 ],
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
+
+            // Seçilen kaynağa özel tarih filtresi
+            if (isSystemSelected || dayOptions.length > 1) ...[
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (final d in dayOptions) ...[
+                      _DayPill(
+                        label: d == _allListWordsKey
+                            ? l10n.levelFilterAll
+                            : formatTurkishDayLabel(d, l10n),
+                        selected: d == activeDayKey,
+                        onTap: () {
+                          if (isSystemSelected) {
+                            ref
+                                .read(selectedPlayDayProvider.notifier)
+                                .selectDay(d);
+                          }
+                          setState(() {
+                            _localSelectedDay = d;
+                            _showAllDayWords = false;
+                          });
+                        },
+                      ),
+                      const SizedBox(width: 8),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+            ] else
+              const SizedBox(height: 4),
+
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(18),
@@ -221,9 +332,7 @@ class _PlayScreenState extends ConsumerState<PlayScreen> {
                       children: [
                         Expanded(
                           child: Text(
-                            hasLearnedForDay
-                                ? l10n.playLearnedThatDay
-                                : l10n.playSampleWordsTitle,
+                            wordsCardTitle,
                             style: const TextStyle(
                               fontWeight: FontWeight.w700,
                               fontSize: 16,
@@ -251,15 +360,32 @@ class _PlayScreenState extends ConsumerState<PlayScreen> {
                       ],
                     ),
                     const SizedBox(height: 14),
-                    _DayWordsGrid(
-                      words: _showAllDayWords || dayWords.length <= 6
-                          ? dayWords
-                          : dayWords.take(6).toList(),
-                      soundEnabled: soundEnabled,
-                      onSpeak: (word) => ref
-                          .read(pronunciationPlayerProvider)
-                          .speakEnglish(word.en),
-                    ),
+                    if (dayWords.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: Text(
+                          l10n.noWordsYet,
+                          style: TextStyle(
+                            color: AppColors.textSecondary,
+                            fontSize: 14,
+                          ),
+                        ),
+                      )
+                    else
+                      _DayWordsGrid(
+                        words: _showAllDayWords || dayWords.length <= 6
+                            ? dayWords
+                            : dayWords.take(6).toList(),
+                        soundEnabled: soundEnabled,
+                        onSpeak: (word) => ref
+                            .read(pronunciationPlayerProvider)
+                            .playFileOrSpeak(
+                              localFilePath: word.sesKelime.isNotEmpty
+                                  ? word.sesKelime
+                                  : null,
+                              fallbackText: word.en,
+                            ),
+                      ),
                     if (dayWords.length > 6) ...[
                       const SizedBox(height: 10),
                       Center(
@@ -302,62 +428,76 @@ class _PlayScreenState extends ConsumerState<PlayScreen> {
               key: const Key('play_game_matching'),
               icon: Icons.compare_arrows,
               title: l10n.exerciseMatchingTitle,
-              subtitle: _completedGames.contains('matching')
-                  ? l10n.playDoneBadge
-                  : l10n.playMatchingSubtitle,
-              isCompleted: _completedGames.contains('matching'),
+              subtitle: !canPlayPairGames
+                  ? l10n.playNeedAtLeastTwoWords
+                  : (_completedGames.contains('matching')
+                      ? l10n.playDoneBadge
+                      : l10n.playMatchingSubtitle),
+              isCompleted:
+                  canPlayPairGames && _completedGames.contains('matching'),
               buttonLabel: _completedGames.contains('matching')
                   ? l10n.playAgainButton
                   : l10n.actionStart,
-              filled: !_completedGames.contains('matching'),
-              onTap: openMatching,
+              filled: canPlayPairGames && !_completedGames.contains('matching'),
+              onTap: canPlayPairGames ? openMatching : null,
             ),
             const SizedBox(height: 10),
             _GameCard(
               key: const Key('play_game_speak'),
               icon: Icons.mic_none,
               title: l10n.playSpeakTitle,
-              subtitle: speechReady
-                  ? (_completedGames.contains('speak')
-                      ? l10n.playDoneBadge
-                      : l10n.playSpeakSubtitle)
-                  : l10n.playSpeakUnavailable,
-              isCompleted: _completedGames.contains('speak'),
+              subtitle: !canPlaySingleWordGames
+                  ? l10n.noWordsYet
+                  : (speechReady
+                      ? (_completedGames.contains('speak')
+                          ? l10n.playDoneBadge
+                          : l10n.playSpeakSubtitle)
+                      : l10n.playSpeakUnavailable),
+              isCompleted:
+                  canPlaySingleWordGames && _completedGames.contains('speak'),
               buttonLabel: _completedGames.contains('speak')
                   ? l10n.playAgainButton
                   : l10n.actionStart,
-              filled: speechReady && !_completedGames.contains('speak'),
-              onTap: speechReady ? openSpeak : null,
+              filled: speechReady &&
+                  canPlaySingleWordGames &&
+                  !_completedGames.contains('speak'),
+              onTap: speechReady && canPlaySingleWordGames ? openSpeak : null,
             ),
             const SizedBox(height: 10),
             _GameCard(
               key: const Key('play_game_examples'),
               icon: Icons.notes,
               title: l10n.sessionExamplesTitle,
-              subtitle: _completedGames.contains('examples')
-                  ? l10n.playDoneBadge
-                  : l10n.playExamplesSubtitle,
-              isCompleted: _completedGames.contains('examples'),
+              subtitle: !canPlaySingleWordGames
+                  ? l10n.noWordsYet
+                  : (_completedGames.contains('examples')
+                      ? l10n.playDoneBadge
+                      : l10n.playExamplesSubtitle),
+              isCompleted:
+                  canPlaySingleWordGames && _completedGames.contains('examples'),
               buttonLabel: _completedGames.contains('examples')
                   ? l10n.playAgainButton
                   : l10n.actionStart,
               filled: false,
-              onTap: openExamples,
+              onTap: canPlaySingleWordGames ? openExamples : null,
             ),
             const SizedBox(height: 10),
             _GameCard(
               key: const Key('play_game_zipla'),
               icon: Icons.sports_esports_outlined,
               title: l10n.playZiplaTitle,
-              subtitle: _completedGames.contains('zipla')
-                  ? l10n.playDoneBadge
-                  : l10n.playZiplaSubtitle,
-              isCompleted: _completedGames.contains('zipla'),
+              subtitle: !canPlayPairGames
+                  ? l10n.playNeedAtLeastTwoWords
+                  : (_completedGames.contains('zipla')
+                      ? l10n.playDoneBadge
+                      : l10n.playZiplaSubtitle),
+              isCompleted:
+                  canPlayPairGames && _completedGames.contains('zipla'),
               buttonLabel: _completedGames.contains('zipla')
                   ? l10n.playAgainButton
                   : l10n.actionStart,
-              filled: !_completedGames.contains('zipla'),
-              onTap: openZipla,
+              filled: canPlayPairGames && !_completedGames.contains('zipla'),
+              onTap: canPlayPairGames ? openZipla : null,
             ),
             const SizedBox(height: 16),
             Text(
@@ -400,12 +540,64 @@ final _learnedEventsProvider = FutureProvider((ref) async {
       .toList();
 });
 
-final _activeOwnExerciseWordsProvider =
-    FutureProvider<List<ContentWord>>((ref) async {
-  final words =
-      await ref.watch(userWordsRepositoryProvider).getAllActiveWords();
-  return words.map(UserWordsRepository.toExerciseWord).toList();
+final _activeOwnWordRowsProvider = FutureProvider((ref) async {
+  return ref.watch(userWordsRepositoryProvider).getAllActiveWords();
 });
+
+class _SourceSelectorTab extends StatelessWidget {
+  const _SourceSelectorTab({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: selected
+              ? AppColors.accent.withValues(alpha: 0.18)
+              : AppColors.card,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: selected ? AppColors.accent : AppColors.divider,
+            width: selected ? 1.7 : 1,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              icon,
+              size: 17,
+              color: selected ? AppColors.accentLight : AppColors.textSecondary,
+            ),
+            const SizedBox(width: 7),
+            Text(
+              label,
+              style: TextStyle(
+                color: selected ? AppColors.accentLight : AppColors.textPrimary,
+                fontWeight: FontWeight.w700,
+                fontSize: 13.5,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
 
 class _DayPill extends StatelessWidget {
   const _DayPill({
@@ -629,25 +821,35 @@ class _ExamplesPlayPage extends ConsumerWidget {
             );
           }
           final w = words[index];
-          final sentence = w.ornekEn ?? w.en;
+          final hasExample =
+              w.ornekEn != null && w.ornekEn!.trim().isNotEmpty;
+          final sentence = hasExample ? w.ornekEn! : w.en;
+          final meaning =
+              (w.ornekTr != null && w.ornekTr!.trim().isNotEmpty)
+                  ? w.ornekTr!
+                  : w.tr;
+          void playAudio() {
+            ref.read(pronunciationPlayerProvider).playFileOrSpeak(
+                  localFilePath:
+                      !hasExample && w.sesKelime.isNotEmpty ? w.sesKelime : null,
+                  fallbackText: sentence,
+                );
+          }
+
           return Card(
             child: ListTile(
-              onTap: () => ref
-                  .read(pronunciationPlayerProvider)
-                  .speakEnglish(sentence),
+              onTap: playAudio,
               title: Text(
                 sentence,
                 style: const TextStyle(fontWeight: FontWeight.w700),
               ),
-              subtitle: w.ornekTr != null ? Text(w.ornekTr!) : null,
+              subtitle: Text(meaning),
               trailing: IconButton(
                 icon: Icon(
                   Icons.volume_up_outlined,
                   color: AppColors.accentLight,
                 ),
-                onPressed: () => ref
-                    .read(pronunciationPlayerProvider)
-                    .speakEnglish(sentence),
+                onPressed: playAudio,
               ),
             ),
           );

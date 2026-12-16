@@ -956,4 +956,8 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get playShowFewerWords => 'Daha az göster';
+
+  @override
+  String get playNeedAtLeastTwoWords =>
+      'Oynamak için listede en az 2 kelime olmalı';
 }

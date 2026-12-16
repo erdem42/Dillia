@@ -1788,6 +1788,12 @@ abstract class AppLocalizations {
   /// In tr, this message translates to:
   /// **'Daha az göster'**
   String get playShowFewerWords;
+
+  /// No description provided for @playNeedAtLeastTwoWords.
+  ///
+  /// In tr, this message translates to:
+  /// **'Oynamak için listede en az 2 kelime olmalı'**
+  String get playNeedAtLeastTwoWords;
 }
 
 class _AppLocalizationsDelegate
