@@ -340,6 +340,8 @@ class _OnboardingFlowScreenState extends ConsumerState<OnboardingFlowScreen> {
             style: OutlinedButton.styleFrom(
               backgroundColor: AppColors.card.withValues(alpha: 0.45),
               foregroundColor: AppColors.textPrimary,
+              overlayColor: Colors.transparent,
+              splashFactory: NoSplash.splashFactory,
               side: const BorderSide(color: AppColors.divider),
             ),
             child: Text(l10n.onboardingContinueWithGoogle),
@@ -406,6 +408,8 @@ class _OnboardingFlowScreenState extends ConsumerState<OnboardingFlowScreen> {
             onPressed: () => setState(() => _step = _Step.createAccount),
             style: OutlinedButton.styleFrom(
               foregroundColor: AppColors.textPrimary,
+              overlayColor: Colors.transparent,
+              splashFactory: NoSplash.splashFactory,
               side: const BorderSide(color: AppColors.divider),
             ),
             child: Text(l10n.onboardingChooseAnotherAccount),
@@ -459,6 +463,8 @@ class _OnboardingFlowScreenState extends ConsumerState<OnboardingFlowScreen> {
             style: OutlinedButton.styleFrom(
               backgroundColor: AppColors.card.withValues(alpha: 0.45),
               foregroundColor: AppColors.textPrimary,
+              overlayColor: Colors.transparent,
+              splashFactory: NoSplash.splashFactory,
               side: const BorderSide(color: AppColors.divider),
             ),
             child: Text(l10n.onboardingSignInWithGoogle),
@@ -517,6 +523,8 @@ class _OnboardingFlowScreenState extends ConsumerState<OnboardingFlowScreen> {
             onPressed: () => setState(() => _step = _Step.signIn),
             style: OutlinedButton.styleFrom(
               foregroundColor: AppColors.textPrimary,
+              overlayColor: Colors.transparent,
+              splashFactory: NoSplash.splashFactory,
               side: const BorderSide(color: AppColors.divider),
             ),
             child: Text(l10n.onboardingTryAnotherAccount),
@@ -564,6 +572,8 @@ class _OnboardingFlowScreenState extends ConsumerState<OnboardingFlowScreen> {
           child: OutlinedButton(
             onPressed: null,
             style: OutlinedButton.styleFrom(
+              overlayColor: Colors.transparent,
+              splashFactory: NoSplash.splashFactory,
               disabledForegroundColor:
                   AppColors.textSecondary.withValues(alpha: 0.6),
               side: BorderSide(

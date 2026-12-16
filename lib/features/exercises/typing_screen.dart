@@ -226,6 +226,8 @@ class _TypingExerciseState extends ConsumerState<TypingExercise> {
                     onPressed: answered ? null : _dontKnow,
                     style: OutlinedButton.styleFrom(
                       foregroundColor: AppColors.textPrimary,
+                      overlayColor: Colors.transparent,
+                      splashFactory: NoSplash.splashFactory,
                       side: const BorderSide(color: AppColors.divider),
                     ),
                     child: Text(l10n.exerciseDontKnow),

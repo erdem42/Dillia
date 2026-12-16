@@ -3,20 +3,19 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/navigation/navigation_providers.dart';
 import '../../core/theme/app_colors.dart';
-import '../../l10n/app_localizations.dart';
 import '../add_word/add_word_screen.dart';
 import '../home/home_screen.dart';
 import '../lists/lists_screen.dart';
 import '../play/play_screen.dart';
 
-/// Alt çubukta 4 sekme: Ana sayfa, Kelime ekle, Listeler, Oyunlar.
+/// Alt çubukta yazısız, yansımasız 4 ikon sekme:
+/// Ana sayfa, Kelime ekle, Listeler, Oyunlar.
 /// IndexedStack sekme değişince ekranların durumunu korur.
 class AppShell extends ConsumerWidget {
   const AppShell({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = AppLocalizations.of(context);
     final selected = ref.watch(selectedTabProvider);
 
     return Scaffold(
@@ -29,33 +28,85 @@ class AppShell extends ConsumerWidget {
           PlayScreen(isTab: true),
         ],
       ),
-      bottomNavigationBar: DecoratedBox(
-        decoration: const BoxDecoration(
-          border: Border(top: BorderSide(color: AppColors.divider)),
+      bottomNavigationBar: ColoredBox(
+        color: AppColors.background,
+        child: DecoratedBox(
+          decoration: const BoxDecoration(
+            border: Border(top: BorderSide(color: AppColors.divider)),
+          ),
+          child: SafeArea(
+            top: false,
+            child: SizedBox(
+              key: const Key('bottom_nav'),
+              height: 60,
+              child: Row(
+                children: [
+                  _NavIconTab(
+                    key: const Key('nav_tab_home'),
+                    icon: Icons.home_outlined,
+                    selected: selected == AppTab.home,
+                    onTap: () => ref
+                        .read(selectedTabProvider.notifier)
+                        .select(AppTab.home),
+                  ),
+                  _NavIconTab(
+                    key: const Key('nav_tab_add_word'),
+                    icon: Icons.add_circle_outline,
+                    selected: selected == AppTab.addWord,
+                    onTap: () => ref
+                        .read(selectedTabProvider.notifier)
+                        .select(AppTab.addWord),
+                  ),
+                  _NavIconTab(
+                    key: const Key('nav_tab_lists'),
+                    icon: Icons.format_list_bulleted,
+                    selected: selected == AppTab.lists,
+                    onTap: () => ref
+                        .read(selectedTabProvider.notifier)
+                        .select(AppTab.lists),
+                  ),
+                  _NavIconTab(
+                    key: const Key('nav_tab_play'),
+                    icon: Icons.sports_esports_outlined,
+                    selected: selected == AppTab.play,
+                    onTap: () => ref
+                        .read(selectedTabProvider.notifier)
+                        .select(AppTab.play),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ),
-        child: BottomNavigationBar(
-          key: const Key('bottom_nav'),
-          currentIndex: selected.index,
-          onTap: (i) =>
-              ref.read(selectedTabProvider.notifier).select(AppTab.values[i]),
-          items: [
-            BottomNavigationBarItem(
-              icon: const Icon(Icons.home_outlined),
-              label: l10n.tabHome,
-            ),
-            BottomNavigationBarItem(
-              icon: const Icon(Icons.add_circle_outline),
-              label: l10n.tabAddWord,
-            ),
-            BottomNavigationBarItem(
-              icon: const Icon(Icons.format_list_bulleted),
-              label: l10n.tabLists,
-            ),
-            BottomNavigationBarItem(
-              icon: const Icon(Icons.sports_esports_outlined),
-              label: l10n.tabPlay,
-            ),
-          ],
+      ),
+    );
+  }
+}
+
+class _NavIconTab extends StatelessWidget {
+  const _NavIconTab({
+    super.key,
+    required this.icon,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Center(
+          child: Icon(
+            icon,
+            size: 26,
+            color: selected ? AppColors.accentLight : AppColors.textSecondary,
+          ),
         ),
       ),
     );

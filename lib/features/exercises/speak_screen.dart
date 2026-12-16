@@ -327,6 +327,8 @@ class _SpeakExerciseState extends ConsumerState<SpeakExercise> {
                       onPressed: _toggleListening,
                       style: OutlinedButton.styleFrom(
                         foregroundColor: AppColors.textPrimary,
+                        overlayColor: Colors.transparent,
+                        splashFactory: NoSplash.splashFactory,
                         side: const BorderSide(color: AppColors.divider),
                       ),
                       child: Text(l10n.exerciseSpeakRetry),
@@ -351,6 +353,8 @@ class _SpeakExerciseState extends ConsumerState<SpeakExercise> {
                 onPressed: widget.onCompleted,
                 style: OutlinedButton.styleFrom(
                   foregroundColor: AppColors.textPrimary,
+                  overlayColor: Colors.transparent,
+                  splashFactory: NoSplash.splashFactory,
                   side: const BorderSide(color: AppColors.divider),
                 ),
                 child: Text(l10n.exerciseSpeakSkip),
@@ -427,6 +431,8 @@ class _SpeakExerciseState extends ConsumerState<SpeakExercise> {
               onPressed: widget.onCompleted,
               style: OutlinedButton.styleFrom(
                 foregroundColor: AppColors.textPrimary,
+                overlayColor: Colors.transparent,
+                splashFactory: NoSplash.splashFactory,
                 side: const BorderSide(color: AppColors.divider),
               ),
               child: Text(skipLabel),

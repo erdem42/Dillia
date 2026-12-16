@@ -6,6 +6,7 @@ import 'app_colors.dart';
 abstract final class AppTheme {
   static const double cardRadius = 20;
   static const double buttonRadius = 16;
+  static const String primaryFontFamily = 'Inter';
   static const String emojiFontFamily = 'NotoColorEmoji';
   static const List<String> emojiFontFallback = [emojiFontFamily];
 
@@ -28,39 +29,77 @@ abstract final class AppTheme {
       useMaterial3: true,
       brightness: Brightness.dark,
       colorScheme: scheme,
+      fontFamily: primaryFontFamily,
+      splashFactory: NoSplash.splashFactory,
+      splashColor: Colors.transparent,
+      highlightColor: Colors.transparent,
+      hoverColor: Colors.transparent,
+      focusColor: Colors.transparent,
+    );
+
+    // ÖNEMLİ: NotoColorEmoji küresel textTheme fallback'ine konulmaz; çünkü
+    // emoji fontu 0-9 rakamlarını da içerir ve sayıları silik bitmap olarak çizer.
+    // Tüm metin ve sayılar net vektörel Inter fontuyla çizilir.
+    final interTextTheme = base.textTheme.apply(
+      fontFamily: primaryFontFamily,
+      bodyColor: AppColors.textPrimary,
+      displayColor: AppColors.textPrimary,
     );
 
     return base.copyWith(
       scaffoldBackgroundColor: AppColors.background,
       canvasColor: AppColors.background,
       dividerColor: AppColors.divider,
-      textTheme: base.textTheme
-          .apply(
-            bodyColor: AppColors.textPrimary,
-            displayColor: AppColors.textPrimary,
-          )
-          .copyWith(
-            displayLarge: base.textTheme.displayLarge?.copyWith(
-              color: AppColors.textPrimary,
-              fontFamilyFallback: emojiFontFallback,
-            ),
-            displayMedium: base.textTheme.displayMedium?.copyWith(
-              color: AppColors.textPrimary,
-              fontFamilyFallback: emojiFontFallback,
-            ),
-            displaySmall: base.textTheme.displaySmall?.copyWith(
-              color: AppColors.textPrimary,
-              fontFamilyFallback: emojiFontFallback,
-            ),
-            bodyLarge: base.textTheme.bodyLarge?.copyWith(
-              color: AppColors.textPrimary,
-              fontFamilyFallback: emojiFontFallback,
-            ),
-            bodyMedium: base.textTheme.bodyMedium?.copyWith(
-              color: AppColors.textPrimary,
-              fontFamilyFallback: emojiFontFallback,
-            ),
-          ),
+      splashFactory: NoSplash.splashFactory,
+      splashColor: Colors.transparent,
+      highlightColor: Colors.transparent,
+      hoverColor: Colors.transparent,
+      focusColor: Colors.transparent,
+      textTheme: interTextTheme.copyWith(
+        displayLarge: interTextTheme.displayLarge?.copyWith(
+          color: AppColors.textPrimary,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.5,
+        ),
+        displayMedium: interTextTheme.displayMedium?.copyWith(
+          color: AppColors.textPrimary,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.4,
+        ),
+        displaySmall: interTextTheme.displaySmall?.copyWith(
+          color: AppColors.textPrimary,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.3,
+        ),
+        headlineMedium: interTextTheme.headlineMedium?.copyWith(
+          color: AppColors.textPrimary,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.3,
+        ),
+        headlineSmall: interTextTheme.headlineSmall?.copyWith(
+          color: AppColors.textPrimary,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.2,
+        ),
+        titleLarge: interTextTheme.titleLarge?.copyWith(
+          color: AppColors.textPrimary,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.2,
+        ),
+        titleMedium: interTextTheme.titleMedium?.copyWith(
+          color: AppColors.textPrimary,
+          fontWeight: FontWeight.w600,
+        ),
+        bodyLarge: interTextTheme.bodyLarge?.copyWith(
+          color: AppColors.textPrimary,
+        ),
+        bodyMedium: interTextTheme.bodyMedium?.copyWith(
+          color: AppColors.textPrimary,
+        ),
+        bodySmall: interTextTheme.bodySmall?.copyWith(
+          color: AppColors.textSecondary,
+        ),
+      ),
       appBarTheme: const AppBarTheme(
         backgroundColor: AppColors.background,
         foregroundColor: AppColors.textPrimary,
@@ -82,15 +121,21 @@ abstract final class AppTheme {
         unselectedItemColor: AppColors.textSecondary,
         type: BottomNavigationBarType.fixed,
         elevation: 0,
-        selectedLabelStyle: TextStyle(fontWeight: FontWeight.w700),
-        showUnselectedLabels: true,
+        showSelectedLabels: false,
+        showUnselectedLabels: false,
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           backgroundColor: AppColors.accent,
           foregroundColor: AppColors.onAccent,
+          overlayColor: Colors.transparent,
+          splashFactory: NoSplash.splashFactory,
           minimumSize: const Size.fromHeight(56),
-          textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+          textStyle: const TextStyle(
+            fontFamily: primaryFontFamily,
+            fontSize: 17,
+            fontWeight: FontWeight.w700,
+          ),
           shape: const RoundedRectangleBorder(
             borderRadius: BorderRadius.all(Radius.circular(buttonRadius)),
           ),
@@ -99,12 +144,47 @@ abstract final class AppTheme {
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: AppColors.accentLight,
+          overlayColor: Colors.transparent,
+          splashFactory: NoSplash.splashFactory,
           side: const BorderSide(color: AppColors.accentLight),
-          textStyle: const TextStyle(fontWeight: FontWeight.w700),
+          textStyle: const TextStyle(
+            fontFamily: primaryFontFamily,
+            fontWeight: FontWeight.w700,
+          ),
           shape: const RoundedRectangleBorder(
             borderRadius: BorderRadius.all(Radius.circular(buttonRadius)),
           ),
         ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: AppColors.textSecondary,
+          overlayColor: Colors.transparent,
+          splashFactory: NoSplash.splashFactory,
+          textStyle: const TextStyle(
+            fontFamily: primaryFontFamily,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ElevatedButton.styleFrom(
+          overlayColor: Colors.transparent,
+          splashFactory: NoSplash.splashFactory,
+        ),
+      ),
+      iconButtonTheme: IconButtonThemeData(
+        style: IconButton.styleFrom(
+          overlayColor: Colors.transparent,
+          splashFactory: NoSplash.splashFactory,
+          highlightColor: Colors.transparent,
+        ),
+      ),
+      switchTheme: const SwitchThemeData(
+        overlayColor: WidgetStatePropertyAll(Colors.transparent),
+      ),
+      listTileTheme: const ListTileThemeData(
+        iconColor: AppColors.textSecondary,
       ),
     );
   }

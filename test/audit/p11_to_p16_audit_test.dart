@@ -251,20 +251,12 @@ void main() {
       await tester.pumpWidget(_wrapApp(container, const Scaffold(body: HomeScreen())));
       await tester.pumpAndSettle();
 
-      // Bos durumda Tekrar dugmesi pasif, Oyna karti ise tiklaninca Oyunlar sekmesine gecer.
+      // Bos durumda Tekrar dugmesi pasif, Ana sayfada Oyna karti gosterilmez.
       final reviewBtn = tester.widget<OutlinedButton>(
         find.byKey(const Key('home_review_system_button')),
       );
       expect(reviewBtn.onPressed, isNull);
-
-      await tester.scrollUntilVisible(
-        find.byKey(const Key('home_play_card')),
-        200,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.tap(find.byKey(const Key('home_play_card')));
-      await tester.pumpAndSettle();
-      expect(container.read(selectedTabProvider), AppTab.play);
+      expect(find.byKey(const Key('home_play_card')), findsNothing);
 
       // Yarida kalan tekrar oturumu kaydet -> Devam et karti cikar.
       await container.read(reviewSessionRepositoryProvider).saveInProgress(

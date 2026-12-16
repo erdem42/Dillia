@@ -61,27 +61,40 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Baslangicta Ana sayfa secili, baslik, profil dugmesi ve "0 / 100 öğrenildi" gorunur (sayfa 30).
+    // Baslangicta Ana sayfa secili, baslik, profil dugmesi ve "0 / 100 öğrenildi" gorunur;
+    // Ana sayfada Oyna butonu/karti yoktur.
     expect(container.read(selectedTabProvider), AppTab.home);
     expect(find.text('Dillia'), findsOneWidget);
     expect(find.text('0 / 100 öğrenildi'), findsAtLeastNWidgets(1));
     expect(find.byKey(const Key('profile_button')), findsOneWidget);
+    expect(find.byKey(const Key('home_play_card')), findsNothing);
 
-    // Tema renkleri cizimdeki gibi.
+    // Alt navigasyonda isimler ("Ana sayfa", "Kelime ekle", "Listeler", "Oyunlar") gosterilmez.
+    for (final label in const ['Ana sayfa', 'Kelime ekle', 'Listeler', 'Oyunlar']) {
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('bottom_nav')),
+          matching: find.text(label),
+        ),
+        findsNothing,
+      );
+    }
+
+    // Tema renkleri, Inter yazi tipi ve tiklama yansimasizligi (NoSplash) dogrulanir.
     final theme = Theme.of(tester.element(find.byKey(const Key('bottom_nav'))));
     expect(theme.scaffoldBackgroundColor, AppColors.background);
     expect(theme.cardTheme.color, AppColors.card);
     expect(theme.colorScheme.primary, AppColors.accent);
     expect(theme.colorScheme.secondary, AppColors.accentLight);
     expect(theme.colorScheme.onSurfaceVariant, AppColors.textSecondary);
+    expect(theme.splashFactory, NoSplash.splashFactory);
+    expect(theme.splashColor, Colors.transparent);
+    expect(theme.highlightColor, Colors.transparent);
+    expect(theme.textTheme.bodyMedium?.fontFamily, 'Inter');
+    expect(theme.textTheme.bodyMedium?.fontFamilyFallback, isNull);
 
-    // Kelime ekle sekmesine gec.
-    await tester.tap(
-      find.descendant(
-        of: find.byKey(const Key('bottom_nav')),
-        matching: find.text('Kelime ekle'),
-      ),
-    );
+    // Kelime ekle sekmesine gec (ikon uzerinden).
+    await tester.tap(find.byKey(const Key('nav_tab_add_word')));
     await tester.pumpAndSettle();
     expect(container.read(selectedTabProvider), AppTab.addWord);
     expect(
@@ -90,12 +103,7 @@ void main() {
     );
 
     // Listeler sekmesine gec.
-    await tester.tap(
-      find.descendant(
-        of: find.byKey(const Key('bottom_nav')),
-        matching: find.text('Listeler'),
-      ),
-    );
+    await tester.tap(find.byKey(const Key('nav_tab_lists')));
     await tester.pumpAndSettle();
     expect(container.read(selectedTabProvider), AppTab.lists);
     expect(
@@ -104,12 +112,7 @@ void main() {
     );
 
     // Oyunlar sekmesine gec.
-    await tester.tap(
-      find.descendant(
-        of: find.byKey(const Key('bottom_nav')),
-        matching: find.text('Oyunlar'),
-      ),
-    );
+    await tester.tap(find.byKey(const Key('nav_tab_play')));
     await tester.pumpAndSettle();
     expect(container.read(selectedTabProvider), AppTab.play);
     expect(
@@ -118,12 +121,7 @@ void main() {
     );
 
     // Ana sayfaya don ve sag ustteki profil dugmesine bas.
-    await tester.tap(
-      find.descendant(
-        of: find.byKey(const Key('bottom_nav')),
-        matching: find.text('Ana sayfa'),
-      ),
-    );
+    await tester.tap(find.byKey(const Key('nav_tab_home')));
     await tester.pumpAndSettle();
     expect(container.read(selectedTabProvider), AppTab.home);
 

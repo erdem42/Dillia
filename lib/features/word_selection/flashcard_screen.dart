@@ -294,6 +294,7 @@ class _VisualBox extends StatelessWidget {
             gorsel,
             style: const TextStyle(
               fontSize: 84,
+              fontFamily: AppTheme.emojiFontFamily,
               fontFamilyFallback: AppTheme.emojiFontFallback,
             ),
           ),

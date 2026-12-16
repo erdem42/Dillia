@@ -500,6 +500,8 @@ class _FullScreenConfirmPage extends StatelessWidget {
                 style: FilledButton.styleFrom(
                   backgroundColor: primaryColor,
                   foregroundColor: AppColors.onAccent,
+                  overlayColor: Colors.transparent,
+                  splashFactory: NoSplash.splashFactory,
                 ),
                 onPressed: () => Navigator.of(context).pop(true),
                 child: Text(primaryLabel),
@@ -511,6 +513,8 @@ class _FullScreenConfirmPage extends StatelessWidget {
                   onPressed: () => Navigator.of(context).pop(false),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: AppColors.textPrimary,
+                    overlayColor: Colors.transparent,
+                    splashFactory: NoSplash.splashFactory,
                     side: const BorderSide(color: AppColors.divider),
                   ),
                   child: Text(cancelLabel),
@@ -590,6 +594,8 @@ class _UnsyncedSignOutPage extends StatelessWidget {
                       Navigator.of(context).pop(_UnsyncedAction.forceSignOut),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: AppColors.wrong,
+                    overlayColor: Colors.transparent,
+                    splashFactory: NoSplash.splashFactory,
                     side: const BorderSide(color: AppColors.wrong),
                   ),
                   child: Text(l10n.profileForceSignOutButton),
@@ -604,6 +610,8 @@ class _UnsyncedSignOutPage extends StatelessWidget {
                       Navigator.of(context).pop(_UnsyncedAction.cancel),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: AppColors.textPrimary,
+                    overlayColor: Colors.transparent,
+                    splashFactory: NoSplash.splashFactory,
                     side: const BorderSide(color: AppColors.divider),
                   ),
                   child: Text(l10n.actionCancel),

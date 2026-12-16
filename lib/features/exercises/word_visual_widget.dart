@@ -79,6 +79,7 @@ class WordVisualCard extends StatelessWidget {
             gorsel,
             style: TextStyle(
               fontSize: height * 0.45,
+              fontFamily: AppTheme.emojiFontFamily,
               fontFamilyFallback: AppTheme.emojiFontFallback,
             ),
           ),

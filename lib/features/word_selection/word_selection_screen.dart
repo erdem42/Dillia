@@ -289,6 +289,8 @@ class _WordSelectionScreenState extends ConsumerState<WordSelectionScreen> {
                     label: Text(l10n.wordSelectionUndo),
                     style: TextButton.styleFrom(
                       foregroundColor: AppColors.textPrimary,
+                      overlayColor: Colors.transparent,
+                      splashFactory: NoSplash.splashFactory,
                       disabledForegroundColor:
                           AppColors.textSecondary.withValues(alpha: 0.4),
                     ),

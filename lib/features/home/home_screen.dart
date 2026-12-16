@@ -100,8 +100,6 @@ class HomeScreen extends ConsumerWidget {
     final dueSystem = stats?.dueSystemCount ?? 0;
     final dueOwn = stats?.dueOwnCount ?? 0;
     final pendingOwnNew = stats?.pendingOwnNewCount ?? 0;
-    final todayLearned = stats?.todayLearnedCount ?? 0;
-    final totalLearnedWords = stats?.totalLearnedWords ?? 0;
 
     final quota = quotaAsync.asData?.value;
     final remainingQuota = quota?.remaining ?? config.gunlukYeniKelimeHakki;
@@ -205,6 +203,8 @@ class HomeScreen extends ConsumerWidget {
                           ..invalidate(homeDashboardStatsProvider);
                       },
                       style: FilledButton.styleFrom(
+                        overlayColor: Colors.transparent,
+                        splashFactory: NoSplash.splashFactory,
                         minimumSize: const Size(104, 42),
                         padding: const EdgeInsets.symmetric(horizontal: 16),
                       ),
@@ -272,6 +272,8 @@ class HomeScreen extends ConsumerWidget {
                         ),
                       ),
                       style: OutlinedButton.styleFrom(
+                        overlayColor: Colors.transparent,
+                        splashFactory: NoSplash.splashFactory,
                         minimumSize: const Size(98, 42),
                         padding: const EdgeInsets.symmetric(horizontal: 14),
                         shape: RoundedRectangleBorder(
@@ -338,6 +340,7 @@ class HomeScreen extends ConsumerWidget {
                           style: const TextStyle(
                             color: AppColors.textSecondary,
                             fontSize: 14,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                       ],
@@ -406,7 +409,8 @@ class HomeScreen extends ConsumerWidget {
                         key: const Key('home_quota_badge'),
                         style: const TextStyle(
                           color: AppColors.textSecondary,
-                          fontSize: 13,
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ],
@@ -456,6 +460,8 @@ class HomeScreen extends ConsumerWidget {
                             ..invalidate(homeDashboardStatsProvider);
                         },
                         style: FilledButton.styleFrom(
+                          overlayColor: Colors.transparent,
+                          splashFactory: NoSplash.splashFactory,
                           minimumSize: const Size(98, 44),
                           padding: const EdgeInsets.symmetric(horizontal: 18),
                           shape: RoundedRectangleBorder(
@@ -501,6 +507,8 @@ class HomeScreen extends ConsumerWidget {
                         onPressed: () =>
                             _handleOwnWordsStart(context, ref, pendingOwnNew),
                         style: OutlinedButton.styleFrom(
+                          overlayColor: Colors.transparent,
+                          splashFactory: NoSplash.splashFactory,
                           minimumSize: const Size(98, 44),
                           padding: const EdgeInsets.symmetric(horizontal: 18),
                           shape: RoundedRectangleBorder(
@@ -669,55 +677,6 @@ class HomeScreen extends ConsumerWidget {
               ),
             ),
           ),
-          const SizedBox(height: 14),
-
-          // 4. Oyna kartı — tıklanınca her zaman Oyunlar sekmesine geçer
-          Card(
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              key: const Key('home_play_card'),
-              onTap: () =>
-                  ref.read(selectedTabProvider.notifier).select(AppTab.play),
-              child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            l10n.playSectionTitle,
-                            style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            todayLearned > 0
-                                ? l10n.playTodayLearnedSubtitle(todayLearned)
-                                : (totalLearnedWords > 0
-                                    ? l10n.playLearnedWordsSubtitle
-                                    : l10n.learnFewWordsFirst),
-                            style: const TextStyle(
-                              color: AppColors.textSecondary,
-                              fontSize: 13,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const Icon(
-                      Icons.chevron_right,
-                      color: AppColors.textSecondary,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
         ],
       ),
     );
@@ -742,6 +701,8 @@ class _PassiveAwareOutlinedButton extends StatelessWidget {
       key: buttonKey,
       onPressed: onPressed,
       style: OutlinedButton.styleFrom(
+        overlayColor: Colors.transparent,
+        splashFactory: NoSplash.splashFactory,
         minimumSize: const Size(104, 44),
         padding: const EdgeInsets.symmetric(horizontal: 16),
         foregroundColor:
