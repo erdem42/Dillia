@@ -185,6 +185,9 @@ class AppLocalizationsTr extends AppLocalizations {
   String get exerciseWhichTurkish => 'Türkçesi hangisi?';
 
   @override
+  String get exerciseMultipleChoiceTitle => 'Seçmeli';
+
+  @override
   String get exerciseMatchingTitle => 'Eşleştirme';
 
   @override
@@ -994,4 +997,106 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get deleteWordConfirmBody => 'Bu kelime listeden kaldırılacak.';
+
+  @override
+  String wordSelectionStartWithCount(int count) {
+    return 'Başla ($count)';
+  }
+
+  @override
+  String get searchWordsHint => 'Kelime veya anlam ara...';
+
+  @override
+  String get noMatchingWordsFound => 'Eşleşen kelime bulunamadı.';
+
+  @override
+  String get themeBordoName => 'Bordo';
+
+  @override
+  String get profileResetProgressButton => 'İlerlemeyi sil';
+
+  @override
+  String get profileResetProgressConfirmTitle =>
+      'İlerlemeyi silmek istiyor musun?';
+
+  @override
+  String get profileResetProgressConfirmBody =>
+      'Öğrenilen kelime ilerlemen ve tekrar geçmişin sıfırlanır. Kendi eklediğin kelime listeleri korunur.';
+
+  @override
+  String get profileNoAccountToDeleteNotice =>
+      'Silinecek bağlı bir hesap bulunmuyor.';
+
+  @override
+  String get profileSettingLevel => 'Seviye';
+
+  @override
+  String get profileSettingLanguage => 'Dil';
+
+  @override
+  String get digitalTimePickerTitle => 'Hatırlatma saati';
+
+  @override
+  String get digitalTimeHourLabel => 'Saat';
+
+  @override
+  String get digitalTimeMinuteLabel => 'Dakika';
+
+  @override
+  String get addWordAdvancedButton => 'Gelişmiş';
+
+  @override
+  String get addWordAdvancedAttachedBadge => 'Medya eklendi';
+
+  @override
+  String get errorAudioRecordFailed => 'Ses kaydedilemedi. Tekrar dene.';
+
+  @override
+  String learnedWordsOnlyBadge(int count) {
+    return '$count kelime öğrenildi';
+  }
+
+  @override
+  String get noLearnedSystemWordsYet => 'Henüz öğrenilen sistem kelimesi yok.';
+
+  @override
+  String newWordsSelectRangeSubtitle(int recommended, int min, int max) {
+    return 'Önerilen $recommended kelime · $min–$max arası seç';
+  }
+
+  @override
+  String wordSelectionRangeInfo(int count, int max, int recommended) {
+    return 'Seçilen $count / $max  •  Önerilen $recommended';
+  }
+
+  @override
+  String wordSelectionNeedMinHint(int min) {
+    return 'Başlamak için en az $min kelime seç';
+  }
+
+  @override
+  String get wordSelectionAutoSelect => 'Otomatik seç';
+
+  @override
+  String wordSelectionAutoCountOption(int count) {
+    return '$count kelime seç';
+  }
+
+  @override
+  String sessionFlashcardsRoundTitle(int current, int total) {
+    return 'Kartlar · $current / $total';
+  }
+
+  @override
+  String get flashcardNextCard => 'Sonraki';
+
+  @override
+  String get flashcardStartExercises => 'Egzersizlere geç';
+
+  @override
+  String get sessionSummaryCelebrationNote =>
+      'Tebrikler! Kelimeler tekrar takvimine eklendi.';
+
+  @override
+  String get playOwnWordsTab => 'Kendi kelimelerin';
 }

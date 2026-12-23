@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,6 +8,7 @@ import '../../core/config/app_config_provider.dart';
 import '../../core/database/database_providers.dart';
 import '../../core/error/app_failure.dart';
 import '../../core/media/local_media_service.dart';
+import '../../core/navigation/navigation_providers.dart';
 import '../../core/platform/system_settings_launcher.dart';
 import '../../core/repositories/user_words_repository.dart';
 import '../../core/theme/app_colors.dart';
@@ -29,6 +31,7 @@ class AddWordScreen extends ConsumerStatefulWidget {
 }
 
 class _AddWordScreenState extends ConsumerState<AddWordScreen> {
+  final _scrollCtrl = ScrollController();
   final _enCtrl = TextEditingController();
   final _trCtrl = TextEditingController();
   final _exampleCtrl = TextEditingController();
@@ -36,6 +39,7 @@ class _AddWordScreenState extends ConsumerState<AddWordScreen> {
   String? _draftImagePath;
   String? _draftAudioPath;
   String? _draftAudioType; // 'kendi' veya 'tts'
+  bool _showAdvancedMedia = false;
   bool _micPermissionDenied = false;
   String? _feedback;
   bool _isError = false;
@@ -44,6 +48,7 @@ class _AddWordScreenState extends ConsumerState<AddWordScreen> {
 
   @override
   void dispose() {
+    _scrollCtrl.dispose();
     _enCtrl.dispose();
     _trCtrl.dispose();
     _exampleCtrl.dispose();
@@ -264,6 +269,7 @@ class _AddWordScreenState extends ConsumerState<AddWordScreen> {
     if (chosen == '__new__') {
       await _createNewList();
     } else {
+      ref.read(preselectedAddWordListIdProvider.notifier).selectList(null);
       setState(() => _selectedListId = chosen);
     }
   }
@@ -276,15 +282,18 @@ class _AddWordScreenState extends ConsumerState<AddWordScreen> {
     );
     if (created != null && mounted) {
       ref.invalidate(userListSummariesProvider);
+      ref.read(preselectedAddWordListIdProvider.notifier).selectList(null);
       setState(() => _selectedListId = created.id as String);
     }
   }
 
   Future<void> _submit(List<UserListSummary> lists) async {
     final l10n = AppLocalizations.of(context);
+    final preselectedId = ref.read(preselectedAddWordListIdProvider);
+    final candidateId = preselectedId ?? _selectedListId;
     String? effectiveListId =
-        lists.any((l) => l.list.id == _selectedListId)
-            ? _selectedListId
+        lists.any((l) => l.list.id == candidateId)
+            ? candidateId
             : (lists.isNotEmpty ? lists.first.list.id : null);
 
     try {
@@ -320,6 +329,7 @@ class _AddWordScreenState extends ConsumerState<AddWordScreen> {
           _draftImagePath = null;
           _draftAudioPath = null;
           _draftAudioType = null;
+          _showAdvancedMedia = false;
           _micPermissionDenied = false;
           _isError = false;
           _feedback = l10n.wordAddedSuccess;
@@ -349,9 +359,11 @@ class _AddWordScreenState extends ConsumerState<AddWordScreen> {
     final l10n = AppLocalizations.of(context);
     final config = ref.watch(appConfigProvider);
     final lists = ref.watch(userListSummariesProvider).asData?.value ?? const [];
+    final preselectedId = ref.watch(preselectedAddWordListIdProvider);
+    final effectiveSelectedId = preselectedId ?? _selectedListId;
 
     final selectedList =
-        lists.where((l) => l.list.id == _selectedListId).firstOrNull ??
+        lists.where((l) => l.list.id == effectiveSelectedId).firstOrNull ??
             lists.firstOrNull;
     final hasDraftImage = UserWordsRepository.hasValidLocalFile(_draftImagePath);
     final hasDraftAudio = _draftAudioType != null;
@@ -366,8 +378,11 @@ class _AddWordScreenState extends ConsumerState<AddWordScreen> {
             ScreenTitle(l10n.addWordTitle),
             const SizedBox(height: 18),
             Expanded(
-              child: ListView(
-                children: [
+              child: SingleChildScrollView(
+                controller: _scrollCtrl,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
                   // Eklenecek liste kartı
                   Material(
                     color: AppColors.card,
@@ -441,186 +456,272 @@ class _AddWordScreenState extends ConsumerState<AddWordScreen> {
                     controller: _exampleCtrl,
                     maxLength: config.cumleMaxKarakter,
                   ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 18),
 
-                  // Aynı sayfada doğrudan Görsel ve Ses ekleme bölümü
-                  Text(
-                    l10n.addWordOptionalMediaTitle,
-                    style: TextStyle(
-                      color: AppColors.textSecondary,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                  // "Gelişmiş" düğmesi: Görsel ve ses ekleme bölümünü açar/kapatır
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: OutlinedButton.icon(
+                      key: const Key('add_word_advanced_toggle'),
+                      onPressed: () {
+                        final opening = !_showAdvancedMedia;
+                        setState(() => _showAdvancedMedia = opening);
+                        if (opening) {
+                          WidgetsBinding.instance.addPostFrameCallback((_) {
+                            if (!_scrollCtrl.hasClients) return;
+                            _scrollCtrl.animateTo(
+                              _scrollCtrl.position.maxScrollExtent,
+                              duration: const Duration(milliseconds: 240),
+                              curve: Curves.easeOutCubic,
+                            );
+                          });
+                        }
+                      },
+                      style: OutlinedButton.styleFrom(
+                        overlayColor: Colors.transparent,
+                        splashFactory: NoSplash.splashFactory,
+                        foregroundColor: (_showAdvancedMedia ||
+                                hasDraftImage ||
+                                hasDraftAudio)
+                            ? AppColors.accentLight
+                            : AppColors.textSecondary,
+                        side: BorderSide(
+                          color: (_showAdvancedMedia ||
+                                  hasDraftImage ||
+                                  hasDraftAudio)
+                              ? AppColors.accent
+                              : AppColors.divider,
+                        ),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 10,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      icon: Icon(
+                        _showAdvancedMedia
+                            ? Icons.expand_less_rounded
+                            : Icons.tune_rounded,
+                        size: 18,
+                      ),
+                      label: Row(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          if (hasDraftImage) ...[
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(12),
-                              child: Image.file(
-                                File(_draftImagePath!),
-                                height: 136,
-                                fit: BoxFit.contain,
-                                errorBuilder: (_, _, _) => SizedBox(
-                                  height: 96,
-                                  child: Center(
-                                    child: Icon(
-                                      Icons.image_outlined,
-                                      size: 42,
-                                      color: AppColors.accentLight,
-                                    ),
-                                  ),
+                          Text(l10n.addWordAdvancedButton),
+                          if (hasDraftImage || hasDraftAudio) ...[
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.accent.withValues(alpha: 0.18),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                l10n.addWordAdvancedAttachedBadge,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.accentLight,
                                 ),
                               ),
-                            ),
-                            const SizedBox(height: 8),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                TextButton.icon(
-                                  key: const Key('add_word_image_button'),
-                                  onPressed: _pickDraftImage,
-                                  icon: const Icon(
-                                    Icons.photo_camera_outlined,
-                                    size: 18,
-                                  ),
-                                  label: Text(l10n.changeImageButton),
-                                ),
-                                const SizedBox(width: 8),
-                                TextButton.icon(
-                                  key: const Key('add_word_remove_image_button'),
-                                  onPressed: () =>
-                                      setState(() => _draftImagePath = null),
-                                  icon: Icon(
-                                    Icons.close,
-                                    size: 18,
-                                    color: AppColors.wrong,
-                                  ),
-                                  label: Text(
-                                    l10n.actionRemove,
-                                    style: TextStyle(color: AppColors.wrong),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ] else
-                            DashedRoundedBox(
-                              radius: 14,
-                              borderColor:
-                                  AppColors.accent.withValues(alpha: 0.65),
-                              backgroundColor: AppColors.background,
-                              child: GestureDetector(
-                                key: const Key('add_word_image_button'),
-                                behavior: HitTestBehavior.opaque,
-                                onTap: _pickDraftImage,
-                                child: SizedBox(
-                                  height: 52,
-                                  child: Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      Icon(
-                                        Icons.photo_camera_outlined,
-                                        size: 20,
-                                        color: AppColors.accentLight,
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Text(
-                                        l10n.addImageButton,
-                                        style: TextStyle(
-                                          color: AppColors.accentLight,
-                                          fontWeight: FontWeight.w700,
-                                          fontSize: 15,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          const SizedBox(height: 12),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: _DraftAudioOptionTile(
-                                  key: const Key('add_word_record_voice_button'),
-                                  icon: Icons.mic_none,
-                                  title: l10n.myVoiceTitle,
-                                  subtitle: l10n.myVoiceSubtitle,
-                                  selected: _draftAudioType == 'kendi',
-                                  onTap: _openDraftVoiceRecorder,
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: _DraftAudioOptionTile(
-                                  key: const Key('add_word_tts_voice_button'),
-                                  icon: Icons.volume_up_outlined,
-                                  title: l10n.phoneVoiceTitle,
-                                  subtitle: l10n.phoneVoiceSubtitle,
-                                  selected: _draftAudioType == 'tts',
-                                  onTap: _attachDraftTtsAudio,
-                                ),
-                              ),
-                            ],
-                          ),
-                          if (hasDraftAudio) ...[
-                            const SizedBox(height: 10),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: OutlinedButton.icon(
-                                    key: const Key(
-                                      'add_word_listen_audio_button',
-                                    ),
-                                    onPressed: () => ref
-                                        .read(pronunciationPlayerProvider)
-                                        .playFileOrSpeak(
-                                          localFilePath: _draftAudioPath,
-                                          fallbackText: _enCtrl.text.trim(),
-                                          allowTtsFallback:
-                                              _draftAudioType == 'tts',
-                                        ),
-                                    icon: const Icon(
-                                      Icons.play_arrow_outlined,
-                                      size: 20,
-                                    ),
-                                    label: Text(l10n.flashcardListen),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                IconButton(
-                                  key: const Key(
-                                    'add_word_remove_audio_button',
-                                  ),
-                                  onPressed: () => setState(() {
-                                    _draftAudioPath = null;
-                                    _draftAudioType = null;
-                                  }),
-                                  icon: Icon(
-                                    Icons.delete_outline,
-                                    color: AppColors.wrong,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                          if (_micPermissionDenied) ...[
-                            const SizedBox(height: 8),
-                            OutlinedButton(
-                              key: const Key('add_word_mic_settings_button'),
-                              onPressed: SystemSettingsLauncher.openAppSettings,
-                              child: Text(l10n.actionGoToSettings),
                             ),
                           ],
                         ],
                       ),
                     ),
                   ),
+
+                  if (_showAdvancedMedia) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      l10n.addWordOptionalMediaTitle,
+                      style: TextStyle(
+                        color: AppColors.textSecondary,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (hasDraftImage) ...[
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(12),
+                                child: Image.file(
+                                  File(_draftImagePath!),
+                                  height: 136,
+                                  fit: BoxFit.contain,
+                                  errorBuilder: (_, _, _) => SizedBox(
+                                    height: 96,
+                                    child: Center(
+                                      child: Icon(
+                                        Icons.image_outlined,
+                                        size: 42,
+                                        color: AppColors.accentLight,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  TextButton.icon(
+                                    key: const Key('add_word_image_button'),
+                                    onPressed: _pickDraftImage,
+                                    icon: const Icon(
+                                      Icons.photo_camera_outlined,
+                                      size: 18,
+                                    ),
+                                    label: Text(l10n.changeImageButton),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  TextButton.icon(
+                                    key: const Key(
+                                      'add_word_remove_image_button',
+                                    ),
+                                    onPressed: () =>
+                                        setState(() => _draftImagePath = null),
+                                    icon: Icon(
+                                      Icons.close,
+                                      size: 18,
+                                      color: AppColors.wrong,
+                                    ),
+                                    label: Text(
+                                      l10n.actionRemove,
+                                      style: TextStyle(color: AppColors.wrong),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ] else
+                              DashedRoundedBox(
+                                radius: 14,
+                                borderColor:
+                                    AppColors.accent.withValues(alpha: 0.65),
+                                backgroundColor: AppColors.background,
+                                child: GestureDetector(
+                                  key: const Key('add_word_image_button'),
+                                  behavior: HitTestBehavior.opaque,
+                                  onTap: _pickDraftImage,
+                                  child: SizedBox(
+                                    height: 52,
+                                    child: Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        Icon(
+                                          Icons.photo_camera_outlined,
+                                          size: 20,
+                                          color: AppColors.accentLight,
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Text(
+                                          l10n.addImageButton,
+                                          style: TextStyle(
+                                            color: AppColors.accentLight,
+                                            fontWeight: FontWeight.w700,
+                                            fontSize: 15,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            const SizedBox(height: 12),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: _DraftAudioOptionTile(
+                                    key: const Key(
+                                      'add_word_record_voice_button',
+                                    ),
+                                    icon: Icons.mic_none,
+                                    title: l10n.myVoiceTitle,
+                                    subtitle: l10n.myVoiceSubtitle,
+                                    selected: _draftAudioType == 'kendi',
+                                    onTap: _openDraftVoiceRecorder,
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: _DraftAudioOptionTile(
+                                    key: const Key('add_word_tts_voice_button'),
+                                    icon: Icons.volume_up_outlined,
+                                    title: l10n.phoneVoiceTitle,
+                                    subtitle: l10n.phoneVoiceSubtitle,
+                                    selected: _draftAudioType == 'tts',
+                                    onTap: _attachDraftTtsAudio,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            if (hasDraftAudio) ...[
+                              const SizedBox(height: 10),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: OutlinedButton.icon(
+                                      key: const Key(
+                                        'add_word_listen_audio_button',
+                                      ),
+                                      onPressed: () => ref
+                                          .read(pronunciationPlayerProvider)
+                                          .playFileOrSpeak(
+                                            localFilePath: _draftAudioPath,
+                                            fallbackText: _enCtrl.text.trim(),
+                                            allowTtsFallback:
+                                                _draftAudioType == 'tts',
+                                          ),
+                                      icon: const Icon(
+                                        Icons.play_arrow_outlined,
+                                        size: 20,
+                                      ),
+                                      label: Text(l10n.flashcardListen),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  IconButton(
+                                    key: const Key(
+                                      'add_word_remove_audio_button',
+                                    ),
+                                    onPressed: () => setState(() {
+                                      _draftAudioPath = null;
+                                      _draftAudioType = null;
+                                    }),
+                                    icon: Icon(
+                                      Icons.delete_outline,
+                                      color: AppColors.wrong,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                            if (_micPermissionDenied) ...[
+                              const SizedBox(height: 8),
+                              OutlinedButton(
+                                key: const Key('add_word_mic_settings_button'),
+                                onPressed:
+                                    SystemSettingsLauncher.openAppSettings,
+                                child: Text(l10n.actionGoToSettings),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
                   if (_feedback != null) ...[
                     const SizedBox(height: 12),
                     Text(
@@ -634,6 +735,7 @@ class _AddWordScreenState extends ConsumerState<AddWordScreen> {
                   ],
                   const SizedBox(height: 8),
                 ],
+                ),
               ),
             ),
             const SizedBox(height: 12),
@@ -731,15 +833,34 @@ class _DraftVoiceRecordSheet extends ConsumerStatefulWidget {
 class _DraftVoiceRecordSheetState
     extends ConsumerState<_DraftVoiceRecordSheet> {
   bool _recording = false;
+  int _elapsedSeconds = 0;
+  Timer? _timer;
   String? _recordedPath;
   String? _errorText;
 
   @override
   void dispose() {
+    _timer?.cancel();
     if (_recording) {
       ref.read(localMediaServiceProvider).cancelVoiceRecording();
     }
     super.dispose();
+  }
+
+  void _startTimer() {
+    _timer?.cancel();
+    _elapsedSeconds = 0;
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted && _recording) {
+        setState(() => _elapsedSeconds++);
+      }
+    });
+  }
+
+  String get _timerLabel {
+    final m = (_elapsedSeconds ~/ 60).toString().padLeft(2, '0');
+    final s = (_elapsedSeconds % 60).toString().padLeft(2, '0');
+    return '$m:$s';
   }
 
   Future<void> _toggleRecord() async {
@@ -747,6 +868,7 @@ class _DraftVoiceRecordSheetState
     final media = ref.read(localMediaServiceProvider);
     try {
       if (!_recording) {
+        await ref.read(pronunciationPlayerProvider).stop();
         final target = await media.createRecordingTargetPath(widget.draftId);
         await media.startVoiceRecording(target);
         if (mounted) {
@@ -754,8 +876,10 @@ class _DraftVoiceRecordSheetState
             _recording = true;
             _errorText = null;
           });
+          _startTimer();
         }
       } else {
+        _timer?.cancel();
         final out = await media.stopVoiceRecording();
         if (mounted) {
           setState(() {
@@ -765,10 +889,21 @@ class _DraftVoiceRecordSheetState
         }
       }
     } on AppFailure catch (f) {
+      _timer?.cancel();
       if (mounted) {
         setState(() {
           _recording = false;
-          _errorText = f.userMessage(l10n);
+          _errorText = f.kind == AppErrorKind.storageFull
+              ? f.userMessage(l10n)
+              : l10n.errorAudioRecordFailed;
+        });
+      }
+    } on Object {
+      _timer?.cancel();
+      if (mounted) {
+        setState(() {
+          _recording = false;
+          _errorText = l10n.errorAudioRecordFailed;
         });
       }
     }
@@ -801,7 +936,33 @@ class _DraftVoiceRecordSheetState
                 ),
               ),
             ],
-            const SizedBox(height: 20),
+            const SizedBox(height: 16),
+            if (_recording) ...[
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Container(
+                    width: 10,
+                    height: 10,
+                    decoration: BoxDecoration(
+                      color: AppColors.wrong,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    _timerLabel,
+                    style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.textPrimary,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+            ],
             if (_errorText != null) ...[
               Text(
                 _errorText!,
@@ -813,6 +974,12 @@ class _DraftVoiceRecordSheetState
             if (_recordedPath == null)
               FilledButton.icon(
                 key: const Key('draft_voice_record_toggle_button'),
+                style: _recording
+                    ? FilledButton.styleFrom(
+                        backgroundColor: AppColors.wrong,
+                        foregroundColor: AppColors.onAccent,
+                      )
+                    : null,
                 onPressed: _toggleRecord,
                 icon: Icon(_recording ? Icons.stop : Icons.mic),
                 label: Text(

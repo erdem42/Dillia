@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/config/app_config_provider.dart';
 import '../../core/database/content_database.dart';
+import '../../core/database/database_providers.dart';
 import '../../core/theme/app_colors.dart';
 import '../../l10n/app_localizations.dart';
 import '../word_selection/pronunciation_player.dart';
@@ -64,8 +65,9 @@ class _MatchingExerciseState extends ConsumerState<MatchingExercise> {
 
   void _tapLeft(ContentWord word) {
     if (_matchedIds.contains(word.id) || _wrongLeftId != null) return;
-    if (widget.audioEnabled) {
-      ref.read(pronunciationPlayerProvider).speakEnglish(word.en);
+    final soundOn = ref.read(soundEnabledProvider).asData?.value ?? true;
+    if (widget.audioEnabled && soundOn) {
+      ref.read(pronunciationPlayerProvider).playWord(word);
     }
     setState(() => _selectedLeftId = word.id);
     _checkPair();

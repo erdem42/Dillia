@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/config/app_config_provider.dart';
 import '../../core/database/database_providers.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/widgets/digital_time_picker_sheet.dart';
 import '../../l10n/app_localizations.dart';
 
 enum OnboardingEntryMode { welcome, createAccount, signIn }
@@ -724,19 +725,49 @@ class _OnboardingFlowScreenState extends ConsumerState<OnboardingFlowScreen> {
           style: TextStyle(color: AppColors.textSecondary, height: 1.4),
         ),
         const SizedBox(height: 24),
-        Row(
-          children: [
-            for (final hour in const ['09:00', '13:00', '20:00']) ...[
-              if (hour != '09:00') const SizedBox(width: 10),
-              Expanded(
-                child: _TimeSlotCard(
-                  hour: hour,
-                  selected: _reminderHour == hour,
-                  onTap: () => setState(() => _reminderHour = hour),
-                ),
+        Center(
+          child: GestureDetector(
+            key: const Key('onboarding_reminder_digital_picker'),
+            behavior: HitTestBehavior.opaque,
+            onTap: () async {
+              final picked = await showDigitalTimePickerSheet(
+                context,
+                initialHourString: _reminderHour,
+              );
+              if (picked != null && mounted) {
+                setState(() => _reminderHour = picked);
+              }
+            },
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 16),
+              decoration: BoxDecoration(
+                color: AppColors.card,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: AppColors.accent, width: 1.8),
               ),
-            ],
-          ],
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.schedule_rounded,
+                    color: AppColors.accentLight,
+                    size: 24,
+                  ),
+                  const SizedBox(width: 12),
+                  Text(
+                    _reminderHour,
+                    style: TextStyle(
+                      fontSize: 30,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 2,
+                      color: AppColors.accentLight,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ),
         const SizedBox(height: 14),
         Text(
@@ -884,48 +915,6 @@ class _PageDots extends StatelessWidget {
           ),
         ],
       ],
-    );
-  }
-}
-
-class _TimeSlotCard extends StatelessWidget {
-  const _TimeSlotCard({
-    required this.hour,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String hour;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: AppColors.card,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(
-          color: selected ? AppColors.accent : AppColors.divider,
-          width: selected ? 2 : 1,
-        ),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: SizedBox(
-          height: 58,
-          child: Center(
-            child: Text(
-              hour,
-              style: const TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

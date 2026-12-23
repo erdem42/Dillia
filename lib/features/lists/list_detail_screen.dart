@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/config/app_config_provider.dart';
 import '../../core/database/database_providers.dart';
 import '../../core/database/user_database.dart';
-import '../../core/learning/first_learning_session.dart';
 import '../../core/learning/review_session.dart';
 import '../../core/learning/word_state.dart';
 import '../../core/navigation/navigation_providers.dart';
@@ -13,25 +12,38 @@ import '../../core/repositories/user_words_repository.dart';
 import '../../core/theme/app_colors.dart';
 import '../../l10n/app_localizations.dart';
 import '../first_learning/first_learning_session_screen.dart';
-import '../monetization/monetization_navigation.dart';
 import '../review/review_session_screen.dart';
+import '../word_selection/pronunciation_player.dart';
 import 'create_list_screen.dart';
 import 'list_word_manage_sheets.dart';
 import 'word_detail_screen.dart';
 
 /// Liste içi ekranı (çizim: ekran çizimleri MVP, sayfa 26, P12).
-/// - Ekran veritabanına doğrudan erişmez; tüm veriler repository sağlayıcılarından okunur.
 /// - Çalış düğmesi en az `setCalismaMinKelime` (5) kelimede açılır.
-/// - Yeni kelimelerin öğrenilmesi günlük hakka bağlıdır; tamamlanmış kelimelerin
-///   tekrar oturumu her zaman açıktır.
-class ListDetailScreen extends ConsumerWidget {
+/// - Kelime arama, basamak filtresi (Tümü / Yeni / Pekişiyor / Oturmuş) ve
+///   satır üzerinden tek dokunuşla ses dinleme içerir.
+class ListDetailScreen extends ConsumerStatefulWidget {
   const ListDetailScreen({super.key, required this.summary});
 
   final UserListSummary summary;
 
+  @override
+  ConsumerState<ListDetailScreen> createState() => _ListDetailScreenState();
+}
+
+class _ListDetailScreenState extends ConsumerState<ListDetailScreen> {
+  final TextEditingController _searchCtrl = TextEditingController();
+  String _query = '';
+  WordStage? _stageFilter;
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
   Future<void> _startStudy(
     BuildContext context,
-    WidgetRef ref,
     String listId,
   ) async {
     final config = ref.read(appConfigProvider);
@@ -52,30 +64,17 @@ class ListDetailScreen extends ConsumerWidget {
     ];
 
     if (unlearnedIds.isNotEmpty) {
-      final quota = await ref.read(dailyQuotaProvider.future);
-      if (!quota.isPremium && quota.remaining <= 0) {
-        if (!context.mounted) return;
-        await openQuotaExhaustedFlow(context, ref);
-        return;
-      }
-
-      final groups = splitIntoLearningGroups<String>(
-        unlearnedIds,
-        isPremium: quota.isPremium,
-        freeQuota: quota.remaining,
-        config: config,
-      );
-      if (groups.isEmpty || !context.mounted) return;
+      final batch = unlearnedIds.take(config.kelimeSecimMax).toList();
+      if (batch.isEmpty || !context.mounted) return;
 
       await launchFirstLearningSession(
         context: context,
         ref: ref,
-        groupWordIds: groups.first,
+        groupWordIds: batch,
         allWords: exercisePool,
         kaynak: WordSource.kendi,
       );
     } else {
-      // Tüm kelimelerin ilk öğrenmesi tamamlandıysa set tekrar oturumu açılır.
       if (!context.mounted) return;
       await Navigator.of(context).push(
         MaterialPageRoute<void>(
@@ -98,18 +97,21 @@ class ListDetailScreen extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final minStudyWords = ref.watch(appConfigProvider).setCalismaMinKelime;
-    final wordsAsync = ref.watch(listWordsProvider(summary.list.id));
+    final wordsAsync = ref.watch(listWordsProvider(widget.summary.list.id));
     final progressMap =
         ref.watch(allWordProgressMapProvider).asData?.value ?? const {};
     final liveSummaries =
         ref.watch(userListSummariesProvider).asData?.value ?? const [];
+    final soundEnabled =
+        ref.watch(soundEnabledProvider).asData?.value ?? true;
+    final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 80;
     final activeSummary = liveSummaries
-            .where((s) => s.list.id == summary.list.id)
+            .where((s) => s.list.id == widget.summary.list.id)
             .firstOrNull ??
-        summary;
+        widget.summary;
 
     final ratio = activeSummary.totalWords > 0
         ? (activeSummary.learnedWords / activeSummary.totalWords)
@@ -169,79 +171,85 @@ class ListDetailScreen extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Üst ilerleme kartı
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(18),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              l10n.systemWordsCount(activeSummary.totalWords),
-                              style: const TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w700,
+              if (!keyboardOpen) ...[
+                // Üst ilerleme kartı
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 14,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                l10n.systemWordsCount(activeSummary.totalWords),
+                                style: const TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
                             ),
-                          ),
-                          Text(
-                            l10n.learnedProgressBadge(
-                              activeSummary.learnedWords,
-                              activeSummary.totalWords,
+                            Text(
+                              l10n.learnedProgressBadge(
+                                activeSummary.learnedWords,
+                                activeSummary.totalWords,
+                              ),
+                              style: TextStyle(
+                                color: AppColors.textSecondary,
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
-                            style: TextStyle(
-                              color: AppColors.textSecondary,
-                              fontSize: 14,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(4),
-                        child: LinearProgressIndicator(
-                          value: ratio,
-                          minHeight: 7,
-                          backgroundColor:
-                              AppColors.divider.withValues(alpha: 0.5),
-                          color: AppColors.accent,
+                          ],
                         ),
-                      ),
-                    ],
+                        const SizedBox(height: 10),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(4),
+                          child: LinearProgressIndicator(
+                            value: ratio,
+                            minHeight: 6,
+                            backgroundColor:
+                                AppColors.divider.withValues(alpha: 0.5),
+                            color: AppColors.accent,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 14),
+                const SizedBox(height: 10),
 
-              // Çalış düğmesi (setCalismaMinKelime = 5 kelimede açılır)
-              FilledButton(
-                key: const Key('list_detail_study_button'),
-                onPressed: activeSummary.canStudy
-                    ? () => _startStudy(context, ref, activeSummary.list.id)
-                    : null,
-                child: Text(l10n.actionStudy),
-              ),
-              if (!activeSummary.canStudy) ...[
-                const SizedBox(height: 8),
-                Text(
-                  l10n.listMissingWordsHint(
-                    activeSummary.totalWords,
-                    minStudyWords,
-                    activeSummary.missingForStudy,
-                  ),
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: AppColors.textSecondary,
-                    fontSize: 13,
-                  ),
+                // Çalış düğmesi
+                FilledButton(
+                  key: const Key('list_detail_study_button'),
+                  onPressed: activeSummary.canStudy
+                      ? () => _startStudy(context, activeSummary.list.id)
+                      : null,
+                  child: Text(l10n.actionStudy),
                 ),
+                if (!activeSummary.canStudy) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    l10n.listMissingWordsHint(
+                      activeSummary.totalWords,
+                      minStudyWords,
+                      activeSummary.missingForStudy,
+                    ),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: AppColors.textSecondary,
+                      fontSize: 12.5,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 10),
               ],
-              const SizedBox(height: 16),
 
-              // Kelime listesi (tek yuvarlatılmış kart, aralarda ince çizgi)
+              // Kelime listesi + arama + basamak filtresi
               Expanded(
                 child: wordsAsync.when(
                   loading: () =>
@@ -256,64 +264,192 @@ class ListDetailScreen extends ConsumerWidget {
                         ),
                       );
                     }
-                    return SingleChildScrollView(
-                      child: Card(
-                        clipBehavior: Clip.antiAlias,
-                        child: Column(
-                          children: [
-                            for (var i = 0; i < words.length; i++) ...[
-                              if (i > 0)
-                                Divider(
-                                  height: 1,
-                                  color: AppColors.divider,
-                                ),
-                              _WordRow(
-                                word: words[i],
-                                stage: WordStage.fromDogruSayaci(
-                                  progressMap[words[i].id]?.dogruSayaci ?? 0,
-                                ),
-                                onTap: () async {
-                                  await Navigator.of(context).push(
-                                    MaterialPageRoute<void>(
-                                      builder: (_) => WordDetailScreen(
-                                        word: words[i],
-                                        stage: WordStage.fromDogruSayaci(
-                                          progressMap[words[i].id]
-                                                  ?.dogruSayaci ??
-                                              0,
-                                        ),
-                                      ),
-                                    ),
-                                  );
-                                  ref.invalidate(
-                                    listWordsProvider(activeSummary.list.id),
-                                  );
-                                },
+
+                    final needle = _query.trim().toLowerCase();
+                    final filtered = words.where((w) {
+                      final stage = WordStage.fromDogruSayaci(
+                        progressMap[w.id]?.dogruSayaci ?? 0,
+                      );
+                      if (_stageFilter != null && stage != _stageFilter) {
+                        return false;
+                      }
+                      if (needle.isNotEmpty) {
+                        final matchEn = w.en.toLowerCase().contains(needle);
+                        final matchTr = w.tr.toLowerCase().contains(needle);
+                        if (!matchEn && !matchTr) return false;
+                      }
+                      return true;
+                    }).toList();
+
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (words.length >= 3) ...[
+                          TextField(
+                            key: const Key('list_detail_search_input'),
+                            controller: _searchCtrl,
+                            onChanged: (v) => setState(() => _query = v),
+                            style: TextStyle(
+                              color: AppColors.textPrimary,
+                              fontSize: 15,
+                            ),
+                            decoration: InputDecoration(
+                              hintText: l10n.searchWordsHint,
+                              hintStyle: TextStyle(
+                                color: AppColors.textSecondary,
+                                fontSize: 14,
                               ),
+                              prefixIcon: Icon(
+                                Icons.search,
+                                size: 20,
+                                color: AppColors.textSecondary,
+                              ),
+                              suffixIcon: _query.isNotEmpty
+                                  ? IconButton(
+                                      icon: Icon(
+                                        Icons.close,
+                                        size: 18,
+                                        color: AppColors.textSecondary,
+                                      ),
+                                      onPressed: () {
+                                        _searchCtrl.clear();
+                                        setState(() => _query = '');
+                                      },
+                                    )
+                                  : null,
+                              isDense: true,
+                              filled: true,
+                              fillColor: AppColors.card,
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 11,
+                              ),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(14),
+                                borderSide:
+                                    BorderSide(color: AppColors.divider),
+                              ),
+                              focusedBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(14),
+                                borderSide: BorderSide(
+                                  color: AppColors.accent,
+                                  width: 1.6,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                        ],
+                        SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children: [
+                              for (final (stage, label, keyName) in [
+                                (null, l10n.levelFilterAll, 'all'),
+                                (WordStage.yeni, l10n.sessionStageNew, 'new'),
+                                (
+                                  WordStage.pekisiyor,
+                                  l10n.sessionStageReinforcing,
+                                  'reinforcing',
+                                ),
+                                (
+                                  WordStage.oturmus,
+                                  l10n.sessionStageMastered,
+                                  'mastered',
+                                ),
+                              ]) ...[
+                                _FilterChipPill(
+                                  key: Key('list_stage_filter_$keyName'),
+                                  label: label,
+                                  selected: _stageFilter == stage,
+                                  onTap: () =>
+                                      setState(() => _stageFilter = stage),
+                                ),
+                                const SizedBox(width: 8),
+                              ],
                             ],
-                          ],
+                          ),
                         ),
-                      ),
+                        const SizedBox(height: 10),
+                        Expanded(
+                          child: filtered.isEmpty
+                              ? Center(
+                                  child: Text(
+                                    l10n.noMatchingWordsFound,
+                                    style: TextStyle(
+                                      color: AppColors.textSecondary,
+                                    ),
+                                  ),
+                                )
+                              : Card(
+                                  clipBehavior: Clip.antiAlias,
+                                  child: ListView.separated(
+                                    itemCount: filtered.length,
+                                    separatorBuilder: (_, _) => Divider(
+                                      height: 1,
+                                      color: AppColors.divider,
+                                    ),
+                                    itemBuilder: (context, i) {
+                                      final item = filtered[i];
+                                      final stage = WordStage.fromDogruSayaci(
+                                        progressMap[item.id]?.dogruSayaci ?? 0,
+                                      );
+                                      return _WordRow(
+                                        word: item,
+                                        stage: stage,
+                                        soundEnabled: soundEnabled,
+                                        onSpeak: () => ref
+                                            .read(pronunciationPlayerProvider)
+                                            .playWord(
+                                              UserWordsRepository
+                                                  .toExerciseWord(item),
+                                            ),
+                                        onTap: () async {
+                                          await Navigator.of(context).push(
+                                            MaterialPageRoute<void>(
+                                              builder: (_) => WordDetailScreen(
+                                                word: item,
+                                                stage: stage,
+                                              ),
+                                            ),
+                                          );
+                                          ref.invalidate(
+                                            listWordsProvider(
+                                              activeSummary.list.id,
+                                            ),
+                                          );
+                                        },
+                                      );
+                                    },
+                                  ),
+                                ),
+                        ),
+                      ],
                     );
                   },
                 ),
               ),
-              const SizedBox(height: 14),
+              if (!keyboardOpen) ...[
+                const SizedBox(height: 12),
 
-              // Alt çerçeveli "Kelime ekle" düğmesi
-              SizedBox(
-                height: 54,
-                child: OutlinedButton(
-                  key: const Key('list_detail_add_word_button'),
-                  onPressed: () {
-                    ref
-                        .read(selectedTabProvider.notifier)
-                        .select(AppTab.addWord);
-                    Navigator.of(context).pop();
-                  },
-                  child: Text(l10n.addWordTitle),
+                // Alt çerçeveli "Kelime ekle" düğmesi — bu listeyi otomatik seçer
+                SizedBox(
+                  height: 50,
+                  child: OutlinedButton(
+                    key: const Key('list_detail_add_word_button'),
+                    onPressed: () {
+                      ref
+                          .read(preselectedAddWordListIdProvider.notifier)
+                          .selectList(activeSummary.list.id);
+                      ref
+                          .read(selectedTabProvider.notifier)
+                          .select(AppTab.addWord);
+                      Navigator.of(context).pop();
+                    },
+                    child: Text(l10n.addWordTitle),
+                  ),
                 ),
-              ),
+              ],
             ],
           ),
         ),
@@ -327,80 +463,147 @@ final listWordsProvider =
   return ref.watch(userWordsRepositoryProvider).getWordsInList(listId);
 });
 
+class _FilterChipPill extends StatelessWidget {
+  const _FilterChipPill({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
+        decoration: BoxDecoration(
+          color: selected
+              ? AppColors.accent.withValues(alpha: 0.18)
+              : AppColors.card,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: selected ? AppColors.accent : AppColors.divider,
+            width: selected ? 1.6 : 1,
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: selected ? AppColors.accentLight : AppColors.textSecondary,
+            fontWeight: FontWeight.w700,
+            fontSize: 12.5,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _WordRow extends StatelessWidget {
   const _WordRow({
     required this.word,
     required this.stage,
+    required this.soundEnabled,
+    required this.onSpeak,
     required this.onTap,
   });
 
   final UserWordRow word;
   final WordStage stage;
+  final bool soundEnabled;
+  final VoidCallback onSpeak;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final (label, bg, fg) = switch (stage) {
-      WordStage.oturmus => (
-          l10n.sessionStageMastered,
-          AppColors.correct.withValues(alpha: 0.16),
-          AppColors.correct,
-        ),
+    final (label, dotColor) = switch (stage) {
+      WordStage.oturmus => (l10n.sessionStageMastered, AppColors.correct),
       WordStage.pekisiyor => (
           l10n.sessionStageReinforcing,
-          AppColors.accent.withValues(alpha: 0.18),
           AppColors.accentLight,
         ),
-      WordStage.yeni => (
-          l10n.sessionStageNew,
-          AppColors.background,
-          AppColors.textSecondary,
-        ),
+      WordStage.yeni => (l10n.sessionStageNew, AppColors.textSecondary),
     };
 
     return InkWell(
       key: Key('list_word_row_${word.id}'),
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         child: Row(
           children: [
+            if (soundEnabled)
+              GestureDetector(
+                key: Key('list_word_speak_${word.id}'),
+                behavior: HitTestBehavior.opaque,
+                onTap: onSpeak,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(2, 4, 10, 4),
+                  child: Icon(
+                    Icons.volume_up_outlined,
+                    size: 18,
+                    color: AppColors.accentLight,
+                  ),
+                ),
+              ),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              child: Row(
                 children: [
-                  Text(
-                    word.en,
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
+                  Flexible(
+                    child: Text(
+                      word.en,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
-                  const SizedBox(height: 2),
                   Text(
-                    word.tr,
+                    '  ·  ',
                     style: TextStyle(
                       color: AppColors.textSecondary,
                       fontSize: 14,
                     ),
                   ),
+                  Flexible(
+                    child: Text(
+                      word.tr,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: AppColors.textSecondary,
+                        fontSize: 14,
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ),
+            const SizedBox(width: 8),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+              width: 7,
+              height: 7,
               decoration: BoxDecoration(
-                color: bg,
-                borderRadius: BorderRadius.circular(12),
+                color: dotColor,
+                shape: BoxShape.circle,
               ),
-              child: Text(
-                label,
-                style: TextStyle(
-                  color: fg,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                ),
+            ),
+            const SizedBox(width: 5),
+            Text(
+              label,
+              style: TextStyle(
+                color: dotColor,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
               ),
             ),
           ],

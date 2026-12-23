@@ -217,4 +217,27 @@ class UserDatabase extends _$UserDatabase {
       ON sync_queue (durum);
     ''');
   }
+
+  /// Kullanıcının "İlerlemeyi sil" onayıyla tüm öğrenme ilerlemesini, tekrar
+  /// olaylarını ve bekleyen eşitleme kuyruğunu tek transaction'da sıfırlar;
+  /// kendi kelime listeleri ile tema/ses/dil/seviye ayarlarını korur.
+  Future<void> resetLearningProgress() async {
+    await transaction(() async {
+      await customStatement(
+        'DROP TRIGGER IF EXISTS prevent_tekrar_olaylari_delete;',
+      );
+      await customStatement('DELETE FROM tekrar_olaylari;');
+      await customStatement('DELETE FROM word_progress;');
+      await customStatement('DELETE FROM sync_queue;');
+      await customStatement('''
+        DELETE FROM app_settings
+        WHERE anahtar IN (
+          'bilinen_sistem_kelimeleri',
+          'aktif_ilk_ogrenme_oturumu',
+          'aktif_tekrar_oturumu'
+        );
+      ''');
+      await _ensureTriggersAndIndexes();
+    });
+  }
 }

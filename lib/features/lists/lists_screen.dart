@@ -35,7 +35,6 @@ class ListsScreen extends ConsumerWidget {
     final minStudyWords = config.setCalismaMinKelime;
     final listsAsync = ref.watch(userListSummariesProvider);
     final stats = ref.watch(homeDashboardStatsProvider).asData?.value;
-    final totalSystem = ref.watch(contentWordCountProvider).asData?.value ?? 0;
     final learnedSystem = stats?.learnedSystemCount ?? 0;
 
     return SafeArea(
@@ -85,59 +84,34 @@ class ListsScreen extends ConsumerWidget {
                         ),
                         child: Padding(
                           padding: const EdgeInsets.all(18),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                          child: Row(
                             children: [
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          l10n.systemWordsTitle,
-                                          style: const TextStyle(
-                                            fontSize: 16,
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 3),
-                                        Text(
-                                          l10n.learnedProgressBadge(
-                                            learnedSystem,
-                                            totalSystem,
-                                          ),
-                                          style: TextStyle(
-                                            color: AppColors.textSecondary,
-                                            fontSize: 13,
-                                          ),
-                                        ),
-                                      ],
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      l10n.systemWordsTitle,
+                                      style: const TextStyle(
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.w700,
+                                      ),
                                     ),
-                                  ),
-                                  Icon(
-                                    Icons.chevron_right,
-                                    color: AppColors.textSecondary,
-                                  ),
-                                ],
-                              ),
-                              if (lists.isNotEmpty) ...[
-                                const SizedBox(height: 12),
-                                ClipRRect(
-                                  borderRadius: BorderRadius.circular(4),
-                                  child: LinearProgressIndicator(
-                                    value: totalSystem > 0
-                                        ? (learnedSystem / totalSystem)
-                                            .clamp(0.0, 1.0)
-                                        : 0,
-                                    minHeight: 6,
-                                    backgroundColor:
-                                        AppColors.divider.withValues(alpha: 0.5),
-                                    color: AppColors.accent,
-                                  ),
+                                    const SizedBox(height: 3),
+                                    Text(
+                                      l10n.learnedWordsOnlyBadge(learnedSystem),
+                                      style: TextStyle(
+                                        color: AppColors.textSecondary,
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                              ],
+                              ),
+                              Icon(
+                                Icons.chevron_right,
+                                color: AppColors.textSecondary,
+                              ),
                             ],
                           ),
                         ),

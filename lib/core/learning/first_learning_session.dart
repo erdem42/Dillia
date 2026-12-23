@@ -3,8 +3,11 @@ import 'dart:convert';
 import '../config/app_config.dart';
 import '../repositories/review_repository.dart';
 
-/// İlk öğrenme sabit tur sırası (spec bölüm 5).
+/// İlk öğrenme sabit tur sırası (spec bölüm 5 + flash kart açılış turu).
 enum FirstLearningRound {
+  /// Başlangıç: Seçilen kelimelerin flash kartlarla tanıtımı (kaldığı yerden devam eder)
+  tur0Flashcards,
+
   /// Tur 1: görsel + Türkçe → İngilizce + ses, 2 şık
   tur1Choice2,
 
@@ -24,11 +27,7 @@ enum FirstLearningRound {
   completed,
 }
 
-/// Kelime listesini spec bölüm 3 kurallarına göre günün gruplarına böler.
-///
-/// - Ücretsiz: tek grup, en fazla `freeQuota` kelime (5 veya reklamla 10).
-/// - Premium: 5–9 kelime arası gruplar; artan 1–4 kelime son gruba katılır
-///   (örn. 12 = 5 + 7, 14 = 5 + 9, 15 = 5 + 5 + 5).
+/// Kelime listesini grup kurallarına göre böler.
 List<List<T>> splitIntoLearningGroups<T>(
   List<T> words, {
   required bool isPremium,
@@ -60,7 +59,6 @@ List<List<T>> splitIntoLearningGroups<T>(
     }
     final afterChunk = remaining - minSize;
     if (afterChunk < minSize) {
-      // Artan 1–4 kelime son gruba katılır (minSize + afterChunk <= maxSize).
       groups.add(words.sublist(index));
       break;
     }
@@ -71,8 +69,8 @@ List<List<T>> splitIntoLearningGroups<T>(
 }
 
 /// İlk öğrenme oturumunun kalıcı/devam ettirilebilir durumu (spec bölüm 5, P10).
-/// Yarıda bırakılınca (`Sonra devam` veya uygulama kapanınca) kaldığı tur ve
-/// sorudan devam eder; bitene kadar hak harcanmaz.
+/// Yarıda bırakılınca (`Sonra devam` veya uygulama kapanınca) kaldığı flash kart
+/// veya egzersiz adımından devam eder; bitene kadar olay yazılmaz.
 class FirstLearningProgress {
   const FirstLearningProgress({
     required this.groupWordIds,
@@ -89,6 +87,7 @@ class FirstLearningProgress {
     required bool speechAvailable,
     required List<String> exampleWordIds,
     WordSource kaynak = WordSource.sistem,
+    bool includeFlashcards = false,
   }) {
     if (groupWordIds.isEmpty) {
       return FirstLearningProgress(
@@ -103,7 +102,9 @@ class FirstLearningProgress {
     }
     return FirstLearningProgress(
       groupWordIds: List<String>.unmodifiable(groupWordIds),
-      round: FirstLearningRound.tur1Choice2,
+      round: includeFlashcards
+          ? FirstLearningRound.tur0Flashcards
+          : FirstLearningRound.tur1Choice2,
       roundQueue: List<String>.unmodifiable(groupWordIds),
       retriedInRound: const {},
       speechAvailable: speechAvailable,
@@ -128,6 +129,7 @@ class FirstLearningProgress {
       (totalStepsInRound - roundQueue.length + 1).clamp(1, totalStepsInRound);
 
   int get totalStepsInRound => switch (round) {
+        FirstLearningRound.tur0Flashcards => groupWordIds.length,
         FirstLearningRound.tur1Choice2 ||
         FirstLearningRound.tur2Choice3 ||
         FirstLearningRound.tur4Speak =>
@@ -178,6 +180,16 @@ class FirstLearningProgress {
 
   FirstLearningProgress _advanceToNextRound(FirstLearningRound finished) {
     switch (finished) {
+      case FirstLearningRound.tur0Flashcards:
+        return FirstLearningProgress(
+          groupWordIds: groupWordIds,
+          round: FirstLearningRound.tur1Choice2,
+          roundQueue: groupWordIds,
+          retriedInRound: const {},
+          speechAvailable: speechAvailable,
+          exampleWordIds: exampleWordIds,
+          kaynak: kaynak,
+        );
       case FirstLearningRound.tur1Choice2:
         return FirstLearningProgress(
           groupWordIds: groupWordIds,
@@ -278,8 +290,9 @@ class FirstLearningProgress {
       speechAvailable: json['speechAvailable'] as bool? ?? false,
       exampleWordIds:
           List<String>.from(json['exampleWordIds'] as List<dynamic>),
-      kaynak:
-          kaynakRaw == WordSource.kendi.value ? WordSource.kendi : WordSource.sistem,
+      kaynak: kaynakRaw == WordSource.kendi.value
+          ? WordSource.kendi
+          : WordSource.sistem,
     );
   }
 

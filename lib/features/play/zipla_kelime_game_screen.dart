@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/database/content_database.dart';
+import '../../core/database/database_providers.dart';
 import '../../core/theme/app_colors.dart';
 import '../../l10n/app_localizations.dart';
 import '../word_selection/pronunciation_player.dart';
@@ -145,6 +146,7 @@ class _ZiplaKelimeGameScreenState extends ConsumerState<ZiplaKelimeGameScreen>
   @override
   void initState() {
     super.initState();
+    _muted = !(ref.read(soundEnabledProvider).asData?.value ?? true);
     _qa = widget.words.first;
     _resetLevel();
     _ticker = createTicker(_onTick)..start();
@@ -297,8 +299,9 @@ class _ZiplaKelimeGameScreenState extends ConsumerState<ZiplaKelimeGameScreen>
       }
       _score += gain;
       _got++;
-      if (!_muted) {
-        ref.read(pronunciationPlayerProvider).speakEnglish(_qa.en);
+      final soundOn = ref.read(soundEnabledProvider).asData?.value ?? true;
+      if (!_muted && soundOn) {
+        ref.read(pronunciationPlayerProvider).playWord(_qa);
       }
       HapticFeedback.lightImpact();
       _burst(_px, _pz, hit.color, perfect ? 22 : 8);
@@ -563,7 +566,7 @@ class _ZiplaKelimeGameScreenState extends ConsumerState<ZiplaKelimeGameScreen>
                             value: progress,
                             minHeight: 6,
                             backgroundColor: AppColors.card,
-                            color: const Color(0xFFFFD166),
+                            color: AppColors.reviewAccent,
                           ),
                         ),
                       ),
@@ -624,57 +627,69 @@ class _ZiplaKelimeGameScreenState extends ConsumerState<ZiplaKelimeGameScreen>
               if (_state == _GameState.won || _state == _GameState.over)
                 IgnorePointer(
                   child: Container(
-                    color: Colors.black.withValues(alpha: 0.6),
+                    color: AppColors.background.withValues(alpha: 0.88),
                     alignment: Alignment.center,
                     padding: const EdgeInsets.all(28),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          _state == _GameState.won
-                              ? l10n.ziplaLevelComplete(_lvl)
-                              : l10n.ziplaOutOfLives,
-                          style: const TextStyle(
-                            fontSize: 34,
-                            fontWeight: FontWeight.w800,
+                    child: Container(
+                      padding: const EdgeInsets.all(24),
+                      decoration: BoxDecoration(
+                        color: AppColors.card,
+                        borderRadius: BorderRadius.circular(22),
+                        border: Border.all(color: AppColors.divider),
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            _state == _GameState.won
+                                ? l10n.ziplaLevelComplete(_lvl)
+                                : l10n.ziplaOutOfLives,
+                            style: TextStyle(
+                              fontSize: 32,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.textPrimary,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 10),
-                        Text(
-                          _state == _GameState.won
-                              ? l10n.ziplaStarsScore(
-                                  '${'★' * _lives}${'☆' * (3 - _lives)}',
-                                  _score,
-                                )
-                              : l10n.ziplaLevelProgress(_lvl, _got, goal),
-                          style: const TextStyle(fontSize: 20),
-                        ),
-                        const SizedBox(height: 12),
-                        Text(
-                          _lvlMissed.isEmpty
-                              ? l10n.ziplaNoMistakes
-                              : l10n.ziplaReviewMissed(
-                                  _lvlMissed
-                                      .map((w) => '${w.en} = ${w.tr}')
-                                      .join(' · '),
-                                ),
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: AppColors.textSecondary,
-                            fontSize: 14,
+                          const SizedBox(height: 10),
+                          Text(
+                            _state == _GameState.won
+                                ? l10n.ziplaStarsScore(
+                                    '${'★' * _lives}${'☆' * (3 - _lives)}',
+                                    _score,
+                                  )
+                                : l10n.ziplaLevelProgress(_lvl, _got, goal),
+                            style: TextStyle(
+                              fontSize: 20,
+                              color: AppColors.textPrimary,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 18),
-                        Text(
-                          _state == _GameState.won
-                              ? l10n.ziplaNextLevelTap
-                              : l10n.ziplaRetryTap,
-                          style: TextStyle(
-                            color: AppColors.accentLight,
-                            fontWeight: FontWeight.w700,
+                          const SizedBox(height: 12),
+                          Text(
+                            _lvlMissed.isEmpty
+                                ? l10n.ziplaNoMistakes
+                                : l10n.ziplaReviewMissed(
+                                    _lvlMissed
+                                        .map((w) => '${w.en} = ${w.tr}')
+                                        .join(' · '),
+                                  ),
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: AppColors.textSecondary,
+                              fontSize: 14,
+                            ),
                           ),
-                        ),
-                      ],
+                          const SizedBox(height: 18),
+                          Text(
+                            _state == _GameState.won
+                                ? l10n.ziplaNextLevelTap
+                                : l10n.ziplaRetryTap,
+                            style: TextStyle(
+                              color: AppColors.accentLight,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -748,7 +763,7 @@ class _ZiplaIsoPainter extends CustomPainter {
       canvas.drawOval(
         Rect.fromCenter(center: center, width: 34, height: 18),
         Paint()
-          ..color = Colors.white.withValues(alpha: 0.9)
+          ..color = AppColors.accent.withValues(alpha: 0.92)
           ..style = PaintingStyle.stroke
           ..strokeWidth = 2.5,
       );
@@ -774,7 +789,8 @@ class _ZiplaIsoPainter extends CustomPainter {
         text: TextSpan(
           text: f.text,
           style: TextStyle(
-            color: Colors.white.withValues(alpha: f.life.clamp(0.0, 1.0)),
+            color: AppColors.textPrimary
+                .withValues(alpha: f.life.clamp(0.0, 1.0)),
             fontSize: 20,
             fontWeight: FontWeight.w800,
           ),

@@ -5,22 +5,21 @@ import '../../core/config/app_config_provider.dart';
 import '../../core/content_update/content_updater.dart';
 import '../../core/database/content_database.dart';
 import '../../core/database/database_providers.dart';
-import '../../core/learning/first_learning_session.dart';
 import '../../core/theme/app_colors.dart';
 import '../../l10n/app_localizations.dart';
 import '../first_learning/first_learning_session_screen.dart';
-import 'flashcard_screen.dart';
 import 'word_selection_controller.dart';
 
-/// Kelime seçme ekranı (spec bölüm 3 & 23, P5 & P16).
-///
-/// - Arama yok.
-/// - 10.000 kelimede tembel yükleme (sayfalı SQLite sorgusu: `LIMIT`/`OFFSET`),
-///   CEFR seviye + sıklık sırası ve seviye filtresi (`Tümü`, `A1`, `A2`...).
-/// - Her kelime kendi dikdörtgeninde solda Biliyorum, sağda Öğren.
-/// - Öğren basılınca kelimenin medya paketi kontrol edilir: cihazda yoksa
-///   internet varsa indirilir; internet yoksa Öğren pasif olur ve kısa not çıkar.
-/// - Sayaç: "kalan hak − kuyruktaki kelime"; hak bitince Öğren pasif olur.
+/// Tekli dikey kelime seçme ekranı:
+/// - Her kelime kartı tek olarak ekrana gelir; aşağıdan yukarıya doğru kayarak
+///   değişir; bir önceki ve sonraki kartın bir kısmı üstte ve altta görünür.
+/// - Kartta yalnızca kelime, "Biliyorum" ve "Öğren" bulunur.
+/// - "Öğren"e basınca flash kart açılmaz; "Öğren" işaretlenir.
+/// - "Biliyorum"a basınca "Öğren" aktifse iptal olur; "Biliyorum" tekrar basılırsa pasif olur.
+/// - Önerilen 5, en az 2, en çok 10 kelime seçilebilir.
+/// - "Otomatik seç" seçeneği hedef sayıda (2–10) kelimeyi tek dokunuşla seçer.
+/// - Seçim bitince ("Başla") seçilen kelimeler flash kartlarla başlayan ve
+///   kaldığı yerden devam edebilen ilk öğrenme + egzersiz akışına girer.
 class WordSelectionScreen extends ConsumerStatefulWidget {
   const WordSelectionScreen({super.key});
 
@@ -32,7 +31,10 @@ class WordSelectionScreen extends ConsumerStatefulWidget {
 class _WordSelectionScreenState extends ConsumerState<WordSelectionScreen> {
   static const int _pageSize = 60;
 
-  final ScrollController _scrollController = ScrollController();
+  late final PageController _pageController;
+  int _currentIndex = 0;
+  late int _autoTargetCount;
+
   final List<ContentWord> _pagedWords = [];
   List<String> _availableLevels = const [];
   String? _selectedLevel;
@@ -50,21 +52,24 @@ class _WordSelectionScreenState extends ConsumerState<WordSelectionScreen> {
   @override
   void initState() {
     super.initState();
+    _pageController = PageController(viewportFraction: 0.64);
+    _autoTargetCount = ref.read(appConfigProvider).kelimeSecimOnerilen;
     _initScreen();
   }
 
   @override
   void dispose() {
-    _scrollController.dispose();
+    _pageController.dispose();
     super.dispose();
   }
 
   Future<void> _initScreen() async {
     final contentRepo = ref.read(contentRepositoryProvider);
+    final settingsRepo = ref.read(settingsRepositoryProvider);
     final progressMap =
         await ref.read(reviewRepositoryProvider).getAllProgressMap();
-    final knownIds =
-        await ref.read(settingsRepositoryProvider).getKnownSystemWordIds();
+    final knownIds = await settingsRepo.getKnownSystemWordIds();
+    final preferredLevel = await settingsRepo.getPreferredLevel();
     final levels = await contentRepo.getAvailableLevels();
 
     final learnedIds = {
@@ -80,6 +85,10 @@ class _WordSelectionScreenState extends ConsumerState<WordSelectionScreen> {
     if (!mounted) return;
     setState(() {
       _availableLevels = levels;
+      _selectedLevel =
+          (preferredLevel != null && levels.contains(preferredLevel))
+              ? preferredLevel
+              : null;
       _previouslyExcludedIds = excluded;
     });
     await _resetAndLoadFirstPage();
@@ -88,10 +97,11 @@ class _WordSelectionScreenState extends ConsumerState<WordSelectionScreen> {
   Future<void> _resetAndLoadFirstPage() async {
     _queryGeneration++;
     _loadingMore = false;
-    if (_scrollController.hasClients) {
-      _scrollController.jumpTo(0);
+    if (_pageController.hasClients) {
+      _pageController.jumpToPage(0);
     }
     setState(() {
+      _currentIndex = 0;
       _pagedWords.clear();
       _hasMore = true;
       _initialLoading = true;
@@ -128,31 +138,30 @@ class _WordSelectionScreenState extends ConsumerState<WordSelectionScreen> {
     }
   }
 
-  Future<void> _handleDone({
-    required bool isPremium,
-    required int baseRemaining,
-  }) async {
-    final selection = ref.read(wordSelectionProvider);
-    if (selection.queuedCount == 0) {
-      Navigator.of(context).pop();
-      return;
-    }
-
+  Future<void> _handleStart() async {
     final config = ref.read(appConfigProvider);
-    final groups = splitIntoLearningGroups<String>(
-      selection.queuedWordIds,
-      isPremium: isPremium,
-      freeQuota: baseRemaining,
-      config: config,
-    );
-    if (groups.isEmpty) {
-      Navigator.of(context).pop();
+    final selection = ref.read(wordSelectionProvider);
+    final settings = ref.read(settingsRepositoryProvider);
+
+    // "Biliyorum" işaretli kelimeleri kalıcı olarak kaydet.
+    for (final knownId in selection.knownWordIds) {
+      await settings.addKnownSystemWordId(knownId);
+    }
+
+    if (selection.queuedCount == 0) {
+      if (mounted) Navigator.of(context).pop();
       return;
     }
 
+    if (selection.queuedCount < config.kelimeSecimMin ||
+        selection.queuedCount > config.kelimeSecimMax) {
+      return;
+    }
+
+    final chosenIds =
+        selection.queuedWordIds.take(config.kelimeSecimMax).toList();
     final contentRepo = ref.read(contentRepositoryProvider);
-    final selectedWords =
-        await contentRepo.getWordsByIds(selection.queuedWordIds);
+    final selectedWords = await contentRepo.getWordsByIds(chosenIds);
     final poolMap = <String, ContentWord>{
       for (final w in _pagedWords.take(100)) w.id: w,
       for (final w in selectedWords) w.id: w,
@@ -162,111 +171,122 @@ class _WordSelectionScreenState extends ConsumerState<WordSelectionScreen> {
     await launchFirstLearningSession(
       context: context,
       ref: ref,
-      groupWordIds: groups.first,
+      groupWordIds: chosenIds,
       allWords: poolMap.values.toList(),
+      includeFlashcards: true,
     );
     if (mounted) Navigator.of(context).pop();
   }
 
   Future<void> _handleLearnTap({
     required ContentWord word,
-    required List<ContentWord> visibleWords,
-    required int visibleIndex,
-    required int baseRemaining,
-    required bool isPremium,
+    required int maxWords,
   }) async {
-    final updater = ref.read(contentUpdaterProvider);
-    if (updater != null && !updater.isWordMediaReady(word.id)) {
-      final downloaded = await updater.ensureWordPackageDownloaded(word.id);
-      if (!downloaded) {
-        if (mounted) {
-          setState(() => _offlineMissingPackageIds.add(word.id));
+    final currentChoice = ref.read(wordSelectionProvider).choiceFor(word.id);
+    if (currentChoice != WordChoice.learn) {
+      final updater = ref.read(contentUpdaterProvider);
+      if (updater != null && !updater.isWordMediaReady(word.id)) {
+        final downloaded = await updater.ensureWordPackageDownloaded(word.id);
+        if (!downloaded) {
+          if (mounted) {
+            setState(() => _offlineMissingPackageIds.add(word.id));
+          }
+          return;
         }
-        return;
+        _offlineMissingPackageIds.remove(word.id);
       }
-      _offlineMissingPackageIds.remove(word.id);
     }
 
-    final ok = ref.read(wordSelectionProvider.notifier).markLearn(
+    final ok = ref.read(wordSelectionProvider.notifier).toggleLearn(
           word.id,
-          baseRemainingQuota: baseRemaining,
-          isPremium: isPremium,
+          maxWords: maxWords,
         );
     if (!ok || !mounted) return;
 
     await ref.read(settingsRepositoryProvider).removeKnownSystemWordId(word.id);
+  }
+
+  Future<void> _handleKnowTap(ContentWord word) async {
+    ref.read(wordSelectionProvider.notifier).toggleKnown(word.id);
+    final after = ref.read(wordSelectionProvider).choiceFor(word.id);
+    if (after == WordChoice.known) {
+      await ref.read(settingsRepositoryProvider).addKnownSystemWordId(word.id);
+    } else {
+      await ref
+          .read(settingsRepositoryProvider)
+          .removeKnownSystemWordId(word.id);
+    }
+  }
+
+  Future<void> _handleAutoSelect(
+    List<ContentWord> visibleWords, {
+    required int maxWords,
+  }) async {
+    final updater = ref.read(contentUpdaterProvider);
+    final eligibleIds = <String>[];
+    for (final w in visibleWords) {
+      if (_offlineMissingPackageIds.contains(w.id)) continue;
+      if (updater != null && !updater.isWordMediaReady(w.id)) {
+        final ok = await updater.ensureWordPackageDownloaded(w.id);
+        if (!ok) {
+          if (mounted) setState(() => _offlineMissingPackageIds.add(w.id));
+          continue;
+        }
+      }
+      eligibleIds.add(w.id);
+      if (eligibleIds.length >= maxWords + 5) break;
+    }
     if (!mounted) return;
-
-    // Flash kart destesini makul pencerede tut (10.000 kelimede akıcılık için).
-    final windowStart = (visibleIndex - 10).clamp(0, visibleWords.length);
-    final windowEnd = (visibleIndex + 20).clamp(0, visibleWords.length);
-    final deckWindow = visibleWords.sublist(windowStart, windowEnd);
-    final deckIndex = visibleIndex - windowStart;
-
-    await Navigator.of(context).push(
-      PageRouteBuilder<void>(
-        transitionDuration: const Duration(milliseconds: 520),
-        reverseTransitionDuration: const Duration(milliseconds: 450),
-        pageBuilder: (_, _, _) => FlashcardScreen(
-          word: word,
-          words: deckWindow,
-          initialIndex: deckIndex,
-        ),
-        transitionsBuilder: (_, anim, _, child) => SlideTransition(
-          position: Tween<Offset>(
-            begin: const Offset(1, 0),
-            end: Offset.zero,
-          ).animate(
-            CurvedAnimation(
-              parent: anim,
-              curve: Curves.easeInOutCubic,
-            ),
-          ),
-          child: child,
-        ),
-      ),
-    );
+    ref.read(wordSelectionProvider.notifier).autoSelect(
+          eligibleIds,
+          targetCount: _autoTargetCount,
+          maxWords: maxWords,
+        );
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final quotaAsync = ref.watch(dailyQuotaProvider);
     final config = ref.watch(appConfigProvider);
     final selection = ref.watch(wordSelectionProvider);
     final updater = ref.watch(contentUpdaterProvider);
 
-    final quota = quotaAsync.asData?.value;
-    final isPremium = quota?.isPremium ?? false;
-    final baseRemaining = quota?.remaining ?? config.gunlukYeniKelimeHakki;
-    final remaining = selection.remainingAfterQueue(
-      baseRemaining,
-      isPremium: isPremium,
-    );
-    final quotaExhausted = !isPremium && remaining <= 0;
+    final minWords = config.kelimeSecimMin;
+    final maxWords = config.kelimeSecimMax;
+    final recommended = config.kelimeSecimOnerilen;
+    final selectedCount = selection.queuedCount;
+    final maxReached = selectedCount >= maxWords;
+    final canStartLearning =
+        selectedCount >= minWords && selectedCount <= maxWords;
 
     final visibleWords = _pagedWords
         .where((w) => !_previouslyExcludedIds.contains(w.id))
         .toList();
 
-    // Filtrelenmiş görünür liste çok azaldıysa arka planda sonraki sayfayı çek.
     if (!_initialLoading &&
         _hasMore &&
         !_loadingMore &&
-        visibleWords.length < 20) {
+        (visibleWords.length < 24 ||
+            _currentIndex >= visibleWords.length - 8)) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _loadNextPage());
     }
 
     return Scaffold(
       key: const Key('screen_word_selection'),
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Üst çubuk: Kapat, Geri ve Başla / Bitti
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 16, 4),
+              child: Row(
                 children: [
+                  IconButton(
+                    key: const Key('word_selection_close_button'),
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: Icon(Icons.close, color: AppColors.textPrimary),
+                  ),
                   TextButton.icon(
                     key: const Key('word_selection_undo_button'),
                     onPressed: selection.canUndo
@@ -274,8 +294,7 @@ class _WordSelectionScreenState extends ConsumerState<WordSelectionScreen> {
                             final lastBefore = selection;
                             ref.read(wordSelectionProvider.notifier).undoLast();
                             final after = ref.read(wordSelectionProvider);
-                            for (final entry
-                                in lastBefore.choices.entries) {
+                            for (final entry in lastBefore.choices.entries) {
                               if (entry.value == WordChoice.known &&
                                   after.choiceFor(entry.key) == null) {
                                 await ref
@@ -285,306 +304,304 @@ class _WordSelectionScreenState extends ConsumerState<WordSelectionScreen> {
                             }
                           }
                         : null,
-                    icon: const Icon(Icons.undo, size: 20),
+                    icon: const Icon(Icons.undo, size: 19),
                     label: Text(l10n.wordSelectionUndo),
                     style: TextButton.styleFrom(
                       foregroundColor: AppColors.textPrimary,
                       overlayColor: Colors.transparent,
                       splashFactory: NoSplash.splashFactory,
                       disabledForegroundColor:
-                          AppColors.textSecondary.withValues(alpha: 0.4),
+                          AppColors.textSecondary.withValues(alpha: 0.35),
                     ),
                   ),
                   const Spacer(),
-                  OutlinedButton(
-                    key: const Key('word_selection_done_button'),
-                    onPressed: () => _handleDone(
-                      isPremium: isPremium,
-                      baseRemaining: baseRemaining,
-                    ),
-                    style: OutlinedButton.styleFrom(
-                      shape: const StadiumBorder(),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 20,
-                        vertical: 10,
+                  if (selectedCount > 0)
+                    FilledButton(
+                      key: const Key('word_selection_done_button'),
+                      onPressed: canStartLearning ? _handleStart : null,
+                      style: FilledButton.styleFrom(
+                        overlayColor: Colors.transparent,
+                        splashFactory: NoSplash.splashFactory,
+                        minimumSize: const Size(110, 42),
+                        shape: const StadiumBorder(),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 20,
+                          vertical: 10,
+                        ),
                       ),
+                      child: Text(
+                        l10n.wordSelectionStartWithCount(selectedCount),
+                      ),
+                    )
+                  else
+                    OutlinedButton(
+                      key: const Key('word_selection_done_button'),
+                      onPressed: _handleStart,
+                      style: OutlinedButton.styleFrom(
+                        overlayColor: Colors.transparent,
+                        splashFactory: NoSplash.splashFactory,
+                        minimumSize: const Size(84, 42),
+                        foregroundColor: AppColors.textSecondary,
+                        side: BorderSide(color: AppColors.divider),
+                        shape: const StadiumBorder(),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 18,
+                          vertical: 10,
+                        ),
+                      ),
+                      child: Text(l10n.wordSelectionDone),
                     ),
-                    child: Text(l10n.wordSelectionDone),
-                  ),
                 ],
               ),
-              const SizedBox(height: 8),
-              Center(
-                child: Text(
-                  isPremium
-                      ? '${l10n.wordSelectionSelectedCount(selection.queuedCount)}  •  ${l10n.quotaUnlimited}'
-                      : '${l10n.wordSelectionSelectedCount(selection.queuedCount)}  •  ${l10n.wordSelectionRemainingQuota(remaining)}',
-                  key: const Key('word_selection_counter'),
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: AppColors.textSecondary,
-                        fontWeight: FontWeight.w600,
-                      ),
-                ),
-              ),
-              if (_availableLevels.length > 1) ...[
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  alignment: WrapAlignment.center,
-                  children: [
-                    ChoiceChip(
-                      key: const Key('level_filter_all'),
-                      label: Text(l10n.levelFilterAll),
-                      selected: _selectedLevel == null,
-                      selectedColor: AppColors.accent,
-                      onSelected: (_) {
-                        if (_selectedLevel != null) {
-                          setState(() => _selectedLevel = null);
-                          _resetAndLoadFirstPage();
-                        }
-                      },
+            ),
+
+            // Sayaç + Otomatik seç kontrolü
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 18),
+              child: Column(
+                children: [
+                  Text(
+                    l10n.wordSelectionRangeInfo(
+                      selectedCount,
+                      maxWords,
+                      recommended,
                     ),
-                    for (final lvl in _availableLevels)
-                      ChoiceChip(
-                        key: Key('level_filter_$lvl'),
-                        label: Text(lvl),
-                        selected: _selectedLevel == lvl,
-                        selectedColor: AppColors.accent,
-                        onSelected: (_) {
-                          if (_selectedLevel != lvl) {
-                            setState(() => _selectedLevel = lvl);
-                            _resetAndLoadFirstPage();
-                          }
-                        },
+                    key: const Key('word_selection_counter'),
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: AppColors.textSecondary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                  ),
+                  if (selectedCount > 0 && selectedCount < minWords) ...[
+                    const SizedBox(height: 3),
+                    Text(
+                      l10n.wordSelectionNeedMinHint(minWords),
+                      key: const Key('word_selection_min_hint'),
+                      style: TextStyle(
+                        color: AppColors.reviewAccent,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
                       ),
+                    ),
                   ],
-                ),
-              ],
-              if (quotaExhausted) ...[
-                const SizedBox(height: 12),
-                Container(
-                  key: const Key('word_selection_quota_banner'),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 14,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.card,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: AppColors.divider),
-                  ),
-                  child: Column(
+                  const SizedBox(height: 10),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Text(
-                        l10n.wordSelectionQuotaFullTitle,
-                        textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                              fontWeight: FontWeight.w600,
+                      // Otomatik seçim hedef sayı ayarı (2–10, varsayılan 5)
+                      Container(
+                        decoration: BoxDecoration(
+                          color: AppColors.card,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: AppColors.divider),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            GestureDetector(
+                              key: const Key('word_selection_auto_minus'),
+                              behavior: HitTestBehavior.opaque,
+                              onTap: _autoTargetCount > minWords
+                                  ? () => setState(() => _autoTargetCount--)
+                                  : null,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 8,
+                                ),
+                                child: Icon(
+                                  Icons.remove,
+                                  size: 16,
+                                  color: _autoTargetCount > minWords
+                                      ? AppColors.textPrimary
+                                      : AppColors.textSecondary
+                                          .withValues(alpha: 0.35),
+                                ),
+                              ),
                             ),
+                            Text(
+                              '$_autoTargetCount',
+                              key: const Key('word_selection_auto_count'),
+                              style: TextStyle(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 14,
+                                color: AppColors.accentLight,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                            GestureDetector(
+                              key: const Key('word_selection_auto_plus'),
+                              behavior: HitTestBehavior.opaque,
+                              onTap: _autoTargetCount < maxWords
+                                  ? () => setState(() => _autoTargetCount++)
+                                  : null,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 8,
+                                ),
+                                child: Icon(
+                                  Icons.add,
+                                  size: 16,
+                                  color: _autoTargetCount < maxWords
+                                      ? AppColors.textPrimary
+                                      : AppColors.textSecondary
+                                          .withValues(alpha: 0.35),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        l10n.wordSelectionQuotaFullSubtitle,
-                        textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: AppColors.textSecondary,
-                            ),
+                      const SizedBox(width: 8),
+                      OutlinedButton.icon(
+                        key: const Key('word_selection_auto_button'),
+                        onPressed: visibleWords.isEmpty
+                            ? null
+                            : () => _handleAutoSelect(
+                                  visibleWords,
+                                  maxWords: maxWords,
+                                ),
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(124, 38),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 8,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        icon: const Icon(Icons.auto_awesome_outlined, size: 16),
+                        label: Text(
+                          l10n.wordSelectionAutoSelect,
+                          style: const TextStyle(fontSize: 13),
+                        ),
                       ),
                     ],
                   ),
+                ],
+              ),
+            ),
+
+            // Seviye filtre şeridi
+            if (_availableLevels.length > 1) ...[
+              const SizedBox(height: 10),
+              SizedBox(
+                height: 34,
+                child: ListView(
+                  padding: const EdgeInsets.symmetric(horizontal: 18),
+                  scrollDirection: Axis.horizontal,
+                  children: [
+                    _LevelChip(
+                      key: const Key('level_filter_all'),
+                      label: l10n.levelFilterAll,
+                      selected: _selectedLevel == null,
+                      onTap: () {
+                        if (_selectedLevel == null) return;
+                        setState(() => _selectedLevel = null);
+                        ref
+                            .read(settingsRepositoryProvider)
+                            .setPreferredLevel(null);
+                        ref.invalidate(preferredLevelProvider);
+                        _resetAndLoadFirstPage();
+                      },
+                    ),
+                    for (final lvl in _availableLevels) ...[
+                      const SizedBox(width: 8),
+                      _LevelChip(
+                        key: Key('level_filter_$lvl'),
+                        label: lvl,
+                        selected: _selectedLevel == lvl,
+                        onTap: () {
+                          if (_selectedLevel == lvl) return;
+                          setState(() => _selectedLevel = lvl);
+                          ref
+                              .read(settingsRepositoryProvider)
+                              .setPreferredLevel(lvl);
+                          ref.invalidate(preferredLevelProvider);
+                          _resetAndLoadFirstPage();
+                        },
+                      ),
+                    ],
+                  ],
                 ),
-              ],
-              const SizedBox(height: 12),
-              Expanded(
-                child: _initialLoading
-                    ? const Center(child: CircularProgressIndicator())
-                    : ListView.separated(
-                        key: const Key('word_selection_list'),
-                        controller: _scrollController,
-                        padding: const EdgeInsets.only(bottom: 24),
-                        itemCount:
-                            visibleWords.length + (_loadingMore ? 1 : 0),
-                        separatorBuilder: (_, _) => const SizedBox(height: 10),
-                        itemBuilder: (context, index) {
-                          if (index >= visibleWords.length - 12 &&
-                              _hasMore &&
-                              !_loadingMore) {
-                            WidgetsBinding.instance
-                                .addPostFrameCallback((_) => _loadNextPage());
-                          }
-                          if (index >= visibleWords.length) {
-                            return const Padding(
-                              padding: EdgeInsets.symmetric(vertical: 16),
-                              child: Center(
-                                child: SizedBox(
-                                  width: 24,
-                                  height: 24,
-                                  child:
-                                      CircularProgressIndicator(strokeWidth: 2),
+              ),
+            ],
+            const SizedBox(height: 6),
+
+            // Dikey tekli kelime kartı karuseli (aşağıdan yukarıya kayar, önceki ve sonraki kartın ucu görünür)
+            Expanded(
+              child: _initialLoading
+                  ? const Center(child: CircularProgressIndicator())
+                  : visibleWords.isEmpty
+                      ? Center(
+                          child: Text(
+                            l10n.noWordsYet,
+                            style: TextStyle(color: AppColors.textSecondary),
+                          ),
+                        )
+                      : PageView.builder(
+                          key: const Key('word_selection_list'),
+                          controller: _pageController,
+                          scrollDirection: Axis.vertical,
+                          physics: const BouncingScrollPhysics(
+                            parent: PageScrollPhysics(),
+                          ),
+                          itemCount: visibleWords.length,
+                          onPageChanged: (index) {
+                            setState(() => _currentIndex = index);
+                            if (index >= visibleWords.length - 10 &&
+                                _hasMore &&
+                                !_loadingMore) {
+                              _loadNextPage();
+                            }
+                          },
+                          itemBuilder: (context, index) {
+                            final word = visibleWords[index];
+                            final choice = selection.choiceFor(word.id);
+                            final missingOffline =
+                                _offlineMissingPackageIds.contains(word.id);
+                            final packageReady = updater == null ||
+                                updater.isWordMediaReady(word.id);
+                            final isCurrent = index == _currentIndex;
+
+                            return AnimatedScale(
+                              scale: isCurrent ? 1.0 : 0.92,
+                              duration: const Duration(milliseconds: 220),
+                              curve: Curves.easeOutCubic,
+                              child: AnimatedOpacity(
+                                opacity: isCurrent ? 1.0 : 0.52,
+                                duration: const Duration(milliseconds: 220),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 22,
+                                    vertical: 8,
+                                  ),
+                                  child: _VerticalWordSelectionCard(
+                                    word: word,
+                                    choice: choice,
+                                    learnDisabled:
+                                        (maxReached &&
+                                                choice != WordChoice.learn) ||
+                                            missingOffline,
+                                    showMissingOfflineNote:
+                                        missingOffline && !packageReady,
+                                    onKnow: () => _handleKnowTap(word),
+                                    onLearn: () => _handleLearnTap(
+                                      word: word,
+                                      maxWords: maxWords,
+                                    ),
+                                  ),
                                 ),
                               ),
                             );
-                          }
-
-                          final word = visibleWords[index];
-                          final choice = selection.choiceFor(word.id);
-                          final missingOffline =
-                              _offlineMissingPackageIds.contains(word.id) &&
-                                  (updater != null &&
-                                      !updater.isWordMediaReady(word.id));
-                          final canLearn = !missingOffline &&
-                              (choice == WordChoice.learn || !quotaExhausted);
-
-                          return _WordSelectionTile(
-                            word: word,
-                            choice: choice,
-                            learnEnabled: canLearn,
-                            missingPackageNote: missingOffline
-                                ? l10n.packageMissingOfflineNote
-                                : null,
-                            knowLabel: l10n.wordSelectionKnow,
-                            learnLabel: l10n.wordSelectionLearn,
-                            onPreview: () {
-                              final windowStart =
-                                  (index - 10).clamp(0, visibleWords.length);
-                              final windowEnd =
-                                  (index + 20).clamp(0, visibleWords.length);
-                              final deckWindow =
-                                  visibleWords.sublist(windowStart, windowEnd);
-                              Navigator.of(context).push(
-                                MaterialPageRoute<void>(
-                                  builder: (_) => FlashcardScreen(
-                                    word: word,
-                                    words: deckWindow,
-                                    initialIndex: index - windowStart,
-                                  ),
-                                ),
-                              );
-                            },
-                            onKnow: () {
-                              ref
-                                  .read(wordSelectionProvider.notifier)
-                                  .markKnown(word.id);
-                              ref
-                                  .read(settingsRepositoryProvider)
-                                  .addKnownSystemWordId(word.id);
-                            },
-                            onLearn: canLearn
-                                ? () => _handleLearnTap(
-                                      word: word,
-                                      visibleWords: visibleWords,
-                                      visibleIndex: index,
-                                      baseRemaining: baseRemaining,
-                                      isPremium: isPremium,
-                                    )
-                                : null,
-                          );
-                        },
-                      ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _WordSelectionTile extends StatelessWidget {
-  const _WordSelectionTile({
-    required this.word,
-    required this.choice,
-    required this.learnEnabled,
-    this.missingPackageNote,
-    required this.knowLabel,
-    required this.learnLabel,
-    required this.onPreview,
-    required this.onKnow,
-    required this.onLearn,
-  });
-
-  final ContentWord word;
-  final WordChoice? choice;
-  final bool learnEnabled;
-  final String? missingPackageNote;
-  final String knowLabel;
-  final String learnLabel;
-  final VoidCallback onPreview;
-  final VoidCallback onKnow;
-  final VoidCallback? onLearn;
-
-  @override
-  Widget build(BuildContext context) {
-    final isKnown = choice == WordChoice.known;
-    final isLearn = choice == WordChoice.learn;
-
-    final borderColor = switch (choice) {
-      WordChoice.learn => AppColors.accentLight,
-      WordChoice.known => AppColors.correct,
-      null => AppColors.divider,
-    };
-
-    return Material(
-      key: Key('word_tile_${word.id}'),
-      color: AppColors.card,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: BorderSide(color: borderColor),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: onPreview,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 6),
-                      child: Text(
-                        word.en,
-                        style:
-                            Theme.of(context).textTheme.titleMedium?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                ),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                _ChoiceButton(
-                  key: Key('know_btn_${word.id}'),
-                  label: knowLabel,
-                  selected: isKnown,
-                  selectedColor: AppColors.correct,
-                  onPressed: onKnow,
-                ),
-                const SizedBox(width: 8),
-                _ChoiceButton(
-                  key: Key('learn_btn_${word.id}'),
-                  label: learnLabel,
-                  selected: isLearn,
-                  selectedColor: AppColors.accent,
-                  onPressed: onLearn,
-                ),
-              ],
+                          },
+                        ),
             ),
-            if (missingPackageNote != null) ...[
-              const SizedBox(height: 8),
-              Text(
-                missingPackageNote!,
-                key: Key('missing_pkg_note_${word.id}'),
-                style: TextStyle(
-                  color: AppColors.textSecondary,
-                  fontSize: 12,
-                ),
-              ),
-            ],
           ],
         ),
       ),
@@ -592,53 +609,214 @@ class _WordSelectionTile extends StatelessWidget {
   }
 }
 
-class _ChoiceButton extends StatelessWidget {
-  const _ChoiceButton({
+class _LevelChip extends StatelessWidget {
+  const _LevelChip({
     super.key,
     required this.label,
     required this.selected,
-    required this.selectedColor,
-    required this.onPressed,
+    required this.onTap,
   });
 
   final String label;
   final bool selected;
-  final Color selectedColor;
-  final VoidCallback? onPressed;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final enabled = onPressed != null;
-    final bg = selected ? selectedColor : AppColors.background;
-    final fg = selected
-        ? AppColors.onAccent
-        : (enabled
-            ? AppColors.textPrimary
-            : AppColors.textSecondary.withValues(alpha: 0.4));
-
-    return Material(
-      color: bg,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(
-          color: selected
-              ? selectedColor
-              : AppColors.divider.withValues(alpha: enabled ? 1 : 0.4),
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        decoration: BoxDecoration(
+          color: selected ? AppColors.accent : AppColors.card,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+            color: selected ? AppColors.accent : AppColors.divider,
+          ),
         ),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onPressed,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        child: Center(
           child: Text(
             label,
             style: TextStyle(
-              color: fg,
+              color: selected ? AppColors.onAccent : AppColors.textSecondary,
               fontWeight: FontWeight.w700,
-              fontSize: 14,
+              fontSize: 12.5,
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _VerticalWordSelectionCard extends StatelessWidget {
+  const _VerticalWordSelectionCard({
+    required this.word,
+    required this.choice,
+    required this.learnDisabled,
+    required this.showMissingOfflineNote,
+    required this.onKnow,
+    required this.onLearn,
+  });
+
+  final ContentWord word;
+  final WordChoice? choice;
+  final bool learnDisabled;
+  final bool showMissingOfflineNote;
+  final VoidCallback onKnow;
+  final VoidCallback onLearn;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final isKnown = choice == WordChoice.known;
+    final isLearn = choice == WordChoice.learn;
+
+    final borderColor = isLearn
+        ? AppColors.accent
+        : (isKnown ? AppColors.correct : AppColors.divider);
+
+    return DecoratedBox(
+      key: Key('word_tile_${word.id}'),
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(26),
+        border: Border.all(
+          color: borderColor,
+          width: (isLearn || isKnown) ? 2.0 : 1.2,
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(22, 22, 22, 20),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SizedBox(height: 4),
+            Center(
+              child: Text(
+                word.en,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.displaySmall?.copyWith(
+                      color: AppColors.textPrimary,
+                      fontWeight: FontWeight.w800,
+                    ),
+              ),
+            ),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (showMissingOfflineNote) ...[
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Text(
+                      l10n.packageMissingOfflineNote,
+                      key: Key('missing_pkg_note_${word.id}'),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: AppColors.textSecondary,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+                ],
+                Row(
+                  children: [
+                    Expanded(
+                      child: _CardChoiceButton(
+                        key: Key('know_btn_${word.id}'),
+                        label: l10n.wordSelectionKnow,
+                        icon: isKnown ? Icons.check_rounded : null,
+                        active: isKnown,
+                        activeColor: AppColors.correct,
+                        disabled: false,
+                        onTap: onKnow,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: _CardChoiceButton(
+                        key: Key('learn_btn_${word.id}'),
+                        label: l10n.wordSelectionLearn,
+                        icon: isLearn ? Icons.check_rounded : null,
+                        active: isLearn,
+                        activeColor: AppColors.accent,
+                        disabled: learnDisabled,
+                        onTap: learnDisabled ? null : onLearn,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CardChoiceButton extends StatelessWidget {
+  const _CardChoiceButton({
+    super.key,
+    required this.label,
+    this.icon,
+    required this.active,
+    required this.activeColor,
+    required this.disabled,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData? icon;
+  final bool active;
+  final Color activeColor;
+  final bool disabled;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final background = active ? activeColor : Colors.transparent;
+    final border = active
+        ? activeColor
+        : (disabled
+            ? AppColors.divider.withValues(alpha: 0.45)
+            : AppColors.divider);
+    final textColor = active
+        ? AppColors.onAccent
+        : (disabled
+            ? AppColors.textSecondary.withValues(alpha: 0.4)
+            : AppColors.textPrimary);
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        height: 48,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: background,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: border, width: active ? 1.8 : 1.2),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            if (icon != null) ...[
+              Icon(icon, size: 18, color: textColor),
+              const SizedBox(width: 5),
+            ],
+            Text(
+              label,
+              style: TextStyle(
+                color: textColor,
+                fontSize: 14.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
         ),
       ),
     );

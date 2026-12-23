@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/database/database_providers.dart';
 import '../../core/learning/answer_normalizer.dart';
 import '../../core/platform/system_settings_launcher.dart';
 import '../../core/theme/app_colors.dart';
@@ -172,24 +173,26 @@ class _SpeakExerciseState extends ConsumerState<SpeakExercise> {
                     : Theme.of(context).textTheme.displaySmall)
                 ?.copyWith(fontWeight: FontWeight.w800),
           ),
-          const SizedBox(height: 10),
-          Center(
-            child: TextButton.icon(
-              key: const Key('speak_listen_button'),
-              onPressed: () => ref
-                  .read(pronunciationPlayerProvider)
-                  .speakEnglish(widget.promptText),
-              icon: Icon(
-                Icons.volume_up_outlined,
-                color: AppColors.accentLight,
-                size: 20,
-              ),
-              label: Text(
-                l10n.flashcardListen,
-                style: TextStyle(color: AppColors.accentLight),
+          if (ref.watch(soundEnabledProvider).asData?.value ?? true) ...[
+            const SizedBox(height: 10),
+            Center(
+              child: TextButton.icon(
+                key: const Key('speak_listen_button'),
+                onPressed: () => ref
+                    .read(pronunciationPlayerProvider)
+                    .speakEnglish(widget.promptText),
+                icon: Icon(
+                  Icons.volume_up_outlined,
+                  color: AppColors.accentLight,
+                  size: 20,
+                ),
+                label: Text(
+                  l10n.flashcardListen,
+                  style: TextStyle(color: AppColors.accentLight),
+                ),
               ),
             ),
-          ),
+          ],
           const Spacer(),
           if (hasResult) ...[
             Center(

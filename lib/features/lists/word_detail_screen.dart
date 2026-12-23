@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -584,33 +585,80 @@ class _VoiceRecordSheet extends ConsumerStatefulWidget {
 
 class _VoiceRecordSheetState extends ConsumerState<_VoiceRecordSheet> {
   bool _recording = false;
+  int _elapsedSeconds = 0;
+  Timer? _timer;
   String? _recordedPath;
   String? _errorText;
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    if (_recording) {
+      ref.read(localMediaServiceProvider).cancelVoiceRecording();
+    }
+    super.dispose();
+  }
+
+  void _startTimer() {
+    _timer?.cancel();
+    _elapsedSeconds = 0;
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted && _recording) {
+        setState(() => _elapsedSeconds++);
+      }
+    });
+  }
+
+  String get _timerLabel {
+    final m = (_elapsedSeconds ~/ 60).toString().padLeft(2, '0');
+    final s = (_elapsedSeconds % 60).toString().padLeft(2, '0');
+    return '$m:$s';
+  }
 
   Future<void> _toggleRecord() async {
     final l10n = AppLocalizations.of(context);
     final service = ref.read(localMediaServiceProvider);
     try {
       if (!_recording) {
+        await ref.read(pronunciationPlayerProvider).stop();
         final target = await service.createRecordingTargetPath(widget.word.id);
         await service.startVoiceRecording(target);
-        setState(() {
-          _recording = true;
-          _recordedPath = null;
-          _errorText = null;
-        });
+        if (mounted) {
+          setState(() {
+            _recording = true;
+            _recordedPath = null;
+            _errorText = null;
+          });
+          _startTimer();
+        }
       } else {
+        _timer?.cancel();
         final saved = await service.stopVoiceRecording();
-        setState(() {
-          _recording = false;
-          _recordedPath = saved;
-        });
+        if (mounted) {
+          setState(() {
+            _recording = false;
+            _recordedPath = saved;
+          });
+        }
       }
     } on AppFailure catch (f) {
-      setState(() {
-        _recording = false;
-        _errorText = f.userMessage(l10n);
-      });
+      _timer?.cancel();
+      if (mounted) {
+        setState(() {
+          _recording = false;
+          _errorText = f.kind == AppErrorKind.storageFull
+              ? f.userMessage(l10n)
+              : l10n.errorAudioRecordFailed;
+        });
+      }
+    } on Object {
+      _timer?.cancel();
+      if (mounted) {
+        setState(() {
+          _recording = false;
+          _errorText = l10n.errorAudioRecordFailed;
+        });
+      }
     }
   }
 
@@ -640,7 +688,33 @@ class _VoiceRecordSheetState extends ConsumerState<_VoiceRecordSheet> {
                 fontWeight: FontWeight.w700,
               ),
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 16),
+            if (_recording) ...[
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Container(
+                    width: 10,
+                    height: 10,
+                    decoration: BoxDecoration(
+                      color: AppColors.wrong,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    _timerLabel,
+                    style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.textPrimary,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+            ],
             if (_errorText != null) ...[
               Text(
                 _errorText!,
@@ -652,6 +726,12 @@ class _VoiceRecordSheetState extends ConsumerState<_VoiceRecordSheet> {
             if (_recordedPath == null)
               FilledButton.icon(
                 key: const Key('voice_record_toggle_button'),
+                style: _recording
+                    ? FilledButton.styleFrom(
+                        backgroundColor: AppColors.wrong,
+                        foregroundColor: AppColors.onAccent,
+                      )
+                    : null,
                 onPressed: _toggleRecord,
                 icon: Icon(_recording ? Icons.stop : Icons.mic),
                 label: Text(

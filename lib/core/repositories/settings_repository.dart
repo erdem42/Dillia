@@ -16,6 +16,8 @@ class SettingsRepository {
   static const String keyReminderEnabled = 'hatirlatma_acik';
   static const String keyReminderHour = 'hatirlatma_saati';
   static const String keyThemePreset = 'tema_secimi';
+  static const String keyPreferredLevel = 'tercih_seviye';
+  static const String keyAppLanguage = 'uygulama_dili';
   static const String keyOnboardingDone = 'onboarding_tamam';
   static const String keyKnownSystemWords = 'bilinen_sistem_kelimeleri';
   static const String keyBackupCardDismissedMs = 'yedekle_karti_kapatildi_ms';
@@ -28,6 +30,8 @@ class SettingsRepository {
     keyReminderEnabled,
     keyReminderHour,
     keyThemePreset,
+    keyPreferredLevel,
+    keyAppLanguage,
   };
 
   Future<String?> getString(String key) async {
@@ -75,6 +79,23 @@ class SettingsRepository {
 
   Future<void> setThemePreset(AppThemePreset preset) =>
       setString(keyThemePreset, preset.id);
+
+  /// Kullanıcının tercih ettiği kelime seviyesi (`null` veya boş = Tümü).
+  Future<String?> getPreferredLevel() async {
+    final raw = await getString(keyPreferredLevel);
+    if (raw == null || raw.trim().isEmpty) return null;
+    return raw.trim();
+  }
+
+  Future<void> setPreferredLevel(String? level) =>
+      setString(keyPreferredLevel, level?.trim() ?? '');
+
+  /// Uygulama / açıklama dili (varsayılan `tr`).
+  Future<String> getAppLanguage() async =>
+      (await getString(keyAppLanguage)) ?? 'tr';
+
+  Future<void> setAppLanguage(String langCode) =>
+      setString(keyAppLanguage, langCode);
 
   Future<bool> isOnboardingCompleted() async =>
       (await getString(keyOnboardingDone)) == '1';

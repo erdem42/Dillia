@@ -1,12 +1,12 @@
 import 'package:flutter/widgets.dart';
 
-/// Uygulamada seçilebilen tema seçenekleri.
+/// Uygulamada seçilebilen 5 tema: Koyu, Gece, Bordo, Krem, Açık.
 enum AppThemePreset {
   koyu('koyu', isDark: true),
   gece('gece', isDark: true),
-  orman('orman', isDark: true),
-  acik('acik', isDark: false),
-  krem('krem', isDark: false);
+  bordo('bordo', isDark: true),
+  krem('krem', isDark: false),
+  acik('acik', isDark: false);
 
   const AppThemePreset(this.id, {required this.isDark});
 
@@ -14,6 +14,7 @@ enum AppThemePreset {
   final bool isDark;
 
   static AppThemePreset fromId(String? raw) {
+    if (raw == 'orman') return AppThemePreset.bordo;
     for (final preset in AppThemePreset.values) {
       if (preset.id == raw) return preset;
     }
@@ -89,21 +90,21 @@ class AppPalette {
     newWordsSurface: Color(0xFF17283C),
   );
 
-  /// Koyu zümrüt Orman teması.
-  static const AppPalette orman = AppPalette(
-    background: Color(0xFF16241E),
-    card: Color(0xFF20332B),
-    accent: Color(0xFF34D399),
-    accentLight: Color(0xFF6EE7B7),
-    textSecondary: Color(0xFF9CB8AC),
-    textPrimary: Color(0xFFECFDF5),
-    onAccent: Color(0xFF062E20),
-    divider: Color(0xFF314C40),
+  /// Zengin koyu Bordo teması.
+  static const AppPalette bordo = AppPalette(
+    background: Color(0xFF231217),
+    card: Color(0xFF331B22),
+    accent: Color(0xFFF43F5E),
+    accentLight: Color(0xFFFB7185),
+    textSecondary: Color(0xFFCFAAB3),
+    textPrimary: Color(0xFFFFF1F2),
+    onAccent: Color(0xFF28060D),
+    divider: Color(0xFF4C2933),
     correct: Color(0xFF86EFAC),
-    wrong: Color(0xFFF87171),
+    wrong: Color(0xFFFCA5A5),
     reviewAccent: Color(0xFFFBBF24),
-    reviewSurface: Color(0xFF2F2E22),
-    newWordsSurface: Color(0xFF1D382C),
+    reviewSurface: Color(0xFF382722),
+    newWordsSurface: Color(0xFF3B1D27),
   );
 
   /// Ferah Açık tema.
@@ -143,9 +144,9 @@ class AppPalette {
   static AppPalette forPreset(AppThemePreset preset) => switch (preset) {
         AppThemePreset.koyu => koyu,
         AppThemePreset.gece => gece,
-        AppThemePreset.orman => orman,
-        AppThemePreset.acik => acik,
+        AppThemePreset.bordo => bordo,
         AppThemePreset.krem => krem,
+        AppThemePreset.acik => acik,
       };
 }
 

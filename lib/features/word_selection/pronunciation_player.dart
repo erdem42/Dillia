@@ -4,6 +4,8 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 
+import '../../core/database/content_database.dart';
+
 /// Kelime telaffuzunu seslendiren soyutlama (spec bölüm 3, 13, 18, 19).
 /// - Geçerli bir yerel ses dosyası varsa (`DeviceFileSource`) onu çalar.
 /// - Dosya yoksa veya çalınamazsa İngilizce TTS motoruna düşer.
@@ -11,12 +13,34 @@ import 'package:flutter_tts/flutter_tts.dart';
 abstract class PronunciationPlayer {
   Future<void> speakEnglish(String text);
 
+  Future<void> stop() async {}
+
   Future<void> playFileOrSpeak({
     String? localFilePath,
     required String fallbackText,
     bool allowTtsFallback = true,
   }) =>
       allowTtsFallback ? speakEnglish(fallbackText) : Future.value();
+
+  /// Kelimenin kendi yerel ses dosyası ("Kendi sesim" / "Telefon sesi" veya
+  /// indirilmiş paket sesi) varsa onu çalar, yoksa İngilizce TTS okur.
+  Future<void> playWord(ContentWord word) => playFileOrSpeak(
+        localFilePath: word.sesKelime.isNotEmpty ? word.sesKelime : null,
+        fallbackText: word.en,
+      );
+
+  /// Örnek cümlenin yerel ses dosyası varsa onu, cümle yoksa kelimenin sesini,
+  /// hiçbiri yoksa TTS üzerinden cümleyi okur.
+  Future<void> playSentence(ContentWord word) {
+    final hasExample = word.ornekEn != null && word.ornekEn!.trim().isNotEmpty;
+    final path = (word.sesOrnek != null && word.sesOrnek!.isNotEmpty)
+        ? word.sesOrnek
+        : (!hasExample && word.sesKelime.isNotEmpty ? word.sesKelime : null);
+    return playFileOrSpeak(
+      localFilePath: path,
+      fallbackText: hasExample ? word.ornekEn! : word.en,
+    );
+  }
 }
 
 class TtsPronunciationPlayer extends PronunciationPlayer {
@@ -51,6 +75,16 @@ class TtsPronunciationPlayer extends PronunciationPlayer {
     if (allowTtsFallback) {
       await speakEnglish(fallbackText);
     }
+  }
+
+  @override
+  Future<void> stop() async {
+    try {
+      await (_injectedPlayer ?? _lazyPlayer)?.stop();
+    } catch (_) {}
+    try {
+      await _tts.stop();
+    } catch (_) {}
   }
 
   @override

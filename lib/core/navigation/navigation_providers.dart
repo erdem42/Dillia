@@ -29,6 +29,19 @@ final selectedPlayDayProvider =
   SelectedPlayDayController.new,
 );
 
+/// Liste içi ekranından "Kelime ekle"ye basıldığında seçili gelecek liste kimliği.
+class PreselectedAddWordListController extends Notifier<String?> {
+  @override
+  String? build() => null;
+
+  void selectList(String? listId) => state = listId;
+}
+
+final preselectedAddWordListIdProvider =
+    NotifierProvider<PreselectedAddWordListController, String?>(
+  PreselectedAddWordListController.new,
+);
+
 /// Uygulamanın tek Navigator anahtarı. Hata ekranından ana sayfaya dönmek
 /// için kullanılır.
 final appNavigatorKeyProvider = Provider<GlobalKey<NavigatorState>>(

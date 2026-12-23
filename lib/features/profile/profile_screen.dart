@@ -3,17 +3,29 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/auth/account_session_controller.dart';
-import '../../core/content_update/content_updater.dart';
 import '../../core/database/database_providers.dart';
 import '../../core/sync/sync_service.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/widgets/digital_time_picker_sheet.dart';
 import '../../l10n/app_localizations.dart';
 import '../exercises/exercise_playground_screen.dart';
-import '../monetization/monetization_navigation.dart';
 import '../onboarding/onboarding_flow_screen.dart';
 
-/// Profil ve ayarlar (çizim: ekran çizimleri MVP, sayfa 16, 41–43 & 46, P15 & P16).
-/// Kural: Ayarlardan açılan bir premium test anahtarı yoktur (bölüm 16).
+final _availableLevelsProvider = FutureProvider<List<String>>((ref) async {
+  try {
+    final levels = await ref.watch(contentRepositoryProvider).getAvailableLevels();
+    if (levels.isNotEmpty) return levels;
+  } catch (_) {}
+  return const ['A1', 'A2', 'B1', 'B2'];
+});
+
+/// Profil ve ayarlar ekranı:
+/// - Hesapsızken yalnızca "Hesap oluştur" ve "Giriş yap" ("Hesap yok" başlığı yok).
+/// - Premium ve "Tüm içeriği indir" kaldırıldı.
+/// - Günlük hatırlatma yalnızca dijital 24 saat (`HH:mm`) saat ayarlaması içerir.
+/// - "Koyu tema" anahtarı kaldırıldı; 5 tema: Koyu, Gece, Bordo, Krem, Açık.
+/// - Seviye ve Dil seçenekleri eklendi.
+/// - "İlerlemeyi sil" ve "Hesabı sil" seçenekleri eklendi.
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
 
@@ -22,8 +34,7 @@ class ProfileScreen extends ConsumerStatefulWidget {
 }
 
 class _ProfileScreenState extends ConsumerState<ProfileScreen> {
-  bool _downloadingAll = false;
-  String? _downloadFeedback;
+  String? _statusNote;
 
   Future<void> _openAuthEntry(OnboardingEntryMode mode) async {
     await Navigator.of(context).push(
@@ -43,7 +54,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
   Future<void> _handleSignOut() async {
     final l10n = AppLocalizations.of(context);
-    // Sayfa 42: Tam ekran Çıkış yap onayı
     final confirmed = await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(
         builder: (ctx) => _FullScreenConfirmPage(
@@ -69,7 +79,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     if (!mounted) return;
 
     if (outcome == SignOutOutcome.blockedUnsynced) {
-      // Sayfa 43: Tam ekran "Bazı cevapların henüz kaydedilmedi" (3 düğmeli)
       final action = await Navigator.of(context).push<_UnsyncedAction>(
         MaterialPageRoute<_UnsyncedAction>(
           builder: (_) => const _UnsyncedSignOutPage(),
@@ -90,9 +99,36 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     }
   }
 
-  Future<void> _handleDeleteAccount() async {
+  Future<void> _handleResetProgress() async {
     final l10n = AppLocalizations.of(context);
-    // Sayfa 41: Tam ekran Hesabı sil onayı
+    final confirmed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (ctx) => _FullScreenConfirmPage(
+          icon: Icons.restart_alt_rounded,
+          iconColor: AppColors.wrong,
+          title: l10n.profileResetProgressConfirmTitle,
+          body: l10n.profileResetProgressConfirmBody,
+          primaryKey: const Key('confirm_reset_progress_button'),
+          primaryLabel: l10n.profileResetProgressButton,
+          primaryColor: AppColors.wrong,
+          cancelLabel: l10n.actionCancel,
+        ),
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    await ref.read(accountSessionControllerProvider).resetProgress();
+    if (mounted) {
+      Navigator.of(context).popUntil((route) => route.isFirst);
+    }
+  }
+
+  Future<void> _handleDeleteAccount(String? activeUid) async {
+    final l10n = AppLocalizations.of(context);
+    if (activeUid == null) {
+      setState(() => _statusNote = l10n.profileNoAccountToDeleteNotice);
+      return;
+    }
     final confirmed = await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(
         builder: (ctx) => _FullScreenConfirmPage(
@@ -115,66 +151,95 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     }
   }
 
-  Future<void> _handleDownloadAllContent() async {
-    final l10n = AppLocalizations.of(context);
-    setState(() {
-      _downloadingAll = true;
-      _downloadFeedback = null;
-    });
-    final updater = ref.read(contentUpdaterProvider);
-    final ok =
-        updater == null ? true : await updater.downloadAllRemainingPackages();
-    if (mounted) {
-      setState(() {
-        _downloadingAll = false;
-        _downloadFeedback =
-            ok ? l10n.downloadAllContentDone : l10n.downloadAllContentOffline;
-      });
-    }
-  }
-
   Future<void> _selectThemePreset(AppThemePreset preset) async {
     AppColors.applyPreset(preset);
     await ref.read(settingsRepositoryProvider).setThemePreset(preset);
     ref.invalidate(themePresetProvider);
   }
 
-  Future<void> _selectReminderHour(String hour) async {
+  Future<void> _selectLevel(String? level) async {
+    await ref.read(settingsRepositoryProvider).setPreferredLevel(level);
+    ref.invalidate(preferredLevelProvider);
+  }
+
+  Future<void> _pickDigitalReminderTime(String currentHour) async {
+    final picked = await showDigitalTimePickerSheet(
+      context,
+      initialHourString: currentHour,
+    );
+    if (picked == null || !mounted) return;
     final settings = ref.read(settingsRepositoryProvider);
-    await settings.setReminderHour(hour);
+    await settings.setReminderHour(picked);
     await settings.setReminderEnabled(true);
     ref
       ..invalidate(reminderHourProvider)
       ..invalidate(reminderEnabledProvider);
   }
 
-  Future<void> _pickCustomReminderTime(String currentHour) async {
-    final parts = currentHour.split(':');
-    final initialHour = parts.isNotEmpty ? (int.tryParse(parts[0]) ?? 20) : 20;
-    final initialMin = parts.length > 1 ? (int.tryParse(parts[1]) ?? 0) : 0;
-
-    final picked = await showTimePicker(
+  Future<void> _showLanguageSheet() async {
+    final l10n = AppLocalizations.of(context);
+    await showModalBottomSheet<void>(
       context: context,
-      initialTime: TimeOfDay(hour: initialHour, minute: initialMin),
-      builder: (ctx, child) {
-        return MediaQuery(
-          data: MediaQuery.of(ctx).copyWith(alwaysUse24HourFormat: true),
-          child: child ?? const SizedBox.shrink(),
-        );
-      },
+      backgroundColor: AppColors.card,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                l10n.profileSettingLanguage,
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 14),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 15,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.background,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: AppColors.accent, width: 1.6),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        l10n.onboardingLanguageTurkish,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    Icon(Icons.check, color: AppColors.accentLight),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                l10n.onboardingOtherLanguagesSoon,
+                style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
-    if (picked == null || !mounted) return;
-    final formatted =
-        '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}';
-    await _selectReminderHour(formatted);
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final activeUid = ref.watch(activeAccountUidProvider);
-    final isPremium =
-        ref.watch(dailyQuotaProvider).asData?.value.isPremium ?? false;
     final soundEnabled =
         ref.watch(soundEnabledProvider).asData?.value ?? true;
     final reminderEnabled =
@@ -183,6 +248,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         ref.watch(reminderHourProvider).asData?.value ?? '20:00';
     final currentPreset =
         ref.watch(themePresetProvider).asData?.value ?? AppColors.currentPreset;
+    final preferredLevel = ref.watch(preferredLevelProvider).asData?.value;
+    final availableLevels =
+        ref.watch(_availableLevelsProvider).asData?.value ??
+            const ['A1', 'A2', 'B1', 'B2'];
 
     return Scaffold(
       key: const Key('screen_profile'),
@@ -195,112 +264,84 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
-          // Hesap kartı: hesapsız (sayfa 46) veya giriş yapılmış (sayfa 16)
+          // 1. Hesap kartı ("Hesap yok" yazısı kaldırıldı; Hesap oluştur ve Giriş yap yan yana)
           Card(
             child: Padding(
-              padding: const EdgeInsets.all(18),
+              padding: const EdgeInsets.all(16),
               child: activeUid == null
-                  ? Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                  ? Row(
                       children: [
-                        Text(
-                          l10n.profileNoAccountTitle,
-                          style: const TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          l10n.profileNoAccountBody,
-                          style: TextStyle(
-                            color: AppColors.textSecondary,
-                            height: 1.4,
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: FilledButton(
-                                key: const Key('profile_create_account_button'),
-                                onPressed: () => _openAuthEntry(
-                                  OnboardingEntryMode.createAccount,
-                                ),
-                                style: FilledButton.styleFrom(
-                                  overlayColor: Colors.transparent,
-                                  splashFactory: NoSplash.splashFactory,
-                                  minimumSize: const Size.fromHeight(46),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(14),
-                                  ),
-                                ),
-                                child: Text(l10n.backupCardButton),
+                        Expanded(
+                          child: FilledButton(
+                            key: const Key('profile_create_account_button'),
+                            onPressed: () =>
+                                _openAuthEntry(OnboardingEntryMode.createAccount),
+                            style: FilledButton.styleFrom(
+                              overlayColor: Colors.transparent,
+                              splashFactory: NoSplash.splashFactory,
+                              minimumSize: const Size.fromHeight(48),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
                               ),
                             ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: OutlinedButton(
-                                key: const Key('profile_sign_in_button'),
-                                onPressed: () =>
-                                    _openAuthEntry(OnboardingEntryMode.signIn),
-                                style: OutlinedButton.styleFrom(
-                                  overlayColor: Colors.transparent,
-                                  splashFactory: NoSplash.splashFactory,
-                                  minimumSize: const Size.fromHeight(46),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(14),
-                                  ),
-                                ),
-                                child: Text(l10n.onboardingSignInButton),
+                            child: Text(l10n.backupCardButton),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: OutlinedButton(
+                            key: const Key('profile_sign_in_button'),
+                            onPressed: () =>
+                                _openAuthEntry(OnboardingEntryMode.signIn),
+                            style: OutlinedButton.styleFrom(
+                              overlayColor: Colors.transparent,
+                              splashFactory: NoSplash.splashFactory,
+                              minimumSize: const Size.fromHeight(48),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
                               ),
                             ),
-                          ],
+                            child: Text(l10n.onboardingSignInButton),
+                          ),
                         ),
                       ],
                     )
-                  : Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                  : Row(
                       children: [
-                        Text(
-                          l10n.profileSignedInTitle,
-                          style: const TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          l10n.profileSignedInBody,
-                          style: TextStyle(
-                            color: AppColors.textSecondary,
-                            height: 1.4,
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        Row(
-                          children: [
-                            OutlinedButton(
-                              key: const Key('profile_sign_out_button'),
-                              onPressed: _handleSignOut,
-                              style: OutlinedButton.styleFrom(
-                                minimumSize: const Size(116, 44),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                l10n.profileSignedInTitle,
+                                style: const TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
                                 ),
                               ),
-                              child: Text(l10n.profileSignOutButton),
-                            ),
-                            const SizedBox(width: 12),
-                            TextButton(
-                              key: const Key('profile_delete_account_button'),
-                              onPressed: _handleDeleteAccount,
-                              child: Text(
-                                l10n.profileDeleteAccountButton,
-                                style: TextStyle(color: AppColors.wrong),
+                              const SizedBox(height: 3),
+                              Text(
+                                l10n.profileSignedInBody,
+                                style: TextStyle(
+                                  color: AppColors.textSecondary,
+                                  fontSize: 13,
+                                  height: 1.35,
+                                ),
                               ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        OutlinedButton(
+                          key: const Key('profile_sign_out_button'),
+                          onPressed: _handleSignOut,
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(110, 44),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
                             ),
-                          ],
+                          ),
+                          child: Text(l10n.profileSignOutButton),
                         ),
                       ],
                     ),
@@ -308,80 +349,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           ),
           const SizedBox(height: 14),
 
-          // Premium kartı (çizim sayfa 16 & 46 — düğme sola hizalı hap biçiminde)
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(18),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          l10n.premiumTitle,
-                          style: const TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                      if (isPremium)
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppColors.accent.withValues(alpha: 0.18),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Text(
-                            l10n.premiumActiveBadge,
-                            style: TextStyle(
-                              color: AppColors.accentLight,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    l10n.profilePremiumBody,
-                    style: TextStyle(
-                      color: AppColors.textSecondary,
-                      height: 1.4,
-                    ),
-                  ),
-                  if (!isPremium) ...[
-                    const SizedBox(height: 16),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: FilledButton(
-                        key: const Key('profile_upgrade_premium_button'),
-                        onPressed: () => openPremiumFlow(context, ref),
-                        style: FilledButton.styleFrom(
-                          minimumSize: const Size(148, 46),
-                          padding: const EdgeInsets.symmetric(horizontal: 22),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                        ),
-                        child: Text(l10n.profileUpgradePremiumButton),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 14),
-
-          // Ayarlar kartı (çizim sayfa 16 & 46)
+          // 2. Ayarlar kartı: Ses, Dijital Günlük hatırlatma, Seviye, Dil, 5 Tema
           Card(
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 SwitchListTile(
                   key: const Key('profile_sound_switch'),
@@ -400,83 +371,172 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   },
                 ),
                 Divider(height: 1, color: AppColors.divider),
-                SwitchListTile(
-                  key: const Key('profile_reminder_switch'),
-                  title: Text(
-                    l10n.profileSettingReminder,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  subtitle: Text(
-                    '${l10n.profileSettingReminderHour}: $reminderHour',
-                    style: TextStyle(
-                      color: AppColors.textSecondary,
-                      fontSize: 13,
-                    ),
-                  ),
-                  activeTrackColor: AppColors.accent,
-                  activeThumbColor: AppColors.onAccent,
-                  value: reminderEnabled,
-                  onChanged: (v) async {
-                    await ref
-                        .read(settingsRepositoryProvider)
-                        .setReminderEnabled(v);
-                    ref.invalidate(reminderEnabledProvider);
-                  },
-                ),
+
+                // Günlük hatırlatma: yalnızca dijital (24s HH:mm) saat ayarlama
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-                  child: Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
+                  child: Row(
                     children: [
-                      for (final presetHour in const ['09:00', '13:00', '20:00'])
-                        _ReminderHourChip(
-                          key: Key('profile_reminder_hour_$presetHour'),
-                          label: presetHour,
-                          selected:
-                              reminderEnabled && reminderHour == presetHour,
-                          onTap: () => _selectReminderHour(presetHour),
+                      Expanded(
+                        child: Text(
+                          l10n.profileSettingReminder,
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
-                      _ReminderHourChip(
-                        key: const Key('profile_reminder_custom_hour'),
-                        label: !const ['09:00', '13:00', '20:00']
-                                .contains(reminderHour)
-                            ? reminderHour
-                            : l10n.profileChooseCustomHour,
-                        icon: Icons.access_time,
-                        selected: reminderEnabled &&
-                            !const ['09:00', '13:00', '20:00']
-                                .contains(reminderHour),
-                        onTap: () => _pickCustomReminderTime(reminderHour),
+                      ),
+                      GestureDetector(
+                        key: const Key('profile_reminder_digital_time_button'),
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => _pickDigitalReminderTime(reminderHour),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: reminderEnabled
+                                ? AppColors.accent.withValues(alpha: 0.16)
+                                : AppColors.background,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: reminderEnabled
+                                  ? AppColors.accent
+                                  : AppColors.divider,
+                              width: reminderEnabled ? 1.6 : 1,
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.schedule_rounded,
+                                size: 17,
+                                color: reminderEnabled
+                                    ? AppColors.accentLight
+                                    : AppColors.textSecondary,
+                              ),
+                              const SizedBox(width: 7),
+                              Text(
+                                reminderHour,
+                                key: const Key('profile_reminder_digital_value'),
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 1.2,
+                                  color: reminderEnabled
+                                      ? AppColors.accentLight
+                                      : AppColors.textPrimary,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Switch(
+                        key: const Key('profile_reminder_switch'),
+                        activeTrackColor: AppColors.accent,
+                        activeThumbColor: AppColors.onAccent,
+                        value: reminderEnabled,
+                        onChanged: (v) async {
+                          await ref
+                              .read(settingsRepositoryProvider)
+                              .setReminderEnabled(v);
+                          ref.invalidate(reminderEnabledProvider);
+                        },
                       ),
                     ],
                   ),
                 ),
                 Divider(height: 1, color: AppColors.divider),
-                SwitchListTile(
-                  key: const Key('profile_dark_theme_switch'),
-                  title: Text(
-                    l10n.profileSettingDarkTheme,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  activeTrackColor: AppColors.accent,
-                  activeThumbColor: AppColors.onAccent,
-                  value: currentPreset.isDark,
-                  onChanged: (wantDark) => _selectThemePreset(
-                    wantDark ? AppThemePreset.koyu : AppThemePreset.acik,
+
+                // Seviye seçimi
+                Padding(
+                  key: const Key('profile_level_selector'),
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        l10n.profileSettingLevel,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          _OptionPill(
+                            key: const Key('profile_level_all'),
+                            label: l10n.levelFilterAll,
+                            selected: preferredLevel == null,
+                            onTap: () => _selectLevel(null),
+                          ),
+                          for (final lvl in availableLevels)
+                            _OptionPill(
+                              key: Key('profile_level_$lvl'),
+                              label: lvl,
+                              selected: preferredLevel == lvl,
+                              onTap: () => _selectLevel(lvl),
+                            ),
+                        ],
+                      ),
+                    ],
                   ),
                 ),
+                Divider(height: 1, color: AppColors.divider),
+
+                // Dil seçimi
+                ListTile(
+                  key: const Key('profile_language_tile'),
+                  onTap: _showLanguageSheet,
+                  title: Text(
+                    l10n.profileSettingLanguage,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        l10n.onboardingLanguageTurkish,
+                        style: TextStyle(
+                          color: AppColors.accentLight,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 14.5,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Icon(
+                        Icons.chevron_right,
+                        color: AppColors.textSecondary,
+                      ),
+                    ],
+                  ),
+                ),
+                Divider(height: 1, color: AppColors.divider),
+
+                // Tema seçimi ("Koyu tema" anahtarı yok; Koyu, Gece, Bordo, Krem, Açık)
                 Padding(
                   key: const Key('profile_theme_selector'),
-                  padding: const EdgeInsets.fromLTRB(16, 2, 16, 16),
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
                         l10n.profileSettingTheme,
-                        style: TextStyle(
-                          color: AppColors.textSecondary,
-                          fontSize: 13,
+                        style: const TextStyle(
+                          fontSize: 15,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -488,9 +548,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           for (final (preset, label) in [
                             (AppThemePreset.koyu, l10n.themeDarkName),
                             (AppThemePreset.gece, l10n.themeMidnightName),
-                            (AppThemePreset.orman, l10n.themeForestName),
-                            (AppThemePreset.acik, l10n.themeLightName),
+                            (AppThemePreset.bordo, l10n.themeBordoName),
                             (AppThemePreset.krem, l10n.themeCreamName),
+                            (AppThemePreset.acik, l10n.themeLightName),
                           ])
                             _ThemePresetChip(
                               key: Key('theme_chip_${preset.id}'),
@@ -504,35 +564,62 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     ],
                   ),
                 ),
-                Divider(height: 1, color: AppColors.divider),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+
+          // 3. Veri ve hesap yönetimi kartı: İlerlemeyi sil & Hesabı sil
+          Card(
+            child: Column(
+              children: [
                 ListTile(
-                  key: const Key('profile_download_all_content_tile'),
-                  title: Text(
-                    l10n.downloadAllContentTitle,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  key: const Key('profile_reset_progress_button'),
+                  leading: Icon(
+                    Icons.restart_alt_rounded,
+                    color: AppColors.wrong,
                   ),
-                  subtitle: Text(
-                    _downloadFeedback ?? l10n.downloadAllContentSubtitle,
+                  title: Text(
+                    l10n.profileResetProgressButton,
                     style: TextStyle(
-                      color: AppColors.textSecondary,
-                      fontSize: 13,
+                      color: AppColors.wrong,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
-                  trailing: _downloadingAll
-                      ? const SizedBox(
-                          width: 22,
-                          height: 22,
-                          child: CircularProgressIndicator(strokeWidth: 2.2),
-                        )
-                      : Icon(
-                          Icons.download_outlined,
-                          color: AppColors.accentLight,
-                        ),
-                  onTap: _downloadingAll ? null : _handleDownloadAllContent,
+                  onTap: _handleResetProgress,
+                ),
+                Divider(height: 1, color: AppColors.divider),
+                ListTile(
+                  key: const Key('profile_delete_account_button'),
+                  leading: Icon(
+                    Icons.delete_outline,
+                    color: activeUid != null
+                        ? AppColors.wrong
+                        : AppColors.textSecondary,
+                  ),
+                  title: Text(
+                    l10n.profileDeleteAccountButton,
+                    style: TextStyle(
+                      color: activeUid != null
+                          ? AppColors.wrong
+                          : AppColors.textSecondary,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  onTap: () => _handleDeleteAccount(activeUid),
                 ),
               ],
             ),
           ),
+
+          if (_statusNote != null) ...[
+            const SizedBox(height: 10),
+            Text(
+              _statusNote!,
+              textAlign: TextAlign.center,
+              style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
+            ),
+          ],
 
           if (kDebugMode) ...[
             const SizedBox(height: 18),
@@ -555,7 +642,49 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   }
 }
 
-/// Sayfa 41 ve 42: Tam ekran Hesabı sil / Çıkış yap onay ekranı.
+class _OptionPill extends StatelessWidget {
+  const _OptionPill({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        decoration: BoxDecoration(
+          color: selected
+              ? AppColors.accent.withValues(alpha: 0.16)
+              : AppColors.background,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: selected ? AppColors.accent : AppColors.divider,
+            width: selected ? 1.7 : 1,
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: selected ? AppColors.accentLight : AppColors.textPrimary,
+            fontWeight: FontWeight.w700,
+            fontSize: 13.5,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Sayfa 41 ve 42: Tam ekran onay ekranı.
 class _FullScreenConfirmPage extends StatelessWidget {
   const _FullScreenConfirmPage({
     required this.icon,
@@ -652,7 +781,6 @@ class _FullScreenConfirmPage extends StatelessWidget {
 
 enum _UnsyncedAction { retry, forceSignOut, cancel }
 
-/// Sayfa 43: Tam ekran "Bazı cevapların henüz kaydedilmedi" ekranı.
 class _UnsyncedSignOutPage extends StatelessWidget {
   const _UnsyncedSignOutPage();
 
@@ -675,10 +803,10 @@ class _UnsyncedSignOutPage extends StatelessWidget {
                     color: AppColors.card,
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.warning_amber_rounded,
                     size: 40,
-                    color: Color(0xFFFCD34D),
+                    color: AppColors.reviewAccent,
                   ),
                 ),
               ),
@@ -741,63 +869,6 @@ class _UnsyncedSignOutPage extends StatelessWidget {
               ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ReminderHourChip extends StatelessWidget {
-  const _ReminderHourChip({
-    super.key,
-    required this.label,
-    required this.selected,
-    required this.onTap,
-    this.icon,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-  final IconData? icon;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
-        decoration: BoxDecoration(
-          color: selected
-              ? AppColors.accent.withValues(alpha: 0.18)
-              : AppColors.background,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: selected ? AppColors.accent : AppColors.divider,
-            width: selected ? 1.6 : 1,
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (icon != null) ...[
-              Icon(
-                icon,
-                size: 15,
-                color: selected ? AppColors.accentLight : AppColors.textSecondary,
-              ),
-              const SizedBox(width: 5),
-            ],
-            Text(
-              label,
-              style: TextStyle(
-                color: selected ? AppColors.accentLight : AppColors.textPrimary,
-                fontWeight: FontWeight.w700,
-                fontSize: 13.5,
-              ),
-            ),
-          ],
         ),
       ),
     );

@@ -68,93 +68,109 @@ class _PremiumScreenState extends State<PremiumScreen> {
         centerTitle: true,
       ),
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                l10n.premiumHeading,
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
-              ),
-              const SizedBox(height: 24),
-              _BenefitRow(l10n.premiumBenefitUnlimitedNew),
-              const SizedBox(height: 12),
-              _BenefitRow(l10n.premiumBenefitUnlimitedOwn),
-              const SizedBox(height: 12),
-              _BenefitRow(l10n.premiumBenefitNoAds),
-              const SizedBox(height: 28),
-              Row(
-                children: [
-                  Expanded(
-                    child: _PlanCard(
-                      title: l10n.premiumPlanMonthly,
-                      price: l10n.premiumPlanMonthlyPrice,
-                      selected: !_annual,
-                      onTap: () => setState(() => _annual = false),
-                    ),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            return SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight:
+                      (constraints.maxHeight - 32).clamp(0.0, double.infinity),
+                ),
+                child: IntrinsicHeight(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        l10n.premiumHeading,
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context)
+                            .textTheme
+                            .headlineMedium
+                            ?.copyWith(fontWeight: FontWeight.w800),
+                      ),
+                      const SizedBox(height: 24),
+                      _BenefitRow(l10n.premiumBenefitUnlimitedNew),
+                      const SizedBox(height: 12),
+                      _BenefitRow(l10n.premiumBenefitUnlimitedOwn),
+                      const SizedBox(height: 12),
+                      _BenefitRow(l10n.premiumBenefitNoAds),
+                      const SizedBox(height: 28),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _PlanCard(
+                              title: l10n.premiumPlanMonthly,
+                              price: l10n.premiumPlanMonthlyPrice,
+                              selected: !_annual,
+                              onTap: () => setState(() => _annual = false),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: _PlanCard(
+                              title: l10n.premiumPlanAnnual,
+                              price: l10n.premiumPlanAnnualPrice,
+                              badge: l10n.premiumPlanBestBadge,
+                              selected: _annual,
+                              onTap: () => setState(() => _annual = true),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        l10n.premiumSamplePricesNote,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: AppColors.textSecondary,
+                          fontSize: 13,
+                        ),
+                      ),
+                      if (_errorText != null) ...[
+                        const SizedBox(height: 14),
+                        Text(
+                          _errorText!,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: AppColors.wrong),
+                        ),
+                      ],
+                      const Spacer(),
+                      const SizedBox(height: 16),
+                      FilledButton(
+                        key: const Key('premium_continue_button'),
+                        onPressed: _busy ? null : _handlePurchase,
+                        child: Text(l10n.premiumContinueButton),
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                        children: [
+                          TextButton(
+                            key: const Key('premium_restore_button'),
+                            onPressed: _busy ? null : _handleRestore,
+                            child: Text(
+                              l10n.premiumRestoreButton,
+                              style:
+                                  TextStyle(color: AppColors.textSecondary),
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: () => Navigator.of(context).pop(),
+                            child: Text(
+                              l10n.actionNotNow,
+                              style:
+                                  TextStyle(color: AppColors.textSecondary),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _PlanCard(
-                      title: l10n.premiumPlanAnnual,
-                      price: l10n.premiumPlanAnnualPrice,
-                      badge: l10n.premiumPlanBestBadge,
-                      selected: _annual,
-                      onTap: () => setState(() => _annual = true),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Text(
-                l10n.premiumSamplePricesNote,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: AppColors.textSecondary,
-                  fontSize: 13,
                 ),
               ),
-              if (_errorText != null) ...[
-                const SizedBox(height: 14),
-                Text(
-                  _errorText!,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: AppColors.wrong),
-                ),
-              ],
-              const Spacer(),
-              FilledButton(
-                key: const Key('premium_continue_button'),
-                onPressed: _busy ? null : _handlePurchase,
-                child: Text(l10n.premiumContinueButton),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: [
-                  TextButton(
-                    key: const Key('premium_restore_button'),
-                    onPressed: _busy ? null : _handleRestore,
-                    child: Text(
-                      l10n.premiumRestoreButton,
-                      style: TextStyle(color: AppColors.textSecondary),
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    child: Text(
-                      l10n.actionNotNow,
-                      style: TextStyle(color: AppColors.textSecondary),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
+            );
+          },
         ),
       ),
     );
@@ -225,13 +241,13 @@ class _PlanCard extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF4C4A26),
+                  color: AppColors.reviewAccent.withValues(alpha: 0.16),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
                   badge!,
-                  style: const TextStyle(
-                    color: Color(0xFFEAB308),
+                  style: TextStyle(
+                    color: AppColors.reviewAccent,
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
                   ),

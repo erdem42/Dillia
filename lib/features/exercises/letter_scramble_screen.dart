@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/config/app_config_provider.dart';
 import '../../core/database/content_database.dart';
+import '../../core/database/database_providers.dart';
 import '../../core/learning/answer_normalizer.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/dashed_rounded_box.dart';
@@ -51,6 +52,15 @@ class _LetterScrambleExerciseState
       final first = _bank.removeAt(0);
       _bank.add(first);
     }
+    if (widget.showAudio) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final soundOn = ref.read(soundEnabledProvider).asData?.value ?? true;
+        if (soundOn) {
+          ref.read(pronunciationPlayerProvider).playWord(widget.target);
+        }
+      });
+    }
   }
 
   @override
@@ -84,131 +94,155 @@ class _LetterScrambleExerciseState
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final soundOn = ref.watch(soundEnabledProvider).asData?.value ?? true;
+    final effectiveShowAudio = widget.showAudio && soundOn;
     final answered = _isCorrect != null;
 
-    return Padding(
+    return LayoutBuilder(
       key: const Key('exercise_letter_scramble'),
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(
-                widget.target.tr,
-                style: Theme.of(context).textTheme.displaySmall?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
-              ),
-              if (widget.showAudio) ...[
-                const SizedBox(width: 12),
-                Material(
-                  color: AppColors.card,
-                  shape: CircleBorder(
-                    side: BorderSide(color: AppColors.accentLight),
-                  ),
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    key: const Key('scramble_audio'),
-                    onTap: () => ref
-                        .read(pronunciationPlayerProvider)
-                        .speakEnglish(widget.target.en),
-                    child: SizedBox(
-                      width: 48,
-                      height: 48,
-                      child: Icon(
-                        Icons.volume_up_outlined,
-                        color: AppColors.accentLight,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            l10n.exerciseScrambleHint,
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: AppColors.textSecondary,
-                ),
-          ),
-          const SizedBox(height: 24),
-          Wrap(
-            alignment: WrapAlignment.center,
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (var i = 0; i < _bank.length; i++)
-                GestureDetector(
-                  key: Key('scramble_slot_$i'),
-                  onTap: () => _removeFromSlot(i),
-                  child: Container(
-                    width: 44,
-                    height: 52,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: AppColors.card,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: answered
-                            ? (_isCorrect! ? AppColors.correct : AppColors.wrong)
-                            : (i == _selectedIndices.length
-                                ? AppColors.accent
-                                : AppColors.divider),
-                        width: i == _selectedIndices.length || answered ? 2 : 1,
-                      ),
-                    ),
-                    child: Text(
-                      i < _selectedIndices.length
-                          ? _bank[_selectedIndices[i]]
-                          : '',
-                      style: const TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-          if (answered && !_isCorrect!) ...[
-            const SizedBox(height: 14),
-            Text(
-              widget.target.en,
-              key: const Key('scramble_correct_answer'),
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    color: AppColors.correct,
-                    fontWeight: FontWeight.w800,
-                  ),
+      builder: (context, constraints) {
+        return SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight:
+                  (constraints.maxHeight - 32).clamp(0.0, double.infinity),
             ),
-          ],
-          const SizedBox(height: 32),
-          Wrap(
-            alignment: WrapAlignment.center,
-            spacing: 10,
-            runSpacing: 10,
-            children: [
-              for (var i = 0; i < _bank.length; i++)
-                _BankTile(
-                  key: Key('scramble_bank_$i'),
-                  letter: _bank[i],
-                  used: _selectedIndices.contains(i),
-                  onTap: () => _pickFromBank(i),
-                ),
-            ],
+            child: IntrinsicHeight(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          widget.target.tr,
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context)
+                              .textTheme
+                              .displaySmall
+                              ?.copyWith(fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                      if (effectiveShowAudio) ...[
+                        const SizedBox(width: 12),
+                        Material(
+                          color: AppColors.card,
+                          shape: CircleBorder(
+                            side: BorderSide(color: AppColors.accentLight),
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child: InkWell(
+                            key: const Key('scramble_audio'),
+                            onTap: () => ref
+                                .read(pronunciationPlayerProvider)
+                                .playWord(widget.target),
+                            child: SizedBox(
+                              width: 48,
+                              height: 48,
+                              child: Icon(
+                                Icons.volume_up_outlined,
+                                color: AppColors.accentLight,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    l10n.exerciseScrambleHint,
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: AppColors.textSecondary,
+                        ),
+                  ),
+                  const SizedBox(height: 24),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (var i = 0; i < _bank.length; i++)
+                        GestureDetector(
+                          key: Key('scramble_slot_$i'),
+                          onTap: () => _removeFromSlot(i),
+                          child: Container(
+                            width: 44,
+                            height: 52,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: AppColors.card,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: answered
+                                    ? (_isCorrect!
+                                        ? AppColors.correct
+                                        : AppColors.wrong)
+                                    : (i == _selectedIndices.length
+                                        ? AppColors.accent
+                                        : AppColors.divider),
+                                width: i == _selectedIndices.length || answered
+                                    ? 2
+                                    : 1,
+                              ),
+                            ),
+                            child: Text(
+                              i < _selectedIndices.length
+                                  ? _bank[_selectedIndices[i]]
+                                  : '',
+                              style: const TextStyle(
+                                fontSize: 22,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  if (answered && !_isCorrect!) ...[
+                    const SizedBox(height: 14),
+                    Text(
+                      widget.target.en,
+                      key: const Key('scramble_correct_answer'),
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                            color: AppColors.correct,
+                            fontWeight: FontWeight.w800,
+                          ),
+                    ),
+                  ],
+                  const SizedBox(height: 32),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 10,
+                    runSpacing: 10,
+                    children: [
+                      for (var i = 0; i < _bank.length; i++)
+                        _BankTile(
+                          key: Key('scramble_bank_$i'),
+                          letter: _bank[i],
+                          used: _selectedIndices.contains(i),
+                          onTap: () => _pickFromBank(i),
+                        ),
+                    ],
+                  ),
+                  const Spacer(),
+                  const SizedBox(height: 16),
+                  FilledButton(
+                    key: const Key('scramble_check_button'),
+                    onPressed:
+                        answered || _selectedIndices.isEmpty ? null : _check,
+                    child: Text(l10n.exerciseCheck),
+                  ),
+                ],
+              ),
+            ),
           ),
-          const Spacer(),
-          FilledButton(
-            key: const Key('scramble_check_button'),
-            onPressed: answered || _selectedIndices.isEmpty ? null : _check,
-            child: Text(l10n.exerciseCheck),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 }

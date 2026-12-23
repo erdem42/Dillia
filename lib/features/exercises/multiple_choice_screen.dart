@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/config/app_config_provider.dart';
 import '../../core/database/content_database.dart';
+import '../../core/database/database_providers.dart';
 import '../../core/theme/app_colors.dart';
 import '../../l10n/app_localizations.dart';
 import '../word_selection/pronunciation_player.dart';
@@ -54,6 +55,21 @@ class _MultipleChoiceExerciseState
   Timer? _advanceTimer;
 
   @override
+  void initState() {
+    super.initState();
+    // Sesli soru tiplerinde (Tur 2 enToTr ve Tekrar 2 audioTrToEn) soru açılınca otomatik oku.
+    if (widget.showAudio && widget.mode != MultipleChoiceMode.trToEn) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final soundOn = ref.read(soundEnabledProvider).asData?.value ?? true;
+        if (soundOn) {
+          ref.read(pronunciationPlayerProvider).playWord(widget.target);
+        }
+      });
+    }
+  }
+
+  @override
   void dispose() {
     _advanceTimer?.cancel();
     super.dispose();
@@ -73,6 +89,9 @@ class _MultipleChoiceExerciseState
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final soundOn = ref.watch(soundEnabledProvider).asData?.value ?? true;
+    final effectiveShowAudio = widget.showAudio && soundOn;
+    final effectiveShowOptionAudio = widget.showOptionAudio && soundOn;
     final isEnglishOptions = widget.mode != MultipleChoiceMode.enToTr;
     final promptText = widget.mode == MultipleChoiceMode.enToTr
         ? widget.target.en
@@ -119,14 +138,14 @@ class _MultipleChoiceExerciseState
                               ?.copyWith(fontWeight: FontWeight.w800),
                         ),
                       ),
-                      if (widget.showAudio &&
+                      if (effectiveShowAudio &&
                           widget.mode != MultipleChoiceMode.trToEn) ...[
                         const SizedBox(width: 12),
                         _SpeakerCircleButton(
                           key: const Key('mc_prompt_audio'),
                           onPressed: () => ref
                               .read(pronunciationPlayerProvider)
-                              .speakEnglish(widget.target.en),
+                              .playWord(widget.target),
                         ),
                       ],
                     ],
@@ -148,13 +167,13 @@ class _MultipleChoiceExerciseState
                       label: isEnglishOptions
                           ? widget.options[i].en
                           : widget.options[i].tr,
-                      showAudio: widget.showOptionAudio && isEnglishOptions,
+                      showAudio: effectiveShowOptionAudio && isEnglishOptions,
                       isAnswered: _selectedId != null,
                       isSelected: _selectedId == widget.options[i].id,
                       isCorrectOption: widget.options[i].id == widget.target.id,
                       onSpeak: () => ref
                           .read(pronunciationPlayerProvider)
-                          .speakEnglish(widget.options[i].en),
+                          .playWord(widget.options[i]),
                       onTap: () => _select(widget.options[i]),
                     ),
                   ],

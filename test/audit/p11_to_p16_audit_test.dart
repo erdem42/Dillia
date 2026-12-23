@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
+import 'package:dillia/core/auth/account_session_controller.dart';
 import 'package:dillia/core/config/app_config.dart';
 import 'package:dillia/core/config/app_config_provider.dart';
 import 'package:dillia/core/content_update/content_updater.dart';
@@ -21,10 +22,13 @@ import 'package:dillia/core/sync/sync_service.dart';
 import 'package:dillia/core/theme/app_colors.dart';
 import 'package:dillia/core/theme/app_theme.dart';
 import 'package:dillia/features/add_word/add_word_screen.dart';
+import 'package:dillia/features/exercises/multiple_choice_screen.dart';
 import 'package:dillia/features/exercises/speech_service.dart';
+import 'package:dillia/features/exercises/typing_screen.dart';
 import 'package:dillia/features/home/home_screen.dart';
 import 'package:dillia/features/lists/list_detail_screen.dart';
 import 'package:dillia/features/lists/lists_screen.dart';
+import 'package:dillia/features/lists/system_words_list_screen.dart';
 import 'package:dillia/features/lists/word_detail_screen.dart';
 import 'package:dillia/features/play/play_screen.dart';
 import 'package:dillia/features/profile/profile_screen.dart';
@@ -44,8 +48,25 @@ AppConfig _loadConfig() =>
     AppConfig.fromJsonString(File(AppConfig.assetPath).readAsStringSync());
 
 class _SilentPlayer extends PronunciationPlayer {
+  final List<String> spokenTexts = [];
+  final List<String?> playedFiles = [];
+
   @override
-  Future<void> speakEnglish(String text) async {}
+  Future<void> speakEnglish(String text) async {
+    spokenTexts.add(text);
+  }
+
+  @override
+  Future<void> playFileOrSpeak({
+    String? localFilePath,
+    required String fallbackText,
+    bool allowTtsFallback = true,
+  }) async {
+    playedFiles.add(localFilePath);
+    if (localFilePath == null && allowTtsFallback) {
+      await speakEnglish(fallbackText);
+    }
+  }
 }
 
 class _UnavailableSpeech implements SpeechRecognitionService {
@@ -596,6 +617,15 @@ void main() {
         'elma',
       );
 
+      // Gelismis dugmesine basinca gorsel ve ses ekleme bolumu acilir
+      expect(find.byKey(const Key('add_word_image_button')), findsNothing);
+      await tester.ensureVisible(
+        find.byKey(const Key('add_word_advanced_toggle')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('add_word_advanced_toggle')));
+      await tester.pumpAndSettle();
+
       // Ayni sayfadan gorsel ekle
       await tester.ensureVisible(
         find.byKey(const Key('add_word_image_button')),
@@ -657,51 +687,67 @@ void main() {
       await tester.pumpWidget(_wrapApp(container, const ProfileScreen()));
       await tester.pumpAndSettle();
 
-      // Hesap olustur yaninda Giris yap dugmesi var; Ucretsiz plan yazisi yok.
+      // Hesap yok, Premium, Koyu tema butonu ve Tum icerigi indir kaldirildi;
+      // Hesap olustur ve Giris yap dugmeleri duruyor.
       expect(
         find.byKey(const Key('profile_create_account_button')),
         findsOneWidget,
       );
       expect(find.byKey(const Key('profile_sign_in_button')), findsOneWidget);
       expect(find.text('Giriş yap'), findsOneWidget);
-      expect(find.text('Ücretsiz plan'), findsNothing);
-
-      // Gunluk hatirlatma saati secimi (09:00) hem saati kaydeder hem hatirlatmayi acar.
-      await tester.scrollUntilVisible(
-        find.byKey(const Key('profile_reminder_hour_09:00')),
-        200,
-        scrollable: find.byType(Scrollable).first,
+      expect(find.text('Hesap yok'), findsNothing);
+      expect(find.text("Premium'a geç"), findsNothing);
+      expect(find.byKey(const Key('profile_dark_theme_switch')), findsNothing);
+      expect(
+        find.byKey(const Key('profile_download_all_content_tile')),
+        findsNothing,
       );
-      await tester.tap(find.byKey(const Key('profile_reminder_hour_09:00')));
+
+      // Gunluk hatirlatma sadece dijital 24s saat ayarlama ile calisir.
+      await tester.tap(
+        find.byKey(const Key('profile_reminder_digital_time_button')),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('digital_time_picker_sheet')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const Key('digital_hour_minus')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('digital_time_save_button')));
       await tester.pumpAndSettle();
       expect(
         await container.read(settingsRepositoryProvider).getReminderHour(),
-        '09:00',
+        '19:00',
       );
       expect(
         await container.read(settingsRepositoryProvider).isReminderEnabled(),
         isTrue,
       );
 
-      // Koyu tema anahtarini kapatinca Acik temaya gecer; Krem temasini secince kaydedilir.
-      await tester.scrollUntilVisible(
-        find.byKey(const Key('profile_dark_theme_switch')),
-        200,
-        scrollable: find.byType(Scrollable).first,
+      // Seviye ve Dil secenekleri gorunur ve kaydedilir.
+      await tester.ensureVisible(find.byKey(const Key('profile_level_A2')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('profile_level_A2')));
+      await tester.pumpAndSettle();
+      expect(
+        await container.read(settingsRepositoryProvider).getPreferredLevel(),
+        'A2',
       );
-      await tester.tap(find.byKey(const Key('profile_dark_theme_switch')));
+      expect(find.byKey(const Key('profile_language_tile')), findsOneWidget);
+
+      // 5 tema (Koyu, Gece, Bordo, Krem, Acik) eksiksiz calisir.
+      await tester.ensureVisible(find.byKey(const Key('theme_chip_bordo')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('theme_chip_bordo')));
       await tester.pumpAndSettle();
       expect(
         await container.read(settingsRepositoryProvider).getThemePreset(),
-        AppThemePreset.acik,
+        AppThemePreset.bordo,
       );
-      expect(AppColors.currentPreset.isDark, isFalse);
 
-      await tester.scrollUntilVisible(
-        find.byKey(const Key('theme_chip_krem')),
-        200,
-        scrollable: find.byType(Scrollable).first,
-      );
+      await tester.ensureVisible(find.byKey(const Key('theme_chip_krem')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('theme_chip_krem')));
       await tester.pumpAndSettle();
       expect(
@@ -709,7 +755,21 @@ void main() {
         AppThemePreset.krem,
       );
 
-      // Oyunlar ekraninda gunun kelimeleri 2 sutunlu duzenli izgara (play_day_words_grid) ile gosterilir.
+      // Ilerlemeyi sil ve Hesabi sil secenekleri mevcuttur.
+      await tester.ensureVisible(
+        find.byKey(const Key('profile_reset_progress_button')),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('profile_reset_progress_button')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('profile_delete_account_button')),
+        findsOneWidget,
+      );
+
+      // Oyunlar ekraninda gunun kelimeleri minimal 2 sutunlu izgara (play_day_words_grid) ile gosterilir.
       await tester.pumpWidget(
         _wrapApp(container, const Scaffold(body: PlayScreen(isTab: true))),
       );
@@ -780,30 +840,21 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // 1. Varsayilan olarak "Sistem kelimeleri" secili -> sadece sistem kelimesi gorunur, kendi listeleri karismaz!
+      // 1. Ustte iki buton var: "Sistem kelimeleri" ve "Kendi kelimelerin".
+      // Varsayilan olarak "Sistem kelimeleri" aktif -> sadece sistem kelimesi gorunur!
       expect(find.byKey(const Key('play_source_system')), findsOneWidget);
-      expect(find.text(sysWord1.en), findsOneWidget);
-      expect(find.text('spatula'), findsNothing);
-      expect(find.text('boardingpass'), findsNothing);
+      expect(find.byKey(const Key('play_source_own')), findsOneWidget);
+      expect(find.textContaining(sysWord1.en), findsOneWidget);
+      expect(find.textContaining('spatula'), findsNothing);
+      expect(find.textContaining('boardingpass'), findsNothing);
 
-      // 2. Ustten "Mutfak" listesini sec -> sadece Mutfak kelimeleri gorunur, sistem ve Seyahat karismaz!
-      await tester.tap(find.byKey(Key('play_source_list_${mutfak.id}')));
+      // 2. Ustten "Kendi kelimelerin" butonuna bas -> sadece kendi kelimeleri acilir, sistem karismaz!
+      await tester.tap(find.byKey(const Key('play_source_own')));
       await tester.pumpAndSettle();
-      expect(find.text('spatula'), findsOneWidget);
-      expect(find.text('ladle'), findsOneWidget);
-      expect(find.text(sysWord1.en), findsNothing);
-      expect(find.text('boardingpass'), findsNothing);
-
-      // 3. Ustten "Seyahat" listesini sec -> sadece Seyahat kelimesi gorunur; 1 kelime oldugu icin Eslestirme pasif ve uyarili!
-      await tester.tap(find.byKey(Key('play_source_list_${seyahat.id}')));
-      await tester.pumpAndSettle();
-      expect(find.text('boardingpass'), findsOneWidget);
-      expect(find.text('spatula'), findsNothing);
-      expect(find.text(sysWord1.en), findsNothing);
-      expect(
-        find.text('Oynamak için listede en az 2 kelime olmalı'),
-        findsAtLeastNWidgets(1),
-      );
+      expect(find.textContaining('spatula'), findsOneWidget);
+      expect(find.textContaining('ladle'), findsOneWidget);
+      expect(find.textContaining('boardingpass'), findsOneWidget);
+      expect(find.textContaining(sysWord1.en), findsNothing);
     });
 
     testWidgets(
@@ -905,6 +956,207 @@ void main() {
       expect(find.text('Kafe'), findsNothing);
       expect((await repo.getWordById(w2.id))?.silindi, isTrue);
       expect(await repo.getAllActiveWords(), isEmpty);
+    });
+
+    testWidgets(
+        'Toplu UX cilasi: hedef listeyle Kelime ekle, liste arama/filtre/ses, kendi sesim calma, ses kapali gizleme, klavye tasmasizligi ve Tekrar ilerleme cubugu',
+        (tester) async {
+      final tempDir = Directory.systemTemp.createTempSync('dillia_ux_batch_');
+      final contentDb =
+          ContentDatabase.readOnlyFile(File('assets/content/content.db'));
+      final userDb = UserDatabase(NativeDatabase.memory());
+      final player = _SilentPlayer();
+      addTearDown(() async {
+        await contentDb.close();
+        await userDb.close();
+        if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+      });
+
+      final repo = UserWordsRepository(userDb, config);
+      final mutfak = await repo.createList('Mutfak');
+      final seyahat = await repo.createList('Seyahat');
+      final localVoiceFile = File(p.join(tempDir.path, 'my_voice.m4a'))
+        ..writeAsBytesSync([1, 2, 3, 4]);
+
+      final ticket = await repo.addWord(
+        listeId: seyahat.id,
+        en: 'ticket',
+        tr: 'bilet',
+        sesYolu: localVoiceFile.path,
+        sesTuru: 'kendi',
+      );
+      await repo.addWord(listeId: seyahat.id, en: 'hotel', tr: 'otel');
+      await repo.addWord(listeId: seyahat.id, en: 'train', tr: 'tren');
+      await repo.addWord(listeId: mutfak.id, en: 'kettle', tr: 'caydanlik');
+
+      final container = ProviderContainer.test(
+        overrides: [
+          appConfigProvider.overrideWithValue(config),
+          deviceIdProvider.overrideWithValue('dev-1'),
+          contentDatabaseProvider.overrideWithValue(contentDb),
+          userDatabaseProvider.overrideWithValue(userDb),
+          pronunciationPlayerProvider.overrideWithValue(player),
+          speechServiceProvider.overrideWithValue(_UnavailableSpeech()),
+        ],
+      );
+
+      final summaries = await container.read(userListSummariesProvider.future);
+      final seyahatSummary =
+          summaries.firstWhere((s) => s.list.id == seyahat.id);
+
+      // 1. Seyahat liste detayinda arama kutusu ve satirdan hizli kendi sesim dinleme
+      await tester.pumpWidget(
+        _wrapApp(
+          container,
+          Navigator(
+            onGenerateRoute: (_) => MaterialPageRoute<void>(
+              builder: (_) => ListDetailScreen(summary: seyahatSummary),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.byKey(Key('list_word_speak_${ticket.id}')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(Key('list_word_speak_${ticket.id}')));
+      await tester.pumpAndSettle();
+      expect(player.playedFiles.last, localVoiceFile.path);
+
+      await tester.enterText(
+        find.byKey(const Key('list_detail_search_input')),
+        'otel',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('hotel'), findsOneWidget);
+      expect(find.text('ticket'), findsNothing);
+
+      // 2. Seyahat icinden "Kelime ekle"ye basinca AddWordScreen'de dogrudan "Seyahat" secili gelir!
+      await tester.tap(find.byKey(const Key('list_detail_add_word_button')));
+      await tester.pumpAndSettle();
+
+      await tester.pumpWidget(
+        _wrapApp(container, const Scaffold(body: AddWordScreen())),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Seyahat'), findsOneWidget);
+
+      // 3. Sistem kelimeleri ekraninda YALNIZCA ogrenilen sistem kelimeleri gorunur (tum kelimeler gosterilmez)
+      await tester.pumpWidget(
+        _wrapApp(container, const SystemWordsListScreen()),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('system_words_empty_learned')),
+        findsOneWidget,
+      );
+
+      final sysWords =
+          await container.read(contentRepositoryProvider).getAllWords();
+      await FirstLearningRepository(userDb, config).completeGroup(
+        groupWordIds: [sysWords[0].id],
+        kaynak: WordSource.sistem,
+        cihazId: 'dev-1',
+        nowLocal: DateTime(2026, 12, 16, 9),
+      );
+      container.invalidate(allWordProgressMapProvider);
+      await tester.pumpWidget(
+        _wrapApp(container, const SystemWordsListScreen()),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('coffee'), findsOneWidget);
+      // Ogrenilmemis 2. sistem kelimesi listede gosterilmez!
+      expect(find.textContaining(sysWords[1].en), findsNothing);
+
+      await tester.enterText(
+        find.byKey(const Key('system_words_search_input')),
+        'kahve',
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('coffee'), findsOneWidget);
+
+      // 4. Sesli secmeli soruda otomatik okuma calisir; Ses kapatilinca hoparlor dugmesi gizlenir
+      player.playedFiles.clear();
+      final ownExerciseWord = UserWordsRepository.toExerciseWord(ticket);
+      await tester.pumpWidget(
+        _wrapApp(
+          container,
+          Scaffold(
+            body: MultipleChoiceExercise(
+              target: ownExerciseWord,
+              options: [ownExerciseWord],
+              mode: MultipleChoiceMode.enToTr,
+              onCompleted: (_) {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(player.playedFiles, contains(localVoiceFile.path));
+      expect(find.byKey(const Key('mc_prompt_audio')), findsOneWidget);
+
+      await container.read(settingsRepositoryProvider).setSoundEnabled(false);
+      container.invalidate(soundEnabledProvider);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('mc_prompt_audio')), findsNothing);
+
+      // 5. Klavye acikken (kucuk yukseklik 300px) Yazma egzersizi tasma hatasi vermez
+      tester.view.physicalSize = const Size(800, 300);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+      await tester.pumpWidget(
+        _wrapApp(
+          container,
+          Scaffold(
+            body: TypingExercise(
+              target: ownExerciseWord,
+              onCompleted: (_) {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+
+      // 6. Tekrar oturumunda ilerleme cubugu gorunur
+      await FirstLearningRepository(userDb, config).completeGroup(
+        groupWordIds: [sysWords[1].id],
+        kaynak: WordSource.sistem,
+        cihazId: 'dev-1',
+        nowLocal: DateTime(2026, 12, 16, 10),
+      );
+      container.invalidate(allWordProgressMapProvider);
+
+      await tester.pumpWidget(
+        _wrapApp(
+          container,
+          ReviewSessionScreen(
+            initialState: ReviewSessionState.start(
+              kaynak: WordSource.sistem,
+              wordIds: [sysWords[0].id, sysWords[1].id],
+            ),
+            allWords: sysWords,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('review_progress_bar')), findsOneWidget);
+
+      // 7. Ilerlemeyi sil calisinca ogrenme olaylari sifirlanir, kendi listeleri ve SQLite tetikleyicisi korunur
+      await container.read(accountSessionControllerProvider).resetProgress();
+      expect(
+        await container.read(reviewRepositoryProvider).getAllEvents(),
+        isEmpty,
+      );
+      expect(
+        (await container.read(userListSummariesProvider.future)).length,
+        2,
+      );
     });
   });
 
@@ -1256,8 +1508,13 @@ void main() {
       await tester.pumpWidget(_wrapApp(container, const WordSelectionScreen()));
       await tester.pumpAndSettle();
 
-      // w0002'nin paketi (pkg_002) cihazda yok ve internet kapali -> Ogren basinca
-      // cokme yok, flash kart acilmaz, Ogren pasif olur ve kisa not cikar!
+      // Dikey karuselde yukari kaydirip w0002 kartina gec; paketi (pkg_002) cihazda yok
+      // ve internet kapali -> Ogren basinca cokme yok, Ogren pasif olur ve kisa not cikar!
+      await tester.drag(
+        find.byKey(const Key('word_selection_list')),
+        const Offset(0, -420),
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('learn_btn_w0002')));
       await tester.pumpAndSettle();
 

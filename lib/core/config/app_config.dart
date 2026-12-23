@@ -9,6 +9,9 @@ class AppConfig {
     required this.gunlukYeniKelimeHakki,
     required this.reklamBonusKelime,
     required this.gunlukReklamSiniri,
+    this.kelimeSecimMin = 2,
+    this.kelimeSecimMax = 10,
+    this.kelimeSecimOnerilen = 5,
     required this.zorKelimeYanlisEsigi,
     required this.dinlenmeYanlisEsigi,
     required this.dinlenmeGunSayisi,
@@ -38,6 +41,11 @@ class AppConfig {
 
   /// Bölüm 21: günde en çok ödüllü reklam.
   final int gunlukReklamSiniri;
+
+  /// Kelime seçme oturum sınırları (en az 2, en çok 10, önerilen 5).
+  final int kelimeSecimMin;
+  final int kelimeSecimMax;
+  final int kelimeSecimOnerilen;
 
   /// Bölüm 6: zor kelime eşiği (toplam yanlış).
   final int zorKelimeYanlisEsigi;
@@ -93,6 +101,9 @@ class AppConfig {
       gunlukYeniKelimeHakki: oku('gunlukYeniKelimeHakki'),
       reklamBonusKelime: oku('reklamBonusKelime'),
       gunlukReklamSiniri: oku('gunlukReklamSiniri'),
+      kelimeSecimMin: (json['kelimeSecimMin'] as int?) ?? 2,
+      kelimeSecimMax: (json['kelimeSecimMax'] as int?) ?? 10,
+      kelimeSecimOnerilen: (json['kelimeSecimOnerilen'] as int?) ?? 5,
       zorKelimeYanlisEsigi: oku('zorKelimeYanlisEsigi'),
       dinlenmeYanlisEsigi: oku('dinlenmeYanlisEsigi'),
       dinlenmeGunSayisi: oku('dinlenmeGunSayisi'),

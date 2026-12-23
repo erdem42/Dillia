@@ -280,7 +280,7 @@ class _ReviewSessionScreenState extends ConsumerState<ReviewSessionScreen> {
         ExerciseType.harfSirala => l10n.exerciseScrambleTitle,
         ExerciseType.yazmaGorselli || ExerciseType.yazmaSade =>
           l10n.exerciseTypingTitle,
-        _ => l10n.reviewSectionTitle,
+        _ => l10n.exerciseMultipleChoiceTitle,
       };
       return l10n.reviewRoundNamed(roundNumber, name);
     }
@@ -325,6 +325,22 @@ class _ReviewSessionScreenState extends ConsumerState<ReviewSessionScreen> {
       body: SafeArea(
         child: Column(
           children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 6),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: LinearProgressIndicator(
+                  key: const Key('review_progress_bar'),
+                  value: _session.totalOriginalCount > 0
+                      ? (stepDisplay / _session.totalOriginalCount)
+                          .clamp(0.0, 1.0)
+                      : 1.0,
+                  minHeight: 6,
+                  backgroundColor: AppColors.card,
+                  color: AppColors.reviewAccent,
+                ),
+              ),
+            ),
             if (_saveErrorMessage != null)
               Container(
                 key: const Key('review_save_error_banner'),
@@ -407,6 +423,7 @@ class _ReviewSessionScreenState extends ConsumerState<ReviewSessionScreen> {
             .whereType<ContentWord>()
             .take(maxPairs)
             .toList(),
+        audioEnabled: soundEnabled,
         onCompleted: () => setState(() {
           _showingMidMatching = false;
           _stepNonce++;
@@ -459,6 +476,7 @@ class _ReviewSessionScreenState extends ConsumerState<ReviewSessionScreen> {
       ExerciseType.cumledeBosluk => FillInBlankExercise(
           target: word,
           options: options,
+          showAudio: soundEnabled,
           onCompleted: (ok) => _handleAnswer(
             wordId: word.id,
             exerciseName: type.name,
@@ -467,6 +485,7 @@ class _ReviewSessionScreenState extends ConsumerState<ReviewSessionScreen> {
         ),
       ExerciseType.harfSirala => LetterScrambleExercise(
           target: word,
+          showAudio: soundEnabled && word.sesKelime.isNotEmpty,
           onCompleted: (ok) => _handleAnswer(
             wordId: word.id,
             exerciseName: type.name,
@@ -477,6 +496,7 @@ class _ReviewSessionScreenState extends ConsumerState<ReviewSessionScreen> {
           target: word,
           showVisual: type == ExerciseType.yazmaGorselli && word.gorsel != null,
           showLetterBoxes: type == ExerciseType.yazmaGorselli,
+          showAudio: soundEnabled && word.sesKelime.isNotEmpty,
           onCompleted: (res) => _handleAnswer(
             wordId: word.id,
             exerciseName: type.name,

@@ -8,6 +8,8 @@
 
     <!-- Mikrofon: speech_to_text (Söyle, cümle telaffuz) ve kendi ses kaydı (bölüm 13) -->
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <!-- record_android README: ses yönlendirme / mikrofon kaydı için -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
 
     <!-- speech_to_text README: Bluetooth kulaklıkla konuşma tanıma için -->
     <uses-permission android:name="android.permission.BLUETOOTH"/>

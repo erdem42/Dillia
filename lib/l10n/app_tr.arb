@@ -108,6 +108,7 @@
 
   "exerciseWhichEnglish": "İngilizcesi hangisi?",
   "exerciseWhichTurkish": "Türkçesi hangisi?",
+  "exerciseMultipleChoiceTitle": "Seçmeli",
   "exerciseMatchingTitle": "Eşleştirme",
   "exerciseMatchingRemaining": "Kalan çift: {count}",
   "@exerciseMatchingRemaining": {
@@ -494,5 +495,78 @@
   "editWordTitle": "Kelimeyi düzenle",
   "deleteWordOption": "Kelimeyi sil",
   "deleteWordConfirmTitle": "Kelimeyi silmek istiyor musun?",
-  "deleteWordConfirmBody": "Bu kelime listeden kaldırılacak."
+  "deleteWordConfirmBody": "Bu kelime listeden kaldırılacak.",
+
+  "wordSelectionStartWithCount": "Başla ({count})",
+  "@wordSelectionStartWithCount": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "searchWordsHint": "Kelime veya anlam ara...",
+  "noMatchingWordsFound": "Eşleşen kelime bulunamadı.",
+
+  "themeBordoName": "Bordo",
+  "profileResetProgressButton": "İlerlemeyi sil",
+  "profileResetProgressConfirmTitle": "İlerlemeyi silmek istiyor musun?",
+  "profileResetProgressConfirmBody": "Öğrenilen kelime ilerlemen ve tekrar geçmişin sıfırlanır. Kendi eklediğin kelime listeleri korunur.",
+  "profileNoAccountToDeleteNotice": "Silinecek bağlı bir hesap bulunmuyor.",
+  "profileSettingLevel": "Seviye",
+  "profileSettingLanguage": "Dil",
+  "digitalTimePickerTitle": "Hatırlatma saati",
+  "digitalTimeHourLabel": "Saat",
+  "digitalTimeMinuteLabel": "Dakika",
+
+  "addWordAdvancedButton": "Gelişmiş",
+  "addWordAdvancedAttachedBadge": "Medya eklendi",
+  "errorAudioRecordFailed": "Ses kaydedilemedi. Tekrar dene.",
+
+  "learnedWordsOnlyBadge": "{count} kelime öğrenildi",
+  "@learnedWordsOnlyBadge": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "noLearnedSystemWordsYet": "Henüz öğrenilen sistem kelimesi yok.",
+
+  "newWordsSelectRangeSubtitle": "Önerilen {recommended} kelime · {min}–{max} arası seç",
+  "@newWordsSelectRangeSubtitle": {
+    "placeholders": {
+      "recommended": { "type": "int" },
+      "min": { "type": "int" },
+      "max": { "type": "int" }
+    }
+  },
+  "wordSelectionRangeInfo": "Seçilen {count} / {max}  •  Önerilen {recommended}",
+  "@wordSelectionRangeInfo": {
+    "placeholders": {
+      "count": { "type": "int" },
+      "max": { "type": "int" },
+      "recommended": { "type": "int" }
+    }
+  },
+  "wordSelectionNeedMinHint": "Başlamak için en az {min} kelime seç",
+  "@wordSelectionNeedMinHint": {
+    "placeholders": {
+      "min": { "type": "int" }
+    }
+  },
+  "wordSelectionAutoSelect": "Otomatik seç",
+  "wordSelectionAutoCountOption": "{count} kelime seç",
+  "@wordSelectionAutoCountOption": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "sessionFlashcardsRoundTitle": "Kartlar · {current} / {total}",
+  "@sessionFlashcardsRoundTitle": {
+    "placeholders": {
+      "current": { "type": "int" },
+      "total": { "type": "int" }
+    }
+  },
+  "flashcardNextCard": "Sonraki",
+  "flashcardStartExercises": "Egzersizlere geç",
+  "sessionSummaryCelebrationNote": "Tebrikler! Kelimeler tekrar takvimine eklendi.",
+  "playOwnWordsTab": "Kendi kelimelerin"
 }

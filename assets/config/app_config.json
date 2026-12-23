@@ -5,6 +5,10 @@
   "reklamBonusKelime": 5,
   "gunlukReklamSiniri": 1,
 
+  "kelimeSecimMin": 2,
+  "kelimeSecimMax": 10,
+  "kelimeSecimOnerilen": 5,
+
   "zorKelimeYanlisEsigi": 4,
   "dinlenmeYanlisEsigi": 8,
   "dinlenmeGunSayisi": 7,

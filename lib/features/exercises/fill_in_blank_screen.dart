@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/config/app_config_provider.dart';
 import '../../core/database/content_database.dart';
+import '../../core/database/database_providers.dart';
 import '../../core/learning/answer_normalizer.dart';
 import '../../core/theme/app_colors.dart';
 import '../word_selection/pronunciation_player.dart';
@@ -55,111 +56,133 @@ class _FillInBlankExerciseState extends ConsumerState<FillInBlankExercise> {
 
   @override
   Widget build(BuildContext context) {
+    final soundOn = ref.watch(soundEnabledProvider).asData?.value ?? true;
+    final effectiveShowAudio = widget.showAudio && soundOn;
     final sentence = widget.target.ornekEn ?? widget.target.en;
     final parts = splitSentenceForBlank(
       sentence: sentence,
       targetWord: widget.target.en,
     );
 
-    return Padding(
+    return LayoutBuilder(
       key: const Key('exercise_fill_blank'),
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 28),
-            decoration: BoxDecoration(
-              color: AppColors.card,
-              borderRadius: BorderRadius.circular(20),
+      builder: (context, constraints) {
+        return SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight:
+                  (constraints.maxHeight - 32).clamp(0.0, double.infinity),
             ),
-            child: RichText(
-              key: const Key('fill_blank_sentence'),
-              textAlign: TextAlign.center,
-              text: TextSpan(
-                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      height: 1.4,
-                    ),
+            child: IntrinsicHeight(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  TextSpan(text: parts.before),
-                  WidgetSpan(
-                    alignment: PlaceholderAlignment.baseline,
-                    baseline: TextBaseline.alphabetic,
-                    child: Container(
-                      width: 88,
-                      margin: const EdgeInsets.symmetric(horizontal: 4),
-                      decoration: BoxDecoration(
-                        border: Border(
-                          bottom: BorderSide(
-                            color: AppColors.accent,
-                            width: 3,
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 28,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.card,
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: RichText(
+                      key: const Key('fill_blank_sentence'),
+                      textAlign: TextAlign.center,
+                      text: TextSpan(
+                        style:
+                            Theme.of(context).textTheme.headlineSmall?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  height: 1.4,
+                                ),
+                        children: [
+                          TextSpan(text: parts.before),
+                          WidgetSpan(
+                            alignment: PlaceholderAlignment.baseline,
+                            baseline: TextBaseline.alphabetic,
+                            child: Container(
+                              width: 88,
+                              margin: const EdgeInsets.symmetric(horizontal: 4),
+                              decoration: BoxDecoration(
+                                border: Border(
+                                  bottom: BorderSide(
+                                    color: AppColors.accent,
+                                    width: 3,
+                                  ),
+                                ),
+                              ),
+                              child: const Text(' '),
+                            ),
                           ),
-                        ),
+                          TextSpan(text: parts.after),
+                        ],
                       ),
-                      child: const Text(' '),
                     ),
                   ),
-                  TextSpan(text: parts.after),
+                  const SizedBox(height: 18),
+                  if (widget.showTurkish || effectiveShowAudio)
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        if (widget.showTurkish && widget.target.ornekTr != null)
+                          Flexible(
+                            child: Text(
+                              widget.target.ornekTr!,
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodyLarge
+                                  ?.copyWith(
+                                    color: AppColors.textSecondary,
+                                  ),
+                            ),
+                          ),
+                        if (effectiveShowAudio) ...[
+                          const SizedBox(width: 12),
+                          Material(
+                            color: AppColors.card,
+                            shape: CircleBorder(
+                              side: BorderSide(color: AppColors.accentLight),
+                            ),
+                            clipBehavior: Clip.antiAlias,
+                            child: InkWell(
+                              key: const Key('fill_blank_audio'),
+                              onTap: () => ref
+                                  .read(pronunciationPlayerProvider)
+                                  .playSentence(widget.target),
+                              child: SizedBox(
+                                width: 44,
+                                height: 44,
+                                child: Icon(
+                                  Icons.volume_up_outlined,
+                                  color: AppColors.accentLight,
+                                  size: 20,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  const Spacer(),
+                  const SizedBox(height: 16),
+                  for (var i = 0; i < widget.options.length; i++) ...[
+                    if (i > 0) const SizedBox(height: 12),
+                    _BlankOption(
+                      option: widget.options[i],
+                      isAnswered: _selectedId != null,
+                      isSelected: _selectedId == widget.options[i].id,
+                      isCorrectOption: widget.options[i].id == widget.target.id,
+                      onTap: () => _select(widget.options[i]),
+                    ),
+                  ],
                 ],
               ),
             ),
           ),
-          const SizedBox(height: 18),
-          if (widget.showTurkish || widget.showAudio)
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                if (widget.showTurkish && widget.target.ornekTr != null)
-                  Flexible(
-                    child: Text(
-                      widget.target.ornekTr!,
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                            color: AppColors.textSecondary,
-                          ),
-                    ),
-                  ),
-                if (widget.showAudio) ...[
-                  const SizedBox(width: 12),
-                  Material(
-                    color: AppColors.card,
-                    shape: CircleBorder(
-                      side: BorderSide(color: AppColors.accentLight),
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: InkWell(
-                      key: const Key('fill_blank_audio'),
-                      onTap: () => ref
-                          .read(pronunciationPlayerProvider)
-                          .speakEnglish(sentence),
-                      child: SizedBox(
-                        width: 44,
-                        height: 44,
-                        child: Icon(
-                          Icons.volume_up_outlined,
-                          color: AppColors.accentLight,
-                          size: 20,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          const Spacer(),
-          for (var i = 0; i < widget.options.length; i++) ...[
-            if (i > 0) const SizedBox(height: 12),
-            _BlankOption(
-              option: widget.options[i],
-              isAnswered: _selectedId != null,
-              isSelected: _selectedId == widget.options[i].id,
-              isCorrectOption: widget.options[i].id == widget.target.id,
-              onTap: () => _select(widget.options[i]),
-            ),
-          ],
-        ],
-      ),
+        );
+      },
     );
   }
 }

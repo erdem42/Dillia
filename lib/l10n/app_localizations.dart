@@ -397,6 +397,12 @@ abstract class AppLocalizations {
   /// **'Türkçesi hangisi?'**
   String get exerciseWhichTurkish;
 
+  /// No description provided for @exerciseMultipleChoiceTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Seçmeli'**
+  String get exerciseMultipleChoiceTitle;
+
   /// No description provided for @exerciseMatchingTitle.
   ///
   /// In tr, this message translates to:
@@ -1860,6 +1866,174 @@ abstract class AppLocalizations {
   /// In tr, this message translates to:
   /// **'Bu kelime listeden kaldırılacak.'**
   String get deleteWordConfirmBody;
+
+  /// No description provided for @wordSelectionStartWithCount.
+  ///
+  /// In tr, this message translates to:
+  /// **'Başla ({count})'**
+  String wordSelectionStartWithCount(int count);
+
+  /// No description provided for @searchWordsHint.
+  ///
+  /// In tr, this message translates to:
+  /// **'Kelime veya anlam ara...'**
+  String get searchWordsHint;
+
+  /// No description provided for @noMatchingWordsFound.
+  ///
+  /// In tr, this message translates to:
+  /// **'Eşleşen kelime bulunamadı.'**
+  String get noMatchingWordsFound;
+
+  /// No description provided for @themeBordoName.
+  ///
+  /// In tr, this message translates to:
+  /// **'Bordo'**
+  String get themeBordoName;
+
+  /// No description provided for @profileResetProgressButton.
+  ///
+  /// In tr, this message translates to:
+  /// **'İlerlemeyi sil'**
+  String get profileResetProgressButton;
+
+  /// No description provided for @profileResetProgressConfirmTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'İlerlemeyi silmek istiyor musun?'**
+  String get profileResetProgressConfirmTitle;
+
+  /// No description provided for @profileResetProgressConfirmBody.
+  ///
+  /// In tr, this message translates to:
+  /// **'Öğrenilen kelime ilerlemen ve tekrar geçmişin sıfırlanır. Kendi eklediğin kelime listeleri korunur.'**
+  String get profileResetProgressConfirmBody;
+
+  /// No description provided for @profileNoAccountToDeleteNotice.
+  ///
+  /// In tr, this message translates to:
+  /// **'Silinecek bağlı bir hesap bulunmuyor.'**
+  String get profileNoAccountToDeleteNotice;
+
+  /// No description provided for @profileSettingLevel.
+  ///
+  /// In tr, this message translates to:
+  /// **'Seviye'**
+  String get profileSettingLevel;
+
+  /// No description provided for @profileSettingLanguage.
+  ///
+  /// In tr, this message translates to:
+  /// **'Dil'**
+  String get profileSettingLanguage;
+
+  /// No description provided for @digitalTimePickerTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Hatırlatma saati'**
+  String get digitalTimePickerTitle;
+
+  /// No description provided for @digitalTimeHourLabel.
+  ///
+  /// In tr, this message translates to:
+  /// **'Saat'**
+  String get digitalTimeHourLabel;
+
+  /// No description provided for @digitalTimeMinuteLabel.
+  ///
+  /// In tr, this message translates to:
+  /// **'Dakika'**
+  String get digitalTimeMinuteLabel;
+
+  /// No description provided for @addWordAdvancedButton.
+  ///
+  /// In tr, this message translates to:
+  /// **'Gelişmiş'**
+  String get addWordAdvancedButton;
+
+  /// No description provided for @addWordAdvancedAttachedBadge.
+  ///
+  /// In tr, this message translates to:
+  /// **'Medya eklendi'**
+  String get addWordAdvancedAttachedBadge;
+
+  /// No description provided for @errorAudioRecordFailed.
+  ///
+  /// In tr, this message translates to:
+  /// **'Ses kaydedilemedi. Tekrar dene.'**
+  String get errorAudioRecordFailed;
+
+  /// No description provided for @learnedWordsOnlyBadge.
+  ///
+  /// In tr, this message translates to:
+  /// **'{count} kelime öğrenildi'**
+  String learnedWordsOnlyBadge(int count);
+
+  /// No description provided for @noLearnedSystemWordsYet.
+  ///
+  /// In tr, this message translates to:
+  /// **'Henüz öğrenilen sistem kelimesi yok.'**
+  String get noLearnedSystemWordsYet;
+
+  /// No description provided for @newWordsSelectRangeSubtitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Önerilen {recommended} kelime · {min}–{max} arası seç'**
+  String newWordsSelectRangeSubtitle(int recommended, int min, int max);
+
+  /// No description provided for @wordSelectionRangeInfo.
+  ///
+  /// In tr, this message translates to:
+  /// **'Seçilen {count} / {max}  •  Önerilen {recommended}'**
+  String wordSelectionRangeInfo(int count, int max, int recommended);
+
+  /// No description provided for @wordSelectionNeedMinHint.
+  ///
+  /// In tr, this message translates to:
+  /// **'Başlamak için en az {min} kelime seç'**
+  String wordSelectionNeedMinHint(int min);
+
+  /// No description provided for @wordSelectionAutoSelect.
+  ///
+  /// In tr, this message translates to:
+  /// **'Otomatik seç'**
+  String get wordSelectionAutoSelect;
+
+  /// No description provided for @wordSelectionAutoCountOption.
+  ///
+  /// In tr, this message translates to:
+  /// **'{count} kelime seç'**
+  String wordSelectionAutoCountOption(int count);
+
+  /// No description provided for @sessionFlashcardsRoundTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Kartlar · {current} / {total}'**
+  String sessionFlashcardsRoundTitle(int current, int total);
+
+  /// No description provided for @flashcardNextCard.
+  ///
+  /// In tr, this message translates to:
+  /// **'Sonraki'**
+  String get flashcardNextCard;
+
+  /// No description provided for @flashcardStartExercises.
+  ///
+  /// In tr, this message translates to:
+  /// **'Egzersizlere geç'**
+  String get flashcardStartExercises;
+
+  /// No description provided for @sessionSummaryCelebrationNote.
+  ///
+  /// In tr, this message translates to:
+  /// **'Tebrikler! Kelimeler tekrar takvimine eklendi.'**
+  String get sessionSummaryCelebrationNote;
+
+  /// No description provided for @playOwnWordsTab.
+  ///
+  /// In tr, this message translates to:
+  /// **'Kendi kelimelerin'**
+  String get playOwnWordsTab;
 }
 
 class _AppLocalizationsDelegate

@@ -19,8 +19,7 @@ import '../exercises/speech_service.dart';
 import '../word_selection/pronunciation_player.dart';
 import 'zipla_kelime_game_screen.dart';
 
-/// ISO tarih (`YYYY-MM-DD`) değerini çizimdeki gibi `Bugün`, `Dün` veya
-/// `4 Aralık` biçiminde biçimlendirir (sayfa 2, 4, 31).
+/// ISO tarih (`YYYY-MM-DD`) değerini `Bugün`, `Dün` veya `4 Aralık` biçiminde biçimlendirir.
 String formatTurkishDayLabel(String iso, AppLocalizations l10n) {
   final today = LocalDay.fromDateTime(DateTime.now());
   final yesterday = today.addDays(-1);
@@ -40,14 +39,11 @@ String formatTurkishDayLabel(String iso, AppLocalizations l10n) {
   return iso;
 }
 
-/// Oyunlar sekmesi ve Oyna ekranı (spec bölüm 5, 7, P13, çizim: sayfa 2 & 31).
-///
-/// - Alt navigasyon çubuğunda (`isTab: true`) "Oyunlar" başlığıyla tam sekme
-///   olarak çalışır; ayrı sayfa olarak açıldığında (`isTab: false`) üst çubukla açılır.
-/// - Tarih seçici (Bugün, Dün, `4 Aralık` gibi tarihler).
-/// - O gün öğrenilen kelimeler (henüz kelime öğrenilmediyse başlangıç kelimeleriyle
-///   hemen denenebilir).
-/// - Kartların tamamı ve düğmeler tıklanabilirdir.
+/// Oyunlar sekmesi ve Oyna ekranı:
+/// - Üstte yan yana iki buton: "Sistem kelimeleri" ve "Kendi kelimelerin".
+///   Aktif olan butonun kelimeleri açılır, birbirine karışmaz.
+/// - Minimal kelime dizilimi.
+/// - Canlı, renkli, geçişli (gradyan) oyun kartları.
 /// - Hiçbir oyun puan vermez, olay yazmaz, FSRS tekrar zamanını değiştirmez.
 class PlayScreen extends ConsumerStatefulWidget {
   const PlayScreen({super.key, this.isTab = false});
@@ -59,10 +55,9 @@ class PlayScreen extends ConsumerStatefulWidget {
 }
 
 class _PlayScreenState extends ConsumerState<PlayScreen> {
-  static const String _allListWordsKey = '__all__';
+  static const String _allOwnWordsKey = '__all__';
 
-  /// `null` = Sistem kelimeleri; doluysa seçilen kullanıcı listesinin `id`si.
-  String? _selectedListId;
+  WordSource _selectedSource = WordSource.sistem;
   String? _localSelectedDay;
   SpeechStatus _speechStatus = SpeechStatus.unavailable;
   final Set<String> _completedGames = {};
@@ -84,8 +79,6 @@ class _PlayScreenState extends ConsumerState<PlayScreen> {
     final l10n = AppLocalizations.of(context);
     final config = ref.watch(appConfigProvider);
     final wordsAsync = ref.watch(contentWordsProvider);
-    final userLists =
-        ref.watch(userListSummariesProvider).asData?.value ?? const [];
     final ownWordRows =
         ref.watch(_activeOwnWordRowsProvider).asData?.value ?? const [];
     final eventsAsync = ref.watch(_learnedEventsProvider);
@@ -97,13 +90,7 @@ class _PlayScreenState extends ConsumerState<PlayScreen> {
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (_, _) => const SizedBox.shrink(),
       data: (allSystemWords) {
-        final activeListSummary = _selectedListId == null
-            ? null
-            : userLists
-                .where((s) => s.list.id == _selectedListId)
-                .firstOrNull;
-        final isSystemSelected = activeListSummary == null;
-
+        final isSystemSelected = _selectedSource == WordSource.sistem;
         final events = eventsAsync.asData?.value ?? const [];
         final today = LocalDay.fromDateTime(DateTime.now());
 
@@ -113,7 +100,6 @@ class _PlayScreenState extends ConsumerState<PlayScreen> {
         late final String wordsCardTitle;
 
         if (isSystemSelected) {
-          // SADECE sistem kelimeleri ve sistem ilk_ogrenme_tamam olayları
           final sysMap = {for (final w in allSystemWords) w.id: w};
           final byDay = <String, List<ContentWord>>{};
           for (final e in events) {
@@ -139,36 +125,32 @@ class _PlayScreenState extends ConsumerState<PlayScreen> {
               ? l10n.playLearnedThatDay
               : l10n.playSampleWordsTitle;
         } else {
-          // SADECE seçilen kullanıcı listesine ait kendi kelimeleri (sistem kelimeleri karışmaz)
-          final listWords = ownWordRows
-              .where((r) => r.listeId == activeListSummary.list.id)
-              .map(UserWordsRepository.toExerciseWord)
-              .toList();
-          final listMap = {for (final w in listWords) w.id: w};
+          final allOwnWords =
+              ownWordRows.map(UserWordsRepository.toExerciseWord).toList();
+          final ownMap = {for (final w in allOwnWords) w.id: w};
 
           final byDay = <String, List<ContentWord>>{};
           for (final e in events) {
             if (e.kaynak != WordSource.kendi.value) continue;
             final wid = e.kelimeId;
             if (wid == null) continue;
-            final w = listMap[wid];
+            final w = ownMap[wid];
             if (w == null) continue;
             final list = byDay.putIfAbsent(e.yerelGun, () => []);
             if (!list.any((x) => x.id == w.id)) list.add(w);
           }
 
           final days = byDay.keys.toList()..sort((a, b) => b.compareTo(a));
-          dayOptions = [_allListWordsKey, ...days];
+          dayOptions = [_allOwnWordsKey, ...days];
           final chosen = _localSelectedDay;
-          activeDayKey =
-              (chosen != null && dayOptions.contains(chosen))
-                  ? chosen
-                  : _allListWordsKey;
-          dayWords = activeDayKey == _allListWordsKey
-              ? listWords
+          activeDayKey = (chosen != null && dayOptions.contains(chosen))
+              ? chosen
+              : _allOwnWordsKey;
+          dayWords = activeDayKey == _allOwnWordsKey
+              ? allOwnWords
               : (byDay[activeDayKey] ?? const []);
-          wordsCardTitle = activeDayKey == _allListWordsKey
-              ? activeListSummary.list.ad
+          wordsCardTitle = activeDayKey == _allOwnWordsKey
+              ? l10n.playOwnWordsTab
               : l10n.playLearnedThatDay;
         }
 
@@ -246,50 +228,55 @@ class _PlayScreenState extends ConsumerState<PlayScreen> {
               const SizedBox(height: 14),
             ],
 
-            // Kaynak / Liste seçici: Sistem kelimeleri + kullanıcının kendi listeleri ayrı ayrı
-            SingleChildScrollView(
+            // Üstte yan yana 2 buton: Sistem kelimeleri & Kendi kelimelerin
+            Container(
               key: const Key('play_source_selector'),
-              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                color: AppColors.card,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: AppColors.divider),
+              ),
               child: Row(
                 children: [
-                  _SourceSelectorTab(
-                    key: const Key('play_source_system'),
-                    icon: Icons.menu_book_outlined,
-                    label: l10n.systemWordsTitle,
-                    selected: isSystemSelected,
-                    onTap: () {
-                      setState(() {
-                        _selectedListId = null;
-                        _localSelectedDay = null;
-                        _showAllDayWords = false;
-                      });
-                    },
+                  Expanded(
+                    child: _TwoSegmentTab(
+                      key: const Key('play_source_system'),
+                      label: l10n.systemWordsTitle,
+                      selected: isSystemSelected,
+                      onTap: () {
+                        setState(() {
+                          _selectedSource = WordSource.sistem;
+                          _localSelectedDay = null;
+                          _showAllDayWords = false;
+                        });
+                      },
+                    ),
                   ),
-                  for (final summary in userLists) ...[
-                    const SizedBox(width: 8),
-                    _SourceSelectorTab(
-                      key: Key('play_source_list_${summary.list.id}'),
-                      icon: Icons.format_list_bulleted,
-                      label: '${summary.list.ad} (${summary.totalWords})',
-                      selected: activeListSummary?.list.id == summary.list.id,
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: _TwoSegmentTab(
+                      key: const Key('play_source_own'),
+                      label: l10n.playOwnWordsTab,
+                      selected: !isSystemSelected,
                       onTap: () {
                         ref
                             .read(selectedPlayDayProvider.notifier)
                             .selectDay(null);
                         setState(() {
-                          _selectedListId = summary.list.id;
-                          _localSelectedDay = _allListWordsKey;
+                          _selectedSource = WordSource.kendi;
+                          _localSelectedDay = _allOwnWordsKey;
                           _showAllDayWords = false;
                         });
                       },
                     ),
-                  ],
+                  ),
                 ],
               ),
             ),
             const SizedBox(height: 12),
 
-            // Seçilen kaynağa özel tarih filtresi
+            // Tarih filtresi
             if (isSystemSelected || dayOptions.length > 1) ...[
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
@@ -297,7 +284,7 @@ class _PlayScreenState extends ConsumerState<PlayScreen> {
                   children: [
                     for (final d in dayOptions) ...[
                       _DayPill(
-                        label: d == _allListWordsKey
+                        label: d == _allOwnWordsKey
                             ? l10n.levelFilterAll
                             : formatTurkishDayLabel(d, l10n),
                         selected: d == activeDayKey,
@@ -318,13 +305,14 @@ class _PlayScreenState extends ConsumerState<PlayScreen> {
                   ],
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 14),
             ] else
               const SizedBox(height: 4),
 
+            // Minimal kelime alanı
             Card(
               child: Padding(
-                padding: const EdgeInsets.all(18),
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -333,36 +321,27 @@ class _PlayScreenState extends ConsumerState<PlayScreen> {
                         Expanded(
                           child: Text(
                             wordsCardTitle,
-                            style: const TextStyle(
+                            style: TextStyle(
+                              color: AppColors.textSecondary,
                               fontWeight: FontWeight.w700,
-                              fontSize: 16,
+                              fontSize: 13.5,
                             ),
                           ),
                         ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppColors.accent.withValues(alpha: 0.14),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Text(
-                            l10n.systemWordsCount(dayWords.length),
-                            style: TextStyle(
-                              color: AppColors.accentLight,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 12.5,
-                            ),
+                        Text(
+                          '${dayWords.length}',
+                          style: TextStyle(
+                            color: AppColors.accentLight,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 13.5,
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 10),
                     if (dayWords.isEmpty)
                       Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        padding: const EdgeInsets.symmetric(vertical: 6),
                         child: Text(
                           l10n.noWordsYet,
                           style: TextStyle(
@@ -372,22 +351,16 @@ class _PlayScreenState extends ConsumerState<PlayScreen> {
                         ),
                       )
                     else
-                      _DayWordsGrid(
+                      _MinimalWordsGrid(
                         words: _showAllDayWords || dayWords.length <= 6
                             ? dayWords
                             : dayWords.take(6).toList(),
                         soundEnabled: soundEnabled,
-                        onSpeak: (word) => ref
-                            .read(pronunciationPlayerProvider)
-                            .playFileOrSpeak(
-                              localFilePath: word.sesKelime.isNotEmpty
-                                  ? word.sesKelime
-                                  : null,
-                              fallbackText: word.en,
-                            ),
+                        onSpeak: (word) =>
+                            ref.read(pronunciationPlayerProvider).playWord(word),
                       ),
                     if (dayWords.length > 6) ...[
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 6),
                       Center(
                         child: TextButton.icon(
                           key: const Key('play_toggle_all_words_button'),
@@ -398,7 +371,7 @@ class _PlayScreenState extends ConsumerState<PlayScreen> {
                             _showAllDayWords
                                 ? Icons.expand_less
                                 : Icons.expand_more,
-                            size: 18,
+                            size: 17,
                             color: AppColors.accentLight,
                           ),
                           label: Text(
@@ -408,7 +381,7 @@ class _PlayScreenState extends ConsumerState<PlayScreen> {
                             style: TextStyle(
                               color: AppColors.accentLight,
                               fontWeight: FontWeight.w700,
-                              fontSize: 13.5,
+                              fontSize: 13,
                             ),
                           ),
                         ),
@@ -424,9 +397,38 @@ class _PlayScreenState extends ConsumerState<PlayScreen> {
               style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
             ),
             const SizedBox(height: 12),
-            _GameCard(
+
+            // Cafcaflı, renkli gradyan oyun kartları
+            _VibrantGameCard(
+              key: const Key('play_game_zipla'),
+              icon: Icons.rocket_launch_rounded,
+              gradientColors: const [
+                Color(0xFF7C3AED),
+                Color(0xFFC026D3),
+                Color(0xFFEC4899),
+              ],
+              title: l10n.playZiplaTitle,
+              subtitle: !canPlayPairGames
+                  ? l10n.playNeedAtLeastTwoWords
+                  : (_completedGames.contains('zipla')
+                      ? l10n.playDoneBadge
+                      : l10n.playZiplaSubtitle),
+              isCompleted:
+                  canPlayPairGames && _completedGames.contains('zipla'),
+              buttonLabel: _completedGames.contains('zipla')
+                  ? l10n.playAgainButton
+                  : l10n.actionStart,
+              onTap: canPlayPairGames ? openZipla : null,
+            ),
+            const SizedBox(height: 12),
+            _VibrantGameCard(
               key: const Key('play_game_matching'),
-              icon: Icons.compare_arrows,
+              icon: Icons.compare_arrows_rounded,
+              gradientColors: const [
+                Color(0xFF059669),
+                Color(0xFF0D9488),
+                Color(0xFF06B6D4),
+              ],
               title: l10n.exerciseMatchingTitle,
               subtitle: !canPlayPairGames
                   ? l10n.playNeedAtLeastTwoWords
@@ -438,13 +440,17 @@ class _PlayScreenState extends ConsumerState<PlayScreen> {
               buttonLabel: _completedGames.contains('matching')
                   ? l10n.playAgainButton
                   : l10n.actionStart,
-              filled: canPlayPairGames && !_completedGames.contains('matching'),
               onTap: canPlayPairGames ? openMatching : null,
             ),
-            const SizedBox(height: 10),
-            _GameCard(
+            const SizedBox(height: 12),
+            _VibrantGameCard(
               key: const Key('play_game_speak'),
-              icon: Icons.mic_none,
+              icon: Icons.mic_rounded,
+              gradientColors: const [
+                Color(0xFFEA580C),
+                Color(0xFFF97316),
+                Color(0xFFF59E0B),
+              ],
               title: l10n.playSpeakTitle,
               subtitle: !canPlaySingleWordGames
                   ? l10n.noWordsYet
@@ -458,46 +464,29 @@ class _PlayScreenState extends ConsumerState<PlayScreen> {
               buttonLabel: _completedGames.contains('speak')
                   ? l10n.playAgainButton
                   : l10n.actionStart,
-              filled: speechReady &&
-                  canPlaySingleWordGames &&
-                  !_completedGames.contains('speak'),
               onTap: speechReady && canPlaySingleWordGames ? openSpeak : null,
             ),
-            const SizedBox(height: 10),
-            _GameCard(
+            const SizedBox(height: 12),
+            _VibrantGameCard(
               key: const Key('play_game_examples'),
-              icon: Icons.notes,
+              icon: Icons.auto_stories_rounded,
+              gradientColors: const [
+                Color(0xFF1D4ED8),
+                Color(0xFF2563EB),
+                Color(0xFF38BDF8),
+              ],
               title: l10n.sessionExamplesTitle,
               subtitle: !canPlaySingleWordGames
                   ? l10n.noWordsYet
                   : (_completedGames.contains('examples')
                       ? l10n.playDoneBadge
                       : l10n.playExamplesSubtitle),
-              isCompleted:
-                  canPlaySingleWordGames && _completedGames.contains('examples'),
+              isCompleted: canPlaySingleWordGames &&
+                  _completedGames.contains('examples'),
               buttonLabel: _completedGames.contains('examples')
                   ? l10n.playAgainButton
                   : l10n.actionStart,
-              filled: false,
               onTap: canPlaySingleWordGames ? openExamples : null,
-            ),
-            const SizedBox(height: 10),
-            _GameCard(
-              key: const Key('play_game_zipla'),
-              icon: Icons.sports_esports_outlined,
-              title: l10n.playZiplaTitle,
-              subtitle: !canPlayPairGames
-                  ? l10n.playNeedAtLeastTwoWords
-                  : (_completedGames.contains('zipla')
-                      ? l10n.playDoneBadge
-                      : l10n.playZiplaSubtitle),
-              isCompleted:
-                  canPlayPairGames && _completedGames.contains('zipla'),
-              buttonLabel: _completedGames.contains('zipla')
-                  ? l10n.playAgainButton
-                  : l10n.actionStart,
-              filled: canPlayPairGames && !_completedGames.contains('zipla'),
-              onTap: canPlayPairGames ? openZipla : null,
             ),
             const SizedBox(height: 16),
             Text(
@@ -544,16 +533,14 @@ final _activeOwnWordRowsProvider = FutureProvider((ref) async {
   return ref.watch(userWordsRepositoryProvider).getAllActiveWords();
 });
 
-class _SourceSelectorTab extends StatelessWidget {
-  const _SourceSelectorTab({
+class _TwoSegmentTab extends StatelessWidget {
+  const _TwoSegmentTab({
     super.key,
-    required this.icon,
     required this.label,
     required this.selected,
     required this.onTap,
   });
 
-  final IconData icon;
   final String label;
   final bool selected;
   final VoidCallback onTap;
@@ -563,36 +550,23 @@ class _SourceSelectorTab extends StatelessWidget {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 10),
         decoration: BoxDecoration(
-          color: selected
-              ? AppColors.accent.withValues(alpha: 0.18)
-              : AppColors.card,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: selected ? AppColors.accent : AppColors.divider,
-            width: selected ? 1.7 : 1,
-          ),
+          color: selected ? AppColors.accent : Colors.transparent,
+          borderRadius: BorderRadius.circular(12),
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              icon,
-              size: 17,
-              color: selected ? AppColors.accentLight : AppColors.textSecondary,
-            ),
-            const SizedBox(width: 7),
-            Text(
-              label,
-              style: TextStyle(
-                color: selected ? AppColors.accentLight : AppColors.textPrimary,
-                fontWeight: FontWeight.w700,
-                fontSize: 13.5,
-              ),
-            ),
-          ],
+        child: Text(
+          label,
+          textAlign: TextAlign.center,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            color: selected ? AppColors.onAccent : AppColors.textSecondary,
+            fontWeight: FontWeight.w800,
+            fontSize: 13.5,
+          ),
         ),
       ),
     );
@@ -612,25 +586,24 @@ class _DayPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: selected ? AppColors.accent : AppColors.card,
-      shape: StadiumBorder(
-        side: BorderSide(
-          color: selected ? AppColors.accent : AppColors.divider,
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 8),
+        decoration: BoxDecoration(
+          color: selected ? AppColors.accent : AppColors.card,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: selected ? AppColors.accent : AppColors.divider,
+          ),
         ),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-          child: Text(
-            label,
-            style: TextStyle(
-              color: selected ? AppColors.onAccent : AppColors.textSecondary,
-              fontWeight: FontWeight.w700,
-              fontSize: 14,
-            ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: selected ? AppColors.onAccent : AppColors.textSecondary,
+            fontWeight: FontWeight.w700,
+            fontSize: 13,
           ),
         ),
       ),
@@ -638,114 +611,168 @@ class _DayPill extends StatelessWidget {
   }
 }
 
-class _GameCard extends StatelessWidget {
-  const _GameCard({
+/// Cafcaflı, renkli gradyan ve parıltılı oyun kartı.
+class _VibrantGameCard extends StatelessWidget {
+  const _VibrantGameCard({
     super.key,
     required this.icon,
+    required this.gradientColors,
     required this.title,
     required this.subtitle,
     required this.isCompleted,
     required this.buttonLabel,
-    required this.filled,
     required this.onTap,
   });
 
   final IconData icon;
+  final List<Color> gradientColors;
   final String title;
   final String subtitle;
   final bool isCompleted;
   final String buttonLabel;
-  final bool filled;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            children: [
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  color: AppColors.background,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Icon(
-                  icon,
-                  color: onTap != null
-                      ? AppColors.accentLight
-                      : AppColors.textSecondary,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 15,
-                        color: onTap != null
-                            ? AppColors.textPrimary
-                            : AppColors.textSecondary,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle,
-                      style: TextStyle(
-                        color: isCompleted
-                            ? AppColors.correct
-                            : AppColors.textSecondary,
-                        fontSize: 13,
-                        fontWeight:
-                            isCompleted ? FontWeight.w600 : FontWeight.w400,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              if (filled)
-                FilledButton(
-                  onPressed: onTap,
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size(88, 42),
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                  ),
-                  child: Text(buttonLabel),
-                )
-              else
-                OutlinedButton(
-                  onPressed: onTap,
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(88, 42),
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    disabledForegroundColor:
-                        AppColors.textSecondary.withValues(alpha: 0.5),
-                    side: BorderSide(
-                      color: onTap != null
-                          ? AppColors.accentLight
-                          : AppColors.divider.withValues(alpha: 0.6),
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                  ),
-                  child: Text(buttonLabel),
-                ),
-            ],
+    final enabled = onTap != null;
+    final colors = enabled
+        ? gradientColors
+        : [
+            AppColors.card,
+            AppColors.card,
+          ];
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Container(
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(22),
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: colors,
           ),
+          border: enabled ? null : Border.all(color: AppColors.divider),
+          boxShadow: enabled
+              ? [
+                  BoxShadow(
+                    color: gradientColors.first.withValues(alpha: 0.30),
+                    blurRadius: 14,
+                    offset: const Offset(0, 6),
+                  ),
+                ]
+              : null,
+        ),
+        child: Stack(
+          children: [
+            if (enabled) ...[
+              Positioned(
+                right: -22,
+                top: -24,
+                child: Container(
+                  width: 96,
+                  height: 96,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: Colors.white.withValues(alpha: 0.13),
+                  ),
+                ),
+              ),
+              Positioned(
+                left: 36,
+                bottom: -30,
+                child: Container(
+                  width: 74,
+                  height: 74,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: Colors.white.withValues(alpha: 0.08),
+                  ),
+                ),
+              ),
+            ],
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+              child: Row(
+                children: [
+                  Container(
+                    width: 52,
+                    height: 52,
+                    decoration: BoxDecoration(
+                      color: enabled
+                          ? Colors.white.withValues(alpha: 0.20)
+                          : AppColors.background,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: enabled
+                            ? Colors.white.withValues(alpha: 0.28)
+                            : AppColors.divider,
+                      ),
+                    ),
+                    child: Icon(
+                      icon,
+                      size: 26,
+                      color: enabled ? Colors.white : AppColors.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 16.5,
+                            color:
+                                enabled ? Colors.white : AppColors.textSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          subtitle,
+                          style: TextStyle(
+                            color: enabled
+                                ? Colors.white.withValues(alpha: 0.88)
+                                : AppColors.textSecondary,
+                            fontSize: 12.8,
+                            fontWeight:
+                                isCompleted ? FontWeight.w700 : FontWeight.w500,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 15,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: enabled
+                          ? Colors.white
+                          : AppColors.background.withValues(alpha: 0.5),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Text(
+                      buttonLabel,
+                      style: TextStyle(
+                        color: enabled
+                            ? gradientColors.first
+                            : AppColors.textSecondary.withValues(alpha: 0.6),
+                        fontWeight: FontWeight.w800,
+                        fontSize: 13.5,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -807,6 +834,7 @@ class _ExamplesPlayPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
+    final soundOn = ref.watch(soundEnabledProvider).asData?.value ?? true;
     return Scaffold(
       appBar: AppBar(title: Text(l10n.sessionExamplesTitle)),
       body: ListView.separated(
@@ -829,28 +857,27 @@ class _ExamplesPlayPage extends ConsumerWidget {
                   ? w.ornekTr!
                   : w.tr;
           void playAudio() {
-            ref.read(pronunciationPlayerProvider).playFileOrSpeak(
-                  localFilePath:
-                      !hasExample && w.sesKelime.isNotEmpty ? w.sesKelime : null,
-                  fallbackText: sentence,
-                );
+            if (!soundOn) return;
+            ref.read(pronunciationPlayerProvider).playSentence(w);
           }
 
           return Card(
             child: ListTile(
-              onTap: playAudio,
+              onTap: soundOn ? playAudio : null,
               title: Text(
                 sentence,
                 style: const TextStyle(fontWeight: FontWeight.w700),
               ),
               subtitle: Text(meaning),
-              trailing: IconButton(
-                icon: Icon(
-                  Icons.volume_up_outlined,
-                  color: AppColors.accentLight,
-                ),
-                onPressed: playAudio,
-              ),
+              trailing: soundOn
+                  ? IconButton(
+                      icon: Icon(
+                        Icons.volume_up_outlined,
+                        color: AppColors.accentLight,
+                      ),
+                      onPressed: playAudio,
+                    )
+                  : null,
             ),
           );
         },
@@ -859,10 +886,9 @@ class _ExamplesPlayPage extends ConsumerWidget {
   }
 }
 
-/// Günün kelimelerini dağınık balonlar yerine eşit genişlikli, hizalı 2 sütunlu
-/// mini kelime kartları halinde çizer (İngilizce + Türkçe + ses ikonu).
-class _DayWordsGrid extends StatelessWidget {
-  const _DayWordsGrid({
+/// Günün kelimelerini sade, minimal 2 sütunlu satırlar halinde çizer.
+class _MinimalWordsGrid extends StatelessWidget {
+  const _MinimalWordsGrid({
     required this.words,
     required this.soundEnabled,
     required this.onSpeak,
@@ -877,7 +903,12 @@ class _DayWordsGrid extends StatelessWidget {
     final rows = <Widget>[];
     for (var i = 0; i < words.length; i += 2) {
       if (i > 0) {
-        rows.add(const SizedBox(height: 8));
+        rows.add(
+          Divider(
+            height: 12,
+            color: AppColors.divider.withValues(alpha: 0.45),
+          ),
+        );
       }
       final left = words[i];
       final right = i + 1 < words.length ? words[i + 1] : null;
@@ -885,16 +916,16 @@ class _DayWordsGrid extends StatelessWidget {
         Row(
           children: [
             Expanded(
-              child: _DayWordTile(
+              child: _MinimalWordItem(
                 word: left,
                 soundEnabled: soundEnabled,
                 onTap: soundEnabled ? () => onSpeak(left) : null,
               ),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 12),
             Expanded(
               child: right != null
-                  ? _DayWordTile(
+                  ? _MinimalWordItem(
                       word: right,
                       soundEnabled: soundEnabled,
                       onTap: soundEnabled ? () => onSpeak(right) : null,
@@ -913,8 +944,8 @@ class _DayWordsGrid extends StatelessWidget {
   }
 }
 
-class _DayWordTile extends StatelessWidget {
-  const _DayWordTile({
+class _MinimalWordItem extends StatelessWidget {
+  const _MinimalWordItem({
     required this.word,
     required this.soundEnabled,
     required this.onTap,
@@ -929,50 +960,43 @@ class _DayWordTile extends StatelessWidget {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(
-          color: AppColors.background,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppColors.divider),
-        ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 3),
         child: Row(
           children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    word.en,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: AppColors.textPrimary,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 14.5,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    word.tr,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: AppColors.textSecondary,
-                      fontSize: 12.5,
-                    ),
-                  ),
-                ],
-              ),
-            ),
             if (soundEnabled) ...[
-              const SizedBox(width: 6),
               Icon(
                 Icons.volume_up_outlined,
-                size: 17,
-                color: AppColors.accentLight,
+                size: 15,
+                color: AppColors.accentLight.withValues(alpha: 0.85),
               ),
+              const SizedBox(width: 6),
             ],
+            Expanded(
+              child: Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(
+                      text: word.en,
+                      style: TextStyle(
+                        color: AppColors.textPrimary,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 14,
+                      ),
+                    ),
+                    TextSpan(
+                      text: ' · ${word.tr}',
+                      style: TextStyle(
+                        color: AppColors.textSecondary,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ],
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
           ],
         ),
       ),

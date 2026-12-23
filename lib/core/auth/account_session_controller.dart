@@ -173,6 +173,20 @@ class AccountSessionController {
     _invalidateAllUserProviders();
   }
 
+  /// Öğrenilen kelime ilerlemesini ve tekrar geçmişini sıfırlar ("İlerlemeyi sil").
+  /// Kendi eklenen kelime listeleri ve uygulama ayarları korunur.
+  Future<void> resetProgress() async {
+    final uid = _ref.read(activeAccountUidProvider);
+    final currentDb = _ref.read(userDatabaseProvider);
+    await currentDb.resetLearningProgress();
+    if (uid != null) {
+      try {
+        await _ref.read(syncServiceProvider).cloud.deleteUserTree(uid);
+      } catch (_) {}
+    }
+    _invalidateAllUserProviders();
+  }
+
   void _invalidateAllUserProviders() {
     _ref
       ..invalidate(dailyQuotaProvider)
@@ -181,6 +195,9 @@ class AccountSessionController {
       ..invalidate(allWordProgressMapProvider)
       ..invalidate(soundEnabledProvider)
       ..invalidate(reminderEnabledProvider)
+      ..invalidate(reminderHourProvider)
+      ..invalidate(preferredLevelProvider)
+      ..invalidate(appLanguageProvider)
       ..invalidate(onboardingCompletedProvider);
   }
 }

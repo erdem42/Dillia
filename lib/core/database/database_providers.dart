@@ -181,6 +181,14 @@ final themePresetProvider = FutureProvider<AppThemePreset>(
   (ref) => ref.watch(settingsRepositoryProvider).getThemePreset(),
 );
 
+final preferredLevelProvider = FutureProvider<String?>(
+  (ref) => ref.watch(settingsRepositoryProvider).getPreferredLevel(),
+);
+
+final appLanguageProvider = FutureProvider<String>(
+  (ref) => ref.watch(settingsRepositoryProvider).getAppLanguage(),
+);
+
 final onboardingCompletedProvider = FutureProvider<bool>(
   (ref) => ref.watch(settingsRepositoryProvider).isOnboardingCompleted(),
 );

@@ -15,18 +15,18 @@ import '../exercises/matching_screen.dart';
 import '../exercises/multiple_choice_screen.dart';
 import '../exercises/speak_screen.dart';
 import '../exercises/speech_service.dart';
+import '../word_selection/flashcard_screen.dart';
 import '../word_selection/pronunciation_player.dart';
 import '../word_selection/word_selection_controller.dart';
 import 'session_summary_screen.dart';
 
-/// İlk öğrenme oturumu (spec bölüm 5, P10).
-///
-/// Sabit tur sırası:
+/// İlk öğrenme oturumu:
+/// Seçim bitince önce Flash kartlarla başlar (`tur0Flashcards`), ardından
 /// Tur 1 (2 şık) → Tur 2 (3 şık) → Tur 3 (Eşleştirme) → Tur 4 (isteğe bağlı Söyle)
-/// → Son (Örnek cümle tekrarı) → Oturum özeti.
+/// → Son (Örnek cümle tekrarı) → Konfetili oturum özeti ekranı.
 ///
-/// Yarıda bırakılınca (`Sonra devam`) ilerleme kaydedilir, hak düşmez.
-/// Bitince tek transaction'da her kelime için `ilk_ogrenme_tamam` yazılır.
+/// Her adımda ilerleme kaydedilir; öğrenmeden çıkılırsa kaldığı kart veya
+/// egzersizden devam edilir.
 class FirstLearningSessionScreen extends ConsumerStatefulWidget {
   const FirstLearningSessionScreen({
     super.key,
@@ -131,6 +131,10 @@ class _FirstLearningSessionScreenState
     final l10n = AppLocalizations.of(context);
 
     final headerText = switch (_progress.round) {
+      FirstLearningRound.tur0Flashcards => l10n.sessionFlashcardsRoundTitle(
+          _progress.currentStepIndex,
+          _progress.totalStepsInRound,
+        ),
       FirstLearningRound.tur1Choice2 => l10n.sessionRoundProgress(
           1,
           _progress.currentStepIndex,
@@ -213,6 +217,16 @@ class _FirstLearningSessionScreenState
     final soundEnabled =
         ref.watch(soundEnabledProvider).asData?.value ?? true;
     switch (_progress.round) {
+      case FirstLearningRound.tur0Flashcards:
+        final word = _wordMap[_progress.currentWordId]!;
+        final isLastCard = _progress.roundQueue.length <= 1;
+        return _FirstLearningFlashcardStep(
+          word: word,
+          isLastCard: isLastCard,
+          soundEnabled: soundEnabled,
+          onNext: () => _advance(wasCorrect: true),
+        );
+
       case FirstLearningRound.tur1Choice2:
         final word = _wordMap[_progress.currentWordId]!;
         final distractors = pickDistractors(
@@ -260,6 +274,7 @@ class _FirstLearningSessionScreenState
             .toList();
         return MatchingExercise(
           words: groupWords,
+          audioEnabled: soundEnabled,
           onCompleted: () => _advance(wasCorrect: true),
         );
 
@@ -284,6 +299,92 @@ class _FirstLearningSessionScreenState
   }
 }
 
+class _FirstLearningFlashcardStep extends ConsumerStatefulWidget {
+  const _FirstLearningFlashcardStep({
+    required this.word,
+    required this.isLastCard,
+    required this.soundEnabled,
+    required this.onNext,
+  });
+
+  final ContentWord word;
+  final bool isLastCard;
+  final bool soundEnabled;
+  final VoidCallback onNext;
+
+  @override
+  ConsumerState<_FirstLearningFlashcardStep> createState() =>
+      _FirstLearningFlashcardStepState();
+}
+
+class _FirstLearningFlashcardStepState
+    extends ConsumerState<_FirstLearningFlashcardStep> {
+  bool _flipped = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !widget.soundEnabled) return;
+      ref.read(pronunciationPlayerProvider).playWord(widget.word);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return Padding(
+      key: const Key('first_learning_flashcard_step'),
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: FlashcardSurface(
+              key: const Key('flashcard_card'),
+              word: widget.word,
+              isFlipped: _flipped,
+              onTap: () => setState(() => _flipped = !_flipped),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              if (widget.soundEnabled) ...[
+                Expanded(
+                  child: SizedBox(
+                    height: 56,
+                    child: OutlinedButton.icon(
+                      key: const Key('flashcard_listen_button'),
+                      onPressed: () => ref
+                          .read(pronunciationPlayerProvider)
+                          .playWord(widget.word),
+                      icon: const Icon(Icons.volume_up_outlined, size: 20),
+                      label: Text(l10n.flashcardListen),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+              ],
+              Expanded(
+                child: FilledButton(
+                  key: const Key('flashcard_done_button'),
+                  onPressed: widget.onNext,
+                  child: Text(
+                    widget.isLastCard
+                        ? l10n.flashcardStartExercises
+                        : l10n.flashcardNextCard,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _ExampleReviewStep extends ConsumerWidget {
   const _ExampleReviewStep({required this.word, required this.onNext});
 
@@ -293,6 +394,7 @@ class _ExampleReviewStep extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
+    final soundOn = ref.watch(soundEnabledProvider).asData?.value ?? true;
     final sentence = word.ornekEn ?? word.en;
 
     return Padding(
@@ -335,14 +437,16 @@ class _ExampleReviewStep extends ConsumerWidget {
                         ),
                   ),
                 ],
-                const SizedBox(height: 18),
-                OutlinedButton.icon(
-                  onPressed: () => ref
-                      .read(pronunciationPlayerProvider)
-                      .speakEnglish(sentence),
-                  icon: const Icon(Icons.volume_up_outlined, size: 20),
-                  label: Text(l10n.flashcardListen),
-                ),
+                if (soundOn) ...[
+                  const SizedBox(height: 18),
+                  OutlinedButton.icon(
+                    onPressed: () => ref
+                        .read(pronunciationPlayerProvider)
+                        .playSentence(word),
+                    icon: const Icon(Icons.volume_up_outlined, size: 20),
+                    label: Text(l10n.flashcardListen),
+                  ),
+                ],
               ],
             ),
           ),
@@ -359,12 +463,15 @@ class _ExampleReviewStep extends ConsumerWidget {
 }
 
 /// Yardımcı: konuşma tanıma hazır mı kontrol edip [FirstLearningSessionScreen] açar.
+/// `includeFlashcards: true` ile seçilen kelimeler önce flash kartlarla tanıtılır,
+/// ardından egzersiz turlarına geçilir.
 Future<void> launchFirstLearningSession({
   required BuildContext context,
   required WidgetRef ref,
   required List<String> groupWordIds,
   required List<ContentWord> allWords,
   WordSource kaynak = WordSource.sistem,
+  bool includeFlashcards = true,
 }) async {
   final speechStatus =
       await ref.read(speechServiceProvider).checkAvailability();
@@ -377,10 +484,10 @@ Future<void> launchFirstLearningSession({
   ];
   final progress = FirstLearningProgress.start(
     groupWordIds: groupWordIds,
-    speechAvailable:
-        soundEnabled && speechStatus == SpeechStatus.ready && kaynak == WordSource.sistem,
+    speechAvailable: soundEnabled && speechStatus == SpeechStatus.ready,
     exampleWordIds: exampleIds,
     kaynak: kaynak,
+    includeFlashcards: includeFlashcards,
   );
 
   if (!context.mounted) return;

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -53,6 +54,7 @@ class DeviceLocalMediaService implements LocalMediaService {
   final ImagePicker _picker;
   final AudioRecorder _recorder;
   final FlutterTts _tts;
+  String? _activeRecordingPath;
 
   Future<Directory> _mediaDir() async {
     final root = _baseDir ?? await getApplicationSupportDirectory();
@@ -69,7 +71,6 @@ class DeviceLocalMediaService implements LocalMediaService {
     required bool fromCamera,
   }) async {
     try {
-      // P12: Seçilen görsel küçültülür (800x800, %80 kalite) ve EXIF metadata istenmez.
       final picked = await _picker.pickImage(
         source: fromCamera ? ImageSource.camera : ImageSource.gallery,
         maxWidth: 800,
@@ -124,20 +125,89 @@ class DeviceLocalMediaService implements LocalMediaService {
   @override
   Future<void> startVoiceRecording(String targetPath) async {
     try {
-      await _recorder.start(
-        const RecordConfig(encoder: AudioEncoder.aacLc),
-        path: targetPath,
-      );
+      try {
+        await _tts.stop();
+      } catch (_) {}
+
+      if (await _recorder.isRecording()) {
+        await _recorder.cancel();
+      }
+
+      // Android telefon mikrofonları çoğunlukla mono (numChannels: 1) kabul eder;
+      // varsayılan stereo (2 kanal) PCM okuyucu birçok telefonda hata verir.
+      // Ayrıca Android MediaRecorder (`useLegacy: true`) + `manageBluetooth: false`
+      // tüm Android cihazlarda kararlı .m4a çıktısı üretir.
+      try {
+        _activeRecordingPath = targetPath;
+        await _recorder.start(
+          RecordConfig(
+            encoder: AudioEncoder.aacLc,
+            numChannels: 1,
+            sampleRate: 44100,
+            bitRate: 96000,
+            androidConfig: AndroidRecordConfig(
+              useLegacy: Platform.isAndroid,
+              manageBluetooth: false,
+              audioSource: AndroidAudioSource.mic,
+            ),
+          ),
+          path: targetPath,
+        );
+      } on Object {
+        // AAC donanım kodlayıcısı sorun çıkarırsa evrensel mono WAV yedeğine geç.
+        final wavPath = p.setExtension(targetPath, '.wav');
+        _activeRecordingPath = wavPath;
+        await _recorder.start(
+          const RecordConfig(
+            encoder: AudioEncoder.wav,
+            numChannels: 1,
+            sampleRate: 16000,
+            androidConfig: AndroidRecordConfig(
+              useLegacy: false,
+              manageBluetooth: false,
+              audioSource: AndroidAudioSource.mic,
+            ),
+          ),
+          path: wavPath,
+        );
+      }
     } on FileSystemException catch (e, st) {
+      _activeRecordingPath = null;
       throw AppFailure(AppErrorKind.storageFull, cause: e, stackTrace: st);
+    } on Object catch (e, st) {
+      _activeRecordingPath = null;
+      throw AppFailure(AppErrorKind.saveFailed, cause: e, stackTrace: st);
     }
   }
 
   @override
-  Future<String?> stopVoiceRecording() => _recorder.stop();
+  Future<String?> stopVoiceRecording() async {
+    try {
+      final outPath = await _recorder.stop() ?? _activeRecordingPath;
+      _activeRecordingPath = null;
+      if (outPath == null || outPath.isEmpty) {
+        throw const AppFailure(AppErrorKind.saveFailed);
+      }
+      final file = File(outPath);
+      if (!file.existsSync() || file.lengthSync() == 0) {
+        throw const AppFailure(AppErrorKind.saveFailed);
+      }
+      return outPath;
+    } on AppFailure {
+      rethrow;
+    } on Object catch (e, st) {
+      _activeRecordingPath = null;
+      throw AppFailure(AppErrorKind.saveFailed, cause: e, stackTrace: st);
+    }
+  }
 
   @override
-  Future<void> cancelVoiceRecording() => _recorder.cancel();
+  Future<void> cancelVoiceRecording() async {
+    _activeRecordingPath = null;
+    try {
+      await _recorder.cancel();
+    } catch (_) {}
+  }
 
   @override
   Future<String> synthesizeTtsToFile({
@@ -158,13 +228,30 @@ class DeviceLocalMediaService implements LocalMediaService {
         }
       }
       await _tts.setSpeechRate(0.48);
-      await _tts.awaitSynthCompletion(true);
+
+      // flutter_tts Android eklentisinde awaitSynthCompletion(true) hata durumunda
+      // veya çok kısa kelimelerde kilitlenebildiği için güvenli Completer + zaman aşımı kullanıyoruz.
+      await _tts.awaitSynthCompletion(false);
+      final done = Completer<void>();
+      _tts.setCompletionHandler(() {
+        if (!done.isCompleted) done.complete();
+      });
+      _tts.setErrorHandler((_) {
+        if (!done.isCompleted) done.complete();
+      });
+
       await _tts.synthesizeToFile(englishText, filePath, true);
 
       final file = File(filePath);
+      final deadline = DateTime.now().add(const Duration(milliseconds: 2800));
+      while (!done.isCompleted && DateTime.now().isBefore(deadline)) {
+        if (file.existsSync() && file.lengthSync() > 64) {
+          break;
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 80));
+      }
+
       if (!file.existsSync() || file.lengthSync() == 0) {
-        // Masaüstü / emülatör TTS motoru dosya yazmadıysa işaretçi WAV başlığı
-        // yerine boş dosyayı temizleyip canlı TTS yedeğiyle seslendir.
         await _tts.speak(englishText);
       }
       return filePath;

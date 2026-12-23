@@ -2,7 +2,45 @@ import 'package:material_ui/material_ui.dart';
 
 import 'app_colors.dart';
 
-/// Çoklu tema üreticisi (Koyu, Gece, Orman, Açık, Krem).
+/// Çoklu tema üreticisi (Koyu, Gece, Bordo, Krem, Açık) ve kayarak sayfa geçişi.
+class _HorizontalSlidePageTransitionsBuilder extends PageTransitionsBuilder {
+  const _HorizontalSlidePageTransitionsBuilder();
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    if (route.isFirst) return child;
+    final primaryCurve = CurvedAnimation(
+      parent: animation,
+      curve: Curves.easeOutCubic,
+      reverseCurve: Curves.easeInCubic,
+    );
+    final secondaryCurve = CurvedAnimation(
+      parent: secondaryAnimation,
+      curve: Curves.easeOutCubic,
+      reverseCurve: Curves.easeInCubic,
+    );
+    return SlideTransition(
+      position: Tween<Offset>(
+        begin: Offset.zero,
+        end: const Offset(-0.22, 0),
+      ).animate(secondaryCurve),
+      child: SlideTransition(
+        position: Tween<Offset>(
+          begin: const Offset(1, 0),
+          end: Offset.zero,
+        ).animate(primaryCurve),
+        child: child,
+      ),
+    );
+  }
+}
+
 abstract final class AppTheme {
   static const double cardRadius = 20;
   static const double buttonRadius = 16;
@@ -190,6 +228,16 @@ abstract final class AppTheme {
       ),
       listTileTheme: ListTileThemeData(
         iconColor: p.textSecondary,
+      ),
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {
+          TargetPlatform.android: _HorizontalSlidePageTransitionsBuilder(),
+          TargetPlatform.iOS: _HorizontalSlidePageTransitionsBuilder(),
+          TargetPlatform.windows: _HorizontalSlidePageTransitionsBuilder(),
+          TargetPlatform.macOS: _HorizontalSlidePageTransitionsBuilder(),
+          TargetPlatform.linux: _HorizontalSlidePageTransitionsBuilder(),
+          TargetPlatform.fuchsia: _HorizontalSlidePageTransitionsBuilder(),
+        },
       ),
     );
   }

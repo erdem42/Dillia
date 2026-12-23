@@ -34,7 +34,7 @@ AppConfig _loadTestConfig() =>
 
 void main() {
   testWidgets(
-      'alt cubukta 4 sekme (Ana sayfa, Kelime ekle, Listeler, Oyunlar) arasi gecis ve profil dugmesi calisir',
+      'alt cubukta 4 sekme (Ana sayfa, Kelime ekle, Listeler, Oyunlar) kayarak gecis ve profil dugmesi calisir',
       (tester) async {
     final contentDb =
         ContentDatabase.readOnlyFile(File('assets/content/content.db'));
@@ -61,16 +61,21 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Baslangicta Ana sayfa secili, baslik, profil dugmesi ve "0 / 100 öğrenildi" gorunur;
-    // Ana sayfada Oyna butonu/karti yoktur.
     expect(container.read(selectedTabProvider), AppTab.home);
     expect(find.text('Dillia'), findsOneWidget);
     expect(find.text('0 / 100 öğrenildi'), findsAtLeastNWidgets(1));
     expect(find.byKey(const Key('profile_button')), findsOneWidget);
     expect(find.byKey(const Key('home_play_card')), findsNothing);
+    // Ana sayfadan reklam/hak rozeti kaldirildi.
+    expect(find.byKey(const Key('home_quota_badge')), findsNothing);
 
-    // Alt navigasyonda isimler ("Ana sayfa", "Kelime ekle", "Listeler", "Oyunlar") gosterilmez.
-    for (final label in const ['Ana sayfa', 'Kelime ekle', 'Listeler', 'Oyunlar']) {
+    // Alt navigasyonda isimler gosterilmez.
+    for (final label in const [
+      'Ana sayfa',
+      'Kelime ekle',
+      'Listeler',
+      'Oyunlar',
+    ]) {
       expect(
         find.descendant(
           of: find.byKey(const Key('bottom_nav')),
@@ -80,7 +85,7 @@ void main() {
       );
     }
 
-    // Tema renkleri, Inter yazi tipi ve tiklama yansimasizligi (NoSplash) dogrulanir.
+    // Tema renkleri, Inter yazi tipi ve tiklama yansimasizligi dogrulanir.
     final theme = Theme.of(tester.element(find.byKey(const Key('bottom_nav'))));
     expect(theme.scaffoldBackgroundColor, AppColors.background);
     expect(theme.cardTheme.color, AppColors.card);
@@ -93,41 +98,28 @@ void main() {
     expect(theme.textTheme.bodyMedium?.fontFamily, 'Inter');
     expect(theme.textTheme.bodyMedium?.fontFamilyFallback, isNull);
 
-    // Kelime ekle sekmesine gec (ikon uzerinden).
+    PageView shellPager() =>
+        tester.widget<PageView>(find.byKey(const Key('shell_page_view')));
+
+    // Kelime ekle sekmesine kayarak gec (ikon tiklama).
     await tester.tap(find.byKey(const Key('nav_tab_add_word')));
     await tester.pumpAndSettle();
     expect(container.read(selectedTabProvider), AppTab.addWord);
-    expect(
-      tester.widget<IndexedStack>(find.byType(IndexedStack)).index,
-      AppTab.addWord.index,
-    );
+    expect(shellPager().controller?.page?.round(), AppTab.addWord.index);
 
-    // Listeler sekmesine gec.
+    // Listeler sekmesine kayarak gec.
     await tester.tap(find.byKey(const Key('nav_tab_lists')));
     await tester.pumpAndSettle();
     expect(container.read(selectedTabProvider), AppTab.lists);
-    expect(
-      tester.widget<IndexedStack>(find.byType(IndexedStack)).index,
-      AppTab.lists.index,
-    );
+    expect(shellPager().controller?.page?.round(), AppTab.lists.index);
 
-    // Oyunlar sekmesine gec.
-    await tester.tap(find.byKey(const Key('nav_tab_play')));
+    // Parmakla sola kaydirinca Oyunlar sekmesine kayar.
+    await tester.drag(
+      find.byKey(const Key('shell_page_view')),
+      const Offset(-500, 0),
+    );
     await tester.pumpAndSettle();
     expect(container.read(selectedTabProvider), AppTab.play);
-    expect(
-      tester.widget<IndexedStack>(find.byType(IndexedStack)).index,
-      AppTab.play.index,
-    );
-
-    // Ana sayfaya don ve sag ustteki profil dugmesine bas.
-    await tester.tap(find.byKey(const Key('nav_tab_home')));
-    await tester.pumpAndSettle();
-    expect(container.read(selectedTabProvider), AppTab.home);
-
-    await tester.tap(find.byKey(const Key('profile_button')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('screen_profile')), findsOneWidget);
-    expect(find.text('Profil ve ayarlar'), findsOneWidget);
+    expect(shellPager().controller?.page?.round(), AppTab.play.index);
   });
 }

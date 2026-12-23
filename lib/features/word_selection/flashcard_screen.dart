@@ -12,16 +12,88 @@ import '../../core/theme/app_theme.dart';
 import '../../l10n/app_localizations.dart';
 import 'pronunciation_player.dart';
 
-/// Flash kart ekranı (spec bölüm 3 & 18, çizim: Flash kart ön & arka).
-///
-/// - Üstte görsel (emoji, renk veya sayı; soyut kelimede görsel alanı yok).
-/// - Altta İngilizce kelime (okunuş yazısı yok, telaffuz Dinle düğmesiyle).
-/// - Karta dokununca kelime alanı gerçek 3B kart çevirme (Y ekseninde 180°)
-///   hareketiyle arkasına döner: Türkçe anlam + örnek cümle.
-/// - Birden fazla kelime verildiğinde kartlar arasında sağa/sola kayarak geçiş
-///   yapılır (`PageView` + kayma animasyonu).
-/// - Medya paketi eksik/bozuksa yeniden indirmeyi dener; çevrimdışıysa `Dinle`
-///   pasif olur ve uygulama çökmez (P16).
+/// Tek bir kelimenin 1:1 eşit oranlı, aralarında boşluk bulunmayan görsel + 3B
+/// dönen kelime flash kartı yüzeyi.
+/// Hem bağımsız [FlashcardScreen] içinde hem de ilk öğrenme oturumunun
+/// başındaki flash kart turunda kullanılır.
+class FlashcardSurface extends StatelessWidget {
+  const FlashcardSurface({
+    super.key,
+    required this.word,
+    required this.isFlipped,
+    required this.onTap,
+    this.flipKey,
+  });
+
+  final ContentWord word;
+  final bool isFlipped;
+  final VoidCallback onTap;
+  final Key? flipKey;
+
+  bool get _hasValidVisual {
+    final tip = word.gorselTip;
+    final val = word.gorsel;
+    if (tip == null || val == null || val.trim().isEmpty) return false;
+    if (tip == 'dosya') {
+      final f = File(val);
+      return f.existsSync() && f.lengthSync() > 0;
+    }
+    return true;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final hasVisual = _hasValidVisual;
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(24),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: AppColors.card,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: AppColors.divider),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Görsel alanı ve kelime alanı birebir aynı oranda (1:1) ve arada boşluk yok.
+              if (hasVisual)
+                Expanded(
+                  flex: 1,
+                  child: _VisualHalf(
+                    key: const Key('flashcard_visual_half'),
+                    gorselTip: word.gorselTip!,
+                    gorsel: word.gorsel!,
+                  ),
+                ),
+              Expanded(
+                flex: 1,
+                child: _CardFlipHalf(
+                  key: flipKey,
+                  isFlipped: isFlipped,
+                  hasTopNeighbor: hasVisual,
+                  front: _CardFrontContent(
+                    englishWord: word.en,
+                    tapHint: l10n.flashcardTapToFlip,
+                  ),
+                  back: _CardBackContent(word: word),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Flash kart ekranı (spec bölüm 3 & 18).
+/// - Görsel ve kelime kartı alanları 1:1 eşit orandadır, aralarında boşluk yoktur.
+/// - Karta dokununca kelime alanı gerçek 3B kart çevirme (Y ekseninde 180°) ile arkasına döner.
 class FlashcardScreen extends ConsumerStatefulWidget {
   const FlashcardScreen({
     super.key,
@@ -31,8 +103,6 @@ class FlashcardScreen extends ConsumerStatefulWidget {
   });
 
   final ContentWord word;
-
-  /// Opsiyonel: birden fazla kelime verilirse kartlar kayarak değişir.
   final List<ContentWord>? words;
   final int initialIndex;
 
@@ -75,6 +145,8 @@ class _FlashcardScreenState extends ConsumerState<FlashcardScreen> {
   }
 
   Future<void> _handleListen(ContentWord activeWord) async {
+    final soundOn = ref.read(soundEnabledProvider).asData?.value ?? true;
+    if (!soundOn) return;
     final updater = ref.read(contentUpdaterProvider);
     if (updater != null && !updater.isWordMediaReady(activeWord.id)) {
       final redownloaded =
@@ -86,7 +158,7 @@ class _FlashcardScreenState extends ConsumerState<FlashcardScreen> {
         return;
       }
     }
-    await ref.read(pronunciationPlayerProvider).speakEnglish(activeWord.en);
+    await ref.read(pronunciationPlayerProvider).playWord(activeWord);
   }
 
   @override
@@ -144,57 +216,19 @@ class _FlashcardScreenState extends ConsumerState<FlashcardScreen> {
                   itemBuilder: (context, index) {
                     final word = _deck[index];
                     final isFlipped = _flippedIndices.contains(index);
-                    final hasVisual =
-                        word.gorselTip != null && word.gorsel != null;
 
                     return Padding(
                       padding: EdgeInsets.symmetric(
                         horizontal: _deck.length > 1 ? 8 : 20,
                       ),
-                      child: GestureDetector(
+                      child: FlashcardSurface(
                         key: index == _currentIndex
                             ? const Key('flashcard_card')
                             : Key('flashcard_card_$index'),
-                        behavior: HitTestBehavior.opaque,
+                        flipKey: ValueKey('flip_face_$index'),
+                        word: word,
+                        isFlipped: isFlipped,
                         onTap: () => _toggleFlip(index),
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: AppColors.card,
-                            borderRadius: BorderRadius.circular(24),
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.all(20),
-                            child: Column(
-                              children: [
-                                if (hasVisual)
-                                  Expanded(
-                                    flex: 6,
-                                    child: _VisualBox(
-                                      gorselTip: word.gorselTip!,
-                                      gorsel: word.gorsel!,
-                                    ),
-                                  ),
-                                Expanded(
-                                  flex: hasVisual ? 4 : 10,
-                                  child: Padding(
-                                    padding: EdgeInsets.only(
-                                      top: hasVisual ? 14 : 0,
-                                    ),
-                                    child: _CardFlipSwitcher(
-                                      key: ValueKey('flip_face_$index'),
-                                      isFlipped: isFlipped,
-                                      front: _CardFrontContent(
-                                        englishWord: word.en,
-                                        tapHint: l10n.flashcardTapToFlip,
-                                      ),
-                                      back: _CardBackContent(word: word),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
                       ),
                     );
                   },
@@ -205,20 +239,23 @@ class _FlashcardScreenState extends ConsumerState<FlashcardScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 20),
                 child: Row(
                   children: [
-                    Expanded(
-                      child: SizedBox(
-                        height: 56,
-                        child: OutlinedButton.icon(
-                          key: const Key('flashcard_listen_button'),
-                          onPressed: listenEnabled
-                              ? () => _handleListen(activeWord)
-                              : null,
-                          icon: const Icon(Icons.volume_up_outlined, size: 20),
-                          label: Text(l10n.flashcardListen),
+                    if (soundEnabled) ...[
+                      Expanded(
+                        child: SizedBox(
+                          height: 56,
+                          child: OutlinedButton.icon(
+                            key: const Key('flashcard_listen_button'),
+                            onPressed: listenEnabled
+                                ? () => _handleListen(activeWord)
+                                : null,
+                            icon:
+                                const Icon(Icons.volume_up_outlined, size: 20),
+                            label: Text(l10n.flashcardListen),
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 12),
+                      const SizedBox(width: 12),
+                    ],
                     Expanded(
                       child: FilledButton(
                         key: const Key('flashcard_done_button'),
@@ -237,8 +274,12 @@ class _FlashcardScreenState extends ConsumerState<FlashcardScreen> {
   }
 }
 
-class _VisualBox extends StatelessWidget {
-  const _VisualBox({required this.gorselTip, required this.gorsel});
+class _VisualHalf extends StatelessWidget {
+  const _VisualHalf({
+    super.key,
+    required this.gorselTip,
+    required this.gorsel,
+  });
 
   final String gorselTip;
   final String gorsel;
@@ -250,58 +291,54 @@ class _VisualBox extends StatelessWidget {
       if (!f.existsSync() || f.lengthSync() == 0) {
         return const SizedBox.shrink();
       }
-      return Container(
-        width: double.infinity,
-        decoration: BoxDecoration(
-          color: AppColors.background,
-          borderRadius: BorderRadius.circular(18),
-        ),
-        padding: const EdgeInsets.all(14),
-        alignment: Alignment.center,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(14),
-          child: Image.file(
-            f,
-            fit: BoxFit.contain,
-            errorBuilder: (_, _, _) => const SizedBox.shrink(),
+      return ColoredBox(
+        color: AppColors.background,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Center(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: Image.file(
+                f,
+                fit: BoxFit.contain,
+                errorBuilder: (_, _, _) => const SizedBox.shrink(),
+              ),
+            ),
           ),
         ),
       );
     }
 
-    return Container(
-      width: double.infinity,
-      decoration: BoxDecoration(
-        color: AppColors.background,
-        borderRadius: BorderRadius.circular(18),
+    return ColoredBox(
+      color: AppColors.background,
+      child: Center(
+        child: switch (gorselTip) {
+          'renk' => Container(
+              width: 112,
+              height: 112,
+              decoration: BoxDecoration(
+                color: _parseHexColor(gorsel),
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(color: AppColors.divider, width: 2),
+              ),
+            ),
+          'yazi' => Text(
+              gorsel,
+              style: Theme.of(context).textTheme.displayLarge?.copyWith(
+                    color: AppColors.accentLight,
+                    fontWeight: FontWeight.w800,
+                  ),
+            ),
+          _ => Text(
+              gorsel,
+              style: const TextStyle(
+                fontSize: 84,
+                fontFamily: AppTheme.emojiFontFamily,
+                fontFamilyFallback: AppTheme.emojiFontFallback,
+              ),
+            ),
+        },
       ),
-      alignment: Alignment.center,
-      child: switch (gorselTip) {
-        'renk' => Container(
-            width: 112,
-            height: 112,
-            decoration: BoxDecoration(
-              color: _parseHexColor(gorsel),
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: AppColors.divider, width: 2),
-            ),
-          ),
-        'yazi' => Text(
-            gorsel,
-            style: Theme.of(context).textTheme.displayLarge?.copyWith(
-                  color: AppColors.accentLight,
-                  fontWeight: FontWeight.w800,
-                ),
-          ),
-        _ => Text(
-            gorsel,
-            style: const TextStyle(
-              fontSize: 84,
-              fontFamily: AppTheme.emojiFontFamily,
-              fontFamilyFallback: AppTheme.emojiFontFallback,
-            ),
-          ),
-      },
     );
   }
 
@@ -376,9 +413,9 @@ class _CardBackContent extends StatelessWidget {
               ),
         ),
         if (word.ornekEn != null) ...[
-          const SizedBox(height: 16),
-          Divider(height: 1, color: AppColors.divider),
           const SizedBox(height: 14),
+          Divider(height: 1, color: AppColors.divider),
+          const SizedBox(height: 12),
           Text(
             word.ornekEn!,
             key: const Key('flashcard_back_example_en'),
@@ -388,7 +425,7 @@ class _CardBackContent extends StatelessWidget {
                 ),
           ),
           if (word.ornekTr != null) ...[
-            const SizedBox(height: 6),
+            const SizedBox(height: 5),
             Text(
               word.ornekTr!,
               key: const Key('flashcard_back_example_tr'),
@@ -405,16 +442,18 @@ class _CardBackContent extends StatelessWidget {
 }
 
 /// Kelime alanını kaydırmadan, gerçek bir fiziksel kart çevrilir gibi
-/// 3B perspektifle Y ekseninde 180° döndüren bileşen.
-class _CardFlipSwitcher extends StatelessWidget {
-  const _CardFlipSwitcher({
+/// 3B perspektifle Y ekseninde 180° döndüren alt yarı bileşeni (boşluksuz bitişik).
+class _CardFlipHalf extends StatelessWidget {
+  const _CardFlipHalf({
     super.key,
     required this.isFlipped,
+    required this.hasTopNeighbor,
     required this.front,
     required this.back,
   });
 
   final bool isFlipped;
+  final bool hasTopNeighbor;
   final Widget front;
   final Widget back;
 
@@ -435,17 +474,23 @@ class _CardFlipSwitcher extends StatelessWidget {
           alignment: Alignment.center,
           transform: transform,
           child: DecoratedBox(
+            key: const Key('flashcard_word_half'),
             decoration: BoxDecoration(
-              color: AppColors.background.withValues(alpha: 0.45),
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(
-                color: showBack
-                    ? AppColors.accent.withValues(alpha: 0.35)
-                    : AppColors.divider.withValues(alpha: 0.6),
-              ),
+              color: showBack
+                  ? AppColors.accent.withValues(alpha: 0.08)
+                  : AppColors.card,
+              border: hasTopNeighbor
+                  ? Border(
+                      top: BorderSide(
+                        color: showBack
+                            ? AppColors.accent.withValues(alpha: 0.45)
+                            : AppColors.divider,
+                      ),
+                    )
+                  : null,
             ),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
               child: Center(
                 child: SingleChildScrollView(
                   child: showBack

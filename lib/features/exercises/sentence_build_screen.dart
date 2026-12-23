@@ -87,91 +87,107 @@ class _SentenceBuildExerciseState extends ConsumerState<SentenceBuildExercise> {
     final l10n = AppLocalizations.of(context);
     final answered = _isCorrect != null;
 
-    return Padding(
+    return LayoutBuilder(
       key: const Key('exercise_sentence_build'),
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            widget.target.ornekTr ?? widget.target.tr,
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.w800,
-                ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            l10n.exerciseSentenceBuildHint,
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: AppColors.textSecondary,
-                ),
-          ),
-          const SizedBox(height: 20),
-          Container(
-            constraints: const BoxConstraints(minHeight: 112),
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: AppColors.card,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(
-                color: answered
-                    ? (_isCorrect! ? AppColors.correct : AppColors.wrong)
-                    : AppColors.divider,
-                width: answered ? 2 : 1,
+      builder: (context, constraints) {
+        return SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight:
+                  (constraints.maxHeight - 32).clamp(0.0, double.infinity),
+            ),
+            child: IntrinsicHeight(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    widget.target.ornekTr ?? widget.target.tr,
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    l10n.exerciseSentenceBuildHint,
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: AppColors.textSecondary,
+                        ),
+                  ),
+                  const SizedBox(height: 20),
+                  Container(
+                    constraints: const BoxConstraints(minHeight: 112),
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: AppColors.card,
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(
+                        color: answered
+                            ? (_isCorrect!
+                                ? AppColors.correct
+                                : AppColors.wrong)
+                            : AppColors.divider,
+                        width: answered ? 2 : 1,
+                      ),
+                    ),
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (var i = 0; i < _selectedIndices.length; i++)
+                          ActionChip(
+                            key: Key('sentence_placed_$i'),
+                            label: Text(_bank[_selectedIndices[i]]),
+                            backgroundColor: AppColors.background,
+                            side: BorderSide(color: AppColors.accentLight),
+                            onPressed: answered ? null : () => _remove(i),
+                          ),
+                      ],
+                    ),
+                  ),
+                  if (answered && !_isCorrect!) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      widget.target.ornekEn ?? '',
+                      key: const Key('sentence_correct_answer'),
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                            color: AppColors.correct,
+                            fontWeight: FontWeight.w700,
+                          ),
+                    ),
+                  ],
+                  const SizedBox(height: 24),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 10,
+                    runSpacing: 10,
+                    children: [
+                      for (var i = 0; i < _bank.length; i++)
+                        _WordChip(
+                          key: Key('sentence_bank_$i'),
+                          word: _bank[i],
+                          used: _selectedIndices.contains(i),
+                          onTap: () => _pick(i),
+                        ),
+                    ],
+                  ),
+                  const Spacer(),
+                  const SizedBox(height: 16),
+                  FilledButton(
+                    key: const Key('sentence_check_button'),
+                    onPressed:
+                        answered || _selectedIndices.isEmpty ? null : _check,
+                    child: Text(l10n.exerciseCheck),
+                  ),
+                ],
               ),
             ),
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (var i = 0; i < _selectedIndices.length; i++)
-                  ActionChip(
-                    key: Key('sentence_placed_$i'),
-                    label: Text(_bank[_selectedIndices[i]]),
-                    backgroundColor: AppColors.background,
-                    side: BorderSide(color: AppColors.accentLight),
-                    onPressed: answered ? null : () => _remove(i),
-                  ),
-              ],
-            ),
           ),
-          if (answered && !_isCorrect!) ...[
-            const SizedBox(height: 12),
-            Text(
-              widget.target.ornekEn ?? '',
-              key: const Key('sentence_correct_answer'),
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    color: AppColors.correct,
-                    fontWeight: FontWeight.w700,
-                  ),
-            ),
-          ],
-          const SizedBox(height: 24),
-          Wrap(
-            alignment: WrapAlignment.center,
-            spacing: 10,
-            runSpacing: 10,
-            children: [
-              for (var i = 0; i < _bank.length; i++)
-                _WordChip(
-                  key: Key('sentence_bank_$i'),
-                  word: _bank[i],
-                  used: _selectedIndices.contains(i),
-                  onTap: () => _pick(i),
-                ),
-            ],
-          ),
-          const Spacer(),
-          FilledButton(
-            key: const Key('sentence_check_button'),
-            onPressed: answered || _selectedIndices.isEmpty ? null : _check,
-            child: Text(l10n.exerciseCheck),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 }

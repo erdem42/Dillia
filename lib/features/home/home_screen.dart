@@ -15,7 +15,6 @@ import '../../l10n/app_localizations.dart';
 import '../first_learning/first_learning_session_screen.dart';
 import '../lists/list_detail_screen.dart';
 import '../lists/system_words_list_screen.dart';
-import '../monetization/monetization_navigation.dart';
 import '../onboarding/onboarding_flow_screen.dart';
 import '../profile/profile_screen.dart';
 import '../review/review_session_screen.dart';
@@ -84,7 +83,6 @@ class HomeScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final wordCountAsync = ref.watch(contentWordCountProvider);
-    final quotaAsync = ref.watch(dailyQuotaProvider);
     final statsAsync = ref.watch(homeDashboardStatsProvider);
     final config = ref.watch(appConfigProvider);
 
@@ -100,16 +98,6 @@ class HomeScreen extends ConsumerWidget {
     final dueSystem = stats?.dueSystemCount ?? 0;
     final dueOwn = stats?.dueOwnCount ?? 0;
     final pendingOwnNew = stats?.pendingOwnNewCount ?? 0;
-
-    final quota = quotaAsync.asData?.value;
-    final remainingQuota = quota?.remaining ?? config.gunlukYeniKelimeHakki;
-    final totalQuota = quota?.totalAllowance ?? config.gunlukYeniKelimeHakki;
-    final isPremium = quota?.isPremium ?? false;
-    final maxDots = config.gunlukYeniKelimeHakki + config.reklamBonusKelime;
-
-    final quotaText = isPremium
-        ? l10n.quotaUnlimited
-        : l10n.quotaBadge(remainingQuota, totalQuota);
 
     return SafeArea(
       key: const Key('screen_home'),
@@ -407,40 +395,10 @@ class HomeScreen extends ConsumerWidget {
                           ),
                         ),
                       ),
-                      if (!isPremium) ...[
-                        Row(
-                          children: [
-                            for (var i = 0;
-                                i < totalQuota.clamp(0, maxDots);
-                                i++)
-                              Container(
-                                width: 8,
-                                height: 8,
-                                margin: const EdgeInsets.only(right: 5),
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: i < remainingQuota
-                                      ? AppColors.accent
-                                      : AppColors.divider,
-                                ),
-                              ),
-                          ],
-                        ),
-                        const SizedBox(width: 6),
-                      ],
-                      Text(
-                        quotaText,
-                        key: const Key('home_quota_badge'),
-                        style: TextStyle(
-                          color: AppColors.textSecondary,
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
                     ],
                   ),
                   Padding(
-                    padding: EdgeInsets.symmetric(vertical: 14),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
                     child: Divider(height: 1, color: AppColors.divider),
                   ),
                   Row(
@@ -458,7 +416,11 @@ class HomeScreen extends ConsumerWidget {
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              l10n.todayGroupCount(remainingQuota),
+                              l10n.newWordsSelectRangeSubtitle(
+                                config.kelimeSecimOnerilen,
+                                config.kelimeSecimMin,
+                                config.kelimeSecimMax,
+                              ),
                               style: TextStyle(
                                 color: AppColors.textSecondary,
                                 fontSize: 13,
@@ -470,10 +432,6 @@ class HomeScreen extends ConsumerWidget {
                       FilledButton(
                         key: const Key('home_start_selection_button'),
                         onPressed: () async {
-                          if (!isPremium && remainingQuota <= 0) {
-                            await openQuotaExhaustedFlow(context, ref);
-                            return;
-                          }
                           await Navigator.of(context).push(
                             MaterialPageRoute<void>(
                               builder: (_) => const WordSelectionScreen(),

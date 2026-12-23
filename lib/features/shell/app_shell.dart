@@ -10,22 +10,76 @@ import '../play/play_screen.dart';
 
 /// Alt çubukta yazısız, yansımasız 4 ikon sekme:
 /// Ana sayfa, Kelime ekle, Listeler, Oyunlar.
-/// IndexedStack sekme değişince ekranların durumunu korur.
-class AppShell extends ConsumerWidget {
+/// Sekmeler hem alt çubuğa dokununca hem de parmakla sağa-sola kaydırınca
+/// yumuşak biçimde kayarak değişir; KeepAlive ile her sekmenin durumu korunur.
+class AppShell extends ConsumerStatefulWidget {
   const AppShell({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<AppShell> createState() => _AppShellState();
+}
+
+class _AppShellState extends ConsumerState<AppShell> {
+  late final PageController _pageController;
+  bool _animatingProgrammatically = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _pageController = PageController(
+      initialPage: ref.read(selectedTabProvider).index,
+    );
+  }
+
+  @override
+  void dispose() {
+    _pageController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _animateToTab(AppTab target) async {
+    if (!_pageController.hasClients) return;
+    final currentPage = _pageController.page?.round();
+    if (currentPage == target.index) return;
+
+    _animatingProgrammatically = true;
+    try {
+      await _pageController.animateToPage(
+        target.index,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOutCubic,
+      );
+    } finally {
+      _animatingProgrammatically = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final selected = ref.watch(selectedTabProvider);
+    ref.listen<AppTab>(selectedTabProvider, (prev, next) {
+      if (prev != next) {
+        _animateToTab(next);
+      }
+    });
 
     return Scaffold(
-      body: IndexedStack(
-        index: selected.index,
+      body: PageView(
+        key: const Key('shell_page_view'),
+        controller: _pageController,
+        physics: const BouncingScrollPhysics(parent: PageScrollPhysics()),
+        onPageChanged: (index) {
+          if (_animatingProgrammatically) return;
+          final tab = AppTab.values[index];
+          if (ref.read(selectedTabProvider) != tab) {
+            ref.read(selectedTabProvider.notifier).select(tab);
+          }
+        },
         children: const [
-          HomeScreen(),
-          AddWordScreen(),
-          ListsScreen(),
-          PlayScreen(isTab: true),
+          _KeepAlivePage(child: HomeScreen()),
+          _KeepAlivePage(child: AddWordScreen()),
+          _KeepAlivePage(child: ListsScreen()),
+          _KeepAlivePage(child: PlayScreen(isTab: true)),
         ],
       ),
       bottomNavigationBar: ColoredBox(
@@ -80,6 +134,27 @@ class AppShell extends ConsumerWidget {
         ),
       ),
     );
+  }
+}
+
+class _KeepAlivePage extends StatefulWidget {
+  const _KeepAlivePage({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_KeepAlivePage> createState() => _KeepAlivePageState();
+}
+
+class _KeepAlivePageState extends State<_KeepAlivePage>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.child;
   }
 }
 
