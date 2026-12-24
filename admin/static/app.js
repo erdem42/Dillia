@@ -43,11 +43,13 @@ document.querySelectorAll(".tabs .tab").forEach((btn) => {
     const target = btn.dataset.screen;
     const wordsScreen = document.getElementById("screen-words");
     const csvScreen = document.getElementById("screen-csv");
-    const placeholder = document.getElementById("screen-placeholder");
+    const mediaScreen = document.getElementById("screen-media");
+    const publishScreen = document.getElementById("screen-publish");
 
     wordsScreen.classList.add("hidden");
     csvScreen.classList.add("hidden");
-    placeholder.classList.add("hidden");
+    mediaScreen.classList.add("hidden");
+    publishScreen.classList.add("hidden");
 
     if (target === "screen-words") {
       wordsScreen.classList.remove("hidden");
@@ -55,9 +57,12 @@ document.querySelectorAll(".tabs .tab").forEach((btn) => {
     } else if (target === "screen-csv") {
       csvScreen.classList.remove("hidden");
       loadValidationSummary();
-    } else {
-      placeholder.classList.remove("hidden");
-      document.getElementById("placeholderTitle").textContent = btn.textContent.trim();
+    } else if (target === "screen-media") {
+      mediaScreen.classList.remove("hidden");
+      loadMediaOverview();
+    } else if (target === "screen-publish") {
+      publishScreen.classList.remove("hidden");
+      loadPublishPlan();
     }
   });
 });
@@ -946,6 +951,771 @@ document.getElementById("confirmSaveCsvBtn").addEventListener("click", async () 
   } catch (err) {
     showToast("Kaydetme sırasında bağlantı hatası: " + err.message, true);
     updateSaveButtonState();
+  }
+});
+
+// ============================================================================
+// AŞAMA 3: MEDYA TOPLU SÜRÜKLE-BIRAK VE KELİME EŞLEŞTİRME
+// ============================================================================
+
+let currentMediaPreview = null;
+let activeMediaTab = "eslesen";
+let mediaSelections = {}; // file_id -> Set(word_id)
+let mediaWordOptions = [];
+
+async function loadMediaOverview() {
+  try {
+    const res = await fetch("/api/media/overview");
+    const data = await res.json();
+    if (!res.ok) {
+      showToast(data.detail || "Medya özeti alınamadı.", true);
+      return;
+    }
+
+    mediaWordOptions = data.word_options || [];
+
+    document.getElementById("mStatAudioFiles").textContent = data.disk_audio_count;
+    document.getElementById("mStatImageFiles").textContent = data.disk_image_count;
+    document.getElementById("mStatMissingWords").textContent = (data.missing_media_words || []).length;
+    const totalOrphans = (data.orphan_audio || []).length + (data.orphan_images || []).length;
+    document.getElementById("mStatOrphans").textContent = totalOrphans;
+
+    const emptyBanner = document.getElementById("missingMediaEmptyBanner");
+    const tableWrap = document.getElementById("missingMediaTableWrap");
+    const tbody = document.getElementById("missingMediaTableBody");
+    tbody.innerHTML = "";
+
+    if (!data.missing_media_words || data.missing_media_words.length === 0) {
+      emptyBanner.classList.remove("hidden");
+      tableWrap.classList.add("hidden");
+    } else {
+      emptyBanner.classList.add("hidden");
+      tableWrap.classList.remove("hidden");
+      data.missing_media_words.forEach((w) => {
+        const passiveTag = w.is_active ? "" : ` <span class="badge badge-muted">Pasif</span>`;
+        const expectedHtml = (w.expected_files || [])
+          .map((f) => `<code>${escapeHtml(f)}</code>`)
+          .join(" ");
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td><code>${escapeHtml(w.id)}</code>${passiveTag}</td>
+          <td><strong>${escapeHtml(w.en)}</strong> <span class="muted">(${escapeHtml(w.pos)})</span></td>
+          <td>${escapeHtml(w.tr)}</td>
+          <td>${expectedHtml}</td>
+          <td>${(w.details || []).map(escapeHtml).join("<br/>")}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    const orphanSec = document.getElementById("orphanFilesSection");
+    const orphanListEl = document.getElementById("orphanFilesList");
+    const allOrphans = [
+      ...(data.orphan_audio || []).map((f) => `ses/${f}`),
+      ...(data.orphan_images || []).map((f) => `gorsel/${f}`),
+    ];
+    if (allOrphans.length > 0) {
+      orphanSec.classList.remove("hidden");
+      orphanListEl.innerHTML = allOrphans.map((f) => `<code>${escapeHtml(f)}</code>`).join(" · ");
+    } else {
+      orphanSec.classList.add("hidden");
+    }
+  } catch (err) {
+    showToast("Medya özeti yüklenemedi: " + err.message, true);
+  }
+}
+
+document.getElementById("refreshMediaOverviewBtn").addEventListener("click", () => {
+  hideToast();
+  loadMediaOverview();
+});
+
+const mediaDropZone = document.getElementById("mediaDropZone");
+const mediaFileInput = document.getElementById("mediaFileInput");
+const pickMediaBtn = document.getElementById("pickMediaBtn");
+
+pickMediaBtn.addEventListener("click", (e) => {
+  e.stopPropagation();
+  mediaFileInput.click();
+});
+
+mediaDropZone.addEventListener("click", () => mediaFileInput.click());
+
+mediaDropZone.addEventListener("dragover", (e) => {
+  e.preventDefault();
+  mediaDropZone.classList.add("dragover");
+});
+
+mediaDropZone.addEventListener("dragleave", () => {
+  mediaDropZone.classList.remove("dragover");
+});
+
+mediaDropZone.addEventListener("drop", (e) => {
+  e.preventDefault();
+  mediaDropZone.classList.remove("dragover");
+  if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+    uploadMediaForPreview(e.dataTransfer.files);
+  }
+});
+
+mediaFileInput.addEventListener("change", () => {
+  if (mediaFileInput.files && mediaFileInput.files.length > 0) {
+    uploadMediaForPreview(mediaFileInput.files);
+    mediaFileInput.value = "";
+  }
+});
+
+async function uploadMediaForPreview(fileList) {
+  hideToast();
+  if (currentMediaPreview && currentMediaPreview.batch_id) {
+    fetch("/api/media/cancel", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ batch_id: currentMediaPreview.batch_id }),
+    }).catch(() => {});
+  }
+
+  const formData = new FormData();
+  Array.from(fileList).forEach((f) => formData.append("files", f));
+
+  try {
+    const res = await fetch("/api/media/preview", {
+      method: "POST",
+      body: formData,
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      showToast(data.detail || "Medya dosyaları incelenemedi.", true);
+      return;
+    }
+
+    currentMediaPreview = data;
+    mediaSelections = {};
+
+    // Tekil eşleşenleri varsayılan olarak seç
+    (data.eslesen || []).forEach((item) => {
+      mediaSelections[item.file_id] = new Set([item.word.id]);
+    });
+    // Tür seçimi bekleyenlerde (ör. book isim/fiil) kullanıcının bilinçli seçmesi için boş başlat
+    (data.secim_bekleyen || []).forEach((item) => {
+      mediaSelections[item.file_id] = new Set();
+    });
+    // Eşleşmeyenlerde varsayılan "Atla" (boş)
+    (data.eslesmeyen || []).forEach((item) => {
+      mediaSelections[item.file_id] = new Set();
+    });
+
+    renderMediaPreview(data);
+  } catch (err) {
+    showToast("Medya yükleme hatası: " + err.message, true);
+  }
+}
+
+function renderMediaPreview(data) {
+  document.getElementById("mediaPreviewContainer").classList.remove("hidden");
+  const s = data.summary;
+
+  document.getElementById("mCountEslesen").textContent = s.eslesen;
+  document.getElementById("mCountSecim").textContent = s.secim_bekleyen;
+  document.getElementById("mCountEslesmeyen").textContent = s.eslesmeyen;
+
+  document.getElementById("mediaPreviewSummaryText").textContent =
+    `Toplam ${s.toplam} dosya incelendi: ${s.eslesen} doğrudan eşleşti, ` +
+    `${s.secim_bekleyen} dosyada tür seçimi gerekiyor, ${s.eslesmeyen} dosya eşleşmedi.`;
+
+  if (s.secim_bekleyen > 0) activeMediaTab = "secim_bekleyen";
+  else if (s.eslesen > 0) activeMediaTab = "eslesen";
+  else activeMediaTab = "eslesmeyen";
+
+  updateMediaTabButtons();
+  renderMediaTabTable();
+  updateMediaSaveButton();
+}
+
+function updateMediaTabButtons() {
+  document.querySelectorAll("#mediaPreviewTabs .ptab").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.mptab === activeMediaTab);
+  });
+}
+
+document.querySelectorAll("#mediaPreviewTabs .ptab").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    activeMediaTab = btn.dataset.mptab;
+    updateMediaTabButtons();
+    renderMediaTabTable();
+  });
+});
+
+function formatBytes(bytes) {
+  if (bytes < 1024) return `${bytes} B`;
+  return `${(bytes / 1024).toFixed(1)} KB`;
+}
+
+function renderMediaTabTable() {
+  const wrap = document.getElementById("mediaPreviewTabContent");
+  if (!currentMediaPreview) {
+    wrap.innerHTML = "";
+    return;
+  }
+
+  if (activeMediaTab === "eslesen") {
+    const list = currentMediaPreview.eslesen || [];
+    if (list.length === 0) {
+      wrap.innerHTML = `<div style="padding:16px" class="muted">Doğrudan eşleşen dosya yok.</div>`;
+      return;
+    }
+    const rowsHtml = list
+      .map((item) => {
+        const checked = mediaSelections[item.file_id]?.has(item.word.id) ? "checked" : "";
+        const warnHtml =
+          item.warnings && item.warnings.length
+            ? item.warnings.map((w) => `<div class="muted" style="color:#FCD34D">• ${escapeHtml(w)}</div>`).join("")
+            : `<span class="badge badge-ok">Yeni Eşleşme</span>`;
+        return `
+          <tr>
+            <td>
+              <input type="checkbox" data-mfile="${escapeHtml(item.file_id)}" data-mword="${escapeHtml(item.word.id)}" ${checked} />
+            </td>
+            <td><code>${escapeHtml(item.filename)}</code> <span class="muted">(${formatBytes(item.size_bytes)})</span></td>
+            <td><strong>${escapeHtml(item.word.id)}</strong> — ${escapeHtml(item.word.en)} (${escapeHtml(item.word.pos)}: ${escapeHtml(item.word.tr)})</td>
+            <td><span class="badge badge-info">${escapeHtml(item.target_label)}</span></td>
+            <td>${warnHtml}</td>
+          </tr>`;
+      })
+      .join("");
+    wrap.innerHTML = `
+      <table>
+        <thead>
+          <tr><th>Seç</th><th>Dosya</th><th>Eşleşen Kelime</th><th>Atanacak Alan</th><th>Bilgi</th></tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>`;
+  } else if (activeMediaTab === "secim_bekleyen") {
+    const list = currentMediaPreview.secim_bekleyen || [];
+    if (list.length === 0) {
+      wrap.innerHTML = `<div style="padding:16px" class="muted">Tür seçimi bekleyen çakışmalı dosya yok.</div>`;
+      return;
+    }
+    const rowsHtml = list
+      .map((item) => {
+        const selSet = mediaSelections[item.file_id] || new Set();
+        const candsHtml = item.candidates
+          .map((c) => {
+            const isChecked = selSet.has(c.id) ? "checked" : "";
+            const needBadge = c.needs_file
+              ? `<span class="badge badge-warn">eksik</span>`
+              : `<span class="badge badge-muted">mevcut: ${escapeHtml(c.current_desc)}</span>`;
+            return `
+              <label class="candidate-option">
+                <input type="checkbox" data-mfile="${escapeHtml(item.file_id)}" data-mword="${escapeHtml(c.id)}" ${isChecked} />
+                <span><code>${escapeHtml(c.id)}</code> — <strong>${escapeHtml(c.en)}</strong> (${escapeHtml(c.pos)}: ${escapeHtml(c.tr)}) ${needBadge}</span>
+              </label>`;
+          })
+          .join("");
+
+        return `
+          <tr>
+            <td>
+              <code>${escapeHtml(item.filename)}</code>
+              <div class="muted">${escapeHtml(item.target_label)}</div>
+              <button type="button" class="link-btn mt-8" data-select-all-cands="${escapeHtml(item.file_id)}">Tüm türleri seç</button>
+            </td>
+            <td>
+              <div style="color:#FCD34D; font-size:0.83rem; margin-bottom:6px;">
+                ⚠ ${(item.warnings || []).map(escapeHtml).join(" ")}
+              </div>
+              <div class="candidate-list">${candsHtml}</div>
+            </td>
+          </tr>`;
+      })
+      .join("");
+    wrap.innerHTML = `
+      <table>
+        <thead>
+          <tr><th>Dosya</th><th>Hangi Kelimeye (veya Kelimelere) Atansın?</th></tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>`;
+  } else if (activeMediaTab === "eslesmeyen") {
+    const list = currentMediaPreview.eslesmeyen || [];
+    if (list.length === 0) {
+      wrap.innerHTML = `<div style="padding:16px" class="muted">Eşleşmeyen dosya yok!</div>`;
+      return;
+    }
+    const optionsHtml = mediaWordOptions
+      .map((o) => `<option value="${escapeHtml(o.id)}">${escapeHtml(o.label)}</option>`)
+      .join("");
+
+    const rowsHtml = list
+      .map((item) => {
+        const currentSelected = Array.from(mediaSelections[item.file_id] || [])[0] || "";
+        const manualBox = item.can_manual_assign
+          ? `<select data-manual-file="${escapeHtml(item.file_id)}">
+               <option value="">Atla (Yükleme)</option>
+               ${optionsHtml}
+             </select>`
+          : `<span class="muted">Yüklenemez</span>`;
+        return `
+          <tr>
+            <td><code>${escapeHtml(item.filename)}</code> <span class="muted">(${formatBytes(item.size_bytes)})</span></td>
+            <td><span class="badge badge-err">${escapeHtml(item.reason)}</span></td>
+            <td style="min-width:250px">${manualBox}</td>
+          </tr>`;
+      })
+      .join("");
+    wrap.innerHTML = `
+      <table>
+        <thead>
+          <tr><th>Eşleşmeyen Dosya</th><th>Neden Eşleşmedi?</th><th>İsteğe Bağlı Elle Eşleştir</th></tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>`;
+
+    // Elle daha önce seçilmiş değerleri geri yükle
+    wrap.querySelectorAll("[data-manual-file]").forEach((sel) => {
+      const fid = sel.dataset.manualFile;
+      const val = Array.from(mediaSelections[fid] || [])[0] || "";
+      sel.value = val;
+    });
+  }
+}
+
+document.getElementById("mediaPreviewTabContent").addEventListener("change", (e) => {
+  const cb = e.target.closest("input[data-mfile]");
+  if (cb) {
+    const fid = cb.dataset.mfile;
+    const wid = cb.dataset.mword;
+    if (!mediaSelections[fid]) mediaSelections[fid] = new Set();
+    if (cb.checked) mediaSelections[fid].add(wid);
+    else mediaSelections[fid].delete(wid);
+    updateMediaSaveButton();
+    return;
+  }
+
+  const sel = e.target.closest("select[data-manual-file]");
+  if (sel) {
+    const fid = sel.dataset.manualFile;
+    mediaSelections[fid] = sel.value ? new Set([sel.value]) : new Set();
+    updateMediaSaveButton();
+  }
+});
+
+document.getElementById("mediaPreviewTabContent").addEventListener("click", (e) => {
+  const allBtn = e.target.closest("[data-select-all-cands]");
+  if (allBtn && currentMediaPreview) {
+    const fid = allBtn.dataset.selectAllCands;
+    const item = (currentMediaPreview.secim_bekleyen || []).find((x) => x.file_id === fid);
+    if (item) {
+      mediaSelections[fid] = new Set(item.candidates.map((c) => c.id));
+      renderMediaTabTable();
+      updateMediaSaveButton();
+    }
+  }
+});
+
+function countSelectedMediaFiles() {
+  let fileCount = 0;
+  let linkCount = 0;
+  Object.values(mediaSelections).forEach((setObj) => {
+    if (setObj && setObj.size > 0) {
+      fileCount++;
+      linkCount += setObj.size;
+    }
+  });
+  return { fileCount, linkCount };
+}
+
+function updateMediaSaveButton() {
+  const btn = document.getElementById("confirmSaveMediaBtn");
+  const { fileCount, linkCount } = countSelectedMediaFiles();
+  btn.disabled = fileCount === 0;
+  btn.textContent =
+    fileCount > 0
+      ? `Onayla ve Kaydet (${fileCount} dosya → ${linkCount} kelime bağlantısı)`
+      : "Kaydedilecek Eşleşme Seçilmedi";
+}
+
+document.getElementById("cancelMediaPreviewBtn").addEventListener("click", async () => {
+  if (currentMediaPreview && currentMediaPreview.batch_id) {
+    fetch("/api/media/cancel", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ batch_id: currentMediaPreview.batch_id }),
+    }).catch(() => {});
+  }
+  currentMediaPreview = null;
+  mediaSelections = {};
+  document.getElementById("mediaPreviewContainer").classList.add("hidden");
+});
+
+document.getElementById("confirmSaveMediaBtn").addEventListener("click", async () => {
+  if (!currentMediaPreview) return;
+  const btn = document.getElementById("confirmSaveMediaBtn");
+  btn.disabled = true;
+  btn.textContent = "Dosyalar kaydediliyor...";
+
+  const assignments = [];
+  Object.entries(mediaSelections).forEach(([file_id, setObj]) => {
+    if (setObj && setObj.size > 0) {
+      assignments.push({
+        file_id,
+        word_ids: Array.from(setObj),
+      });
+    }
+  });
+
+  try {
+    const res = await fetch("/api/media/apply", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        batch_id: currentMediaPreview.batch_id,
+        assignments,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      showToast(data.detail || "Medya kaydedilemedi.", true);
+      updateMediaSaveButton();
+      return;
+    }
+
+    currentMediaPreview = null;
+    mediaSelections = {};
+    document.getElementById("mediaPreviewContainer").classList.add("hidden");
+
+    const backupNote = data.backup_file ? ` · CSV Yedeği: ${data.backup_file}` : "";
+    showToast(
+      `Tamamlandı: ${data.saved_audio_files} ses ve ${data.saved_image_files} görsel kaydedildi (${data.updated_words_count} kelime güncellendi)${backupNote}.`
+    );
+    await loadMediaOverview();
+    await loadWordsList();
+    await loadValidationSummary();
+  } catch (err) {
+    showToast("Medya kaydı sırasında bağlantı hatası: " + err.message, true);
+    updateMediaSaveButton();
+  }
+});
+
+// ============================================================================
+// AŞAMA 4: R2 YAYINLAMA, ÖZET, ONAY VE ÖNCEKİ SÜRÜME DÖNME
+// ============================================================================
+
+let currentPublishPlan = null;
+let pendingConfirmAction = null; // { type: "publish" } veya { type: "rollback", targetVersion: 1 }
+
+async function loadPublishPlan() {
+  try {
+    const res = await fetch("/api/publish/plan");
+    const data = await res.json();
+    if (!res.ok) {
+      showToast(data.detail || "Yayın özeti alınamadı.", true);
+      return;
+    }
+    currentPublishPlan = data;
+
+    // Üst çubuktaki sürüm rozetini de tazele
+    const vBadge = document.getElementById("versionBadge");
+    vBadge.textContent =
+      data.current_version > 0
+        ? `Yayın Sürümü: v${data.current_version} (${data.counts.already_locked_ids_count} kilitli ID)`
+        : "Yayın Sürümü: Henüz yayınlanmadı";
+
+    // R2 .env durumu
+    const r2 = data.r2_status;
+    const r2TextEl = document.getElementById("r2ConfigSummaryText");
+    const r2WarnBanner = document.getElementById("r2MissingEnvBanner");
+    if (r2.configured) {
+      const prefixNote = r2.key_prefix ? ` · Klasör öneki: ${r2.key_prefix}` : "";
+      r2TextEl.innerHTML = `<span class="badge badge-ok">Hazır</span> Bucket: <code>${escapeHtml(r2.bucket_name)}</code>${escapeHtml(prefixNote)} · Anahtarlar <code>.env</code> dosyasından okundu.`;
+      r2WarnBanner.classList.add("hidden");
+    } else {
+      r2TextEl.innerHTML = `<span class="badge badge-warn">Henüz Ayarlanmadı</span> R2 anahtarları eksik olduğu için şu an sadece yerel paket kontrolü yapılabilir.`;
+      r2WarnBanner.classList.remove("hidden");
+      r2WarnBanner.innerHTML =
+        `<strong>Cloudflare R2 bağlantısı için:</strong> Proje klasöründeki <code>.env.example</code> dosyasını kopyalayıp adını <code>.env</code> yapın ve eksik alanları doldurun: ` +
+        `<code>${escapeHtml((r2.missing_keys || []).join(", "))}</code>. (<code>.env</code> dosyası Git'e yüklenmez.)`;
+    }
+
+    // Yayın özeti kutuları
+    const c = data.counts;
+    document.getElementById("publishPlanTitle").textContent = `Yeni Sürüm Yayın Özeti (v${data.next_version})`;
+    document.getElementById("pStatNextVersion").textContent = `v${data.next_version}`;
+    document.getElementById("pStatReadyWords").textContent = c.publish_ready;
+    document.getElementById("pStatExcludedAudio").textContent = c.excluded_missing_audio;
+    document.getElementById("pStatExcludedPassive").textContent = c.excluded_passive;
+    document.getElementById("pStatPackages").textContent = c.package_count;
+    document.getElementById("pStatNewlyLocked").textContent = c.newly_locked_ids_count;
+
+    const d = data.diff_summary;
+    const diffText = d.is_first_release
+      ? `İlk sürüm yayını: ${c.publish_ready} aktif ve sesi tam kelime yayına girecek.`
+      : `Önceki sürüme (v${data.current_version}) göre: +${d.added_words} yeni yayına giren, -${d.removed_words} yayından çıkan kelime · ` +
+        `${d.unchanged_packages_est} paket değişmedi (tekrar yüklenmeyecek), ${d.to_upload_packages_est} yeni/değişen paket.`;
+    document.getElementById("publishDiffText").textContent = diffText;
+
+    // Engelleyici hata varsa göster
+    const blockBanner = document.getElementById("publishBlockBanner");
+    if (!data.can_publish_data && data.block_reasons.length > 0) {
+      blockBanner.classList.remove("hidden");
+      blockBanner.innerHTML = data.block_reasons.map((b) => `• ${escapeHtml(b)}`).join("<br/>");
+    } else {
+      blockBanner.classList.add("hidden");
+    }
+
+    // Paket tablosu
+    const pkgTbody = document.getElementById("plannedPackagesTableBody");
+    pkgTbody.innerHTML = "";
+    if (!data.planned_packages || data.planned_packages.length === 0) {
+      pkgTbody.innerHTML = `<tr><td colspan="5" class="muted">Üretilecek paket yok.</td></tr>`;
+    } else {
+      data.planned_packages.forEach((p) => {
+        const planBadge = p.unchanged_from_previous
+          ? `<span class="badge badge-muted">Değişmedi (R2'de varsa atlanır)</span>`
+          : `<span class="badge badge-info">Yeni / Değişti (Yüklenecek)</span>`;
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td><strong>${escapeHtml(p.id)}</strong></td>
+          <td><code>${escapeHtml(p.name)}</code></td>
+          <td><code>${escapeHtml(p.fromWordId)}</code> → <code>${escapeHtml(p.toWordId)}</code> (${p.word_count} kelime)</td>
+          <td>${formatBytes(p.size)}</td>
+          <td>${planBadge}</td>
+        `;
+        pkgTbody.appendChild(tr);
+      });
+    }
+
+    // Yayın dışı kalan kelimeler tablosu
+    const exclSec = document.getElementById("publishExcludedSection");
+    const exclBody = document.getElementById("publishExcludedTableBody");
+    exclBody.innerHTML = "";
+    const allExcluded = [
+      ...(data.excluded_missing_audio || []).map((x) => ({
+        ...x,
+        reasonHtml: `<span class="badge badge-warn">Eksik Ses</span> ${(x.reasons || []).map(escapeHtml).join(", ")}`,
+      })),
+      ...(data.excluded_passive || []).map((x) => ({
+        ...x,
+        reasonHtml: `<span class="badge badge-muted">Pasif</span> Pasife alındığı için yayınlanmaz`,
+      })),
+    ];
+    if (allExcluded.length > 0) {
+      exclSec.classList.remove("hidden");
+      allExcluded.forEach((item) => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td><code>${escapeHtml(item.id)}</code></td>
+          <td><strong>${escapeHtml(item.en)}</strong> <span class="muted">(${escapeHtml(item.pos)})</span></td>
+          <td>${escapeHtml(item.tr)}</td>
+          <td>${item.reasonHtml}</td>
+        `;
+        exclBody.appendChild(tr);
+      });
+    } else {
+      exclSec.classList.add("hidden");
+    }
+
+    // Yayınla düğmesi: hem veri uygun hem R2 ayarlı olmalı
+    const pubBtn = document.getElementById("openPublishConfirmBtn");
+    pubBtn.disabled = !(data.can_publish_data && r2.configured);
+    pubBtn.textContent = r2.configured
+      ? `R2'ye Yayınla (v${data.next_version})...`
+      : `R2'ye Yayınla (.env Ayarı Bekleniyor)`;
+    document.getElementById("dryRunBuildBtn").disabled = !data.can_publish_data;
+
+    // Sürüm geçmişi tablosu
+    const histBody = document.getElementById("releasesHistoryTableBody");
+    histBody.innerHTML = "";
+    if (!data.releases || data.releases.length === 0) {
+      histBody.innerHTML = `<tr><td colspan="6" class="muted">Henüz R2'ye yayınlanmış bir sürüm yok.</td></tr>`;
+    } else {
+      data.releases.forEach((rel) => {
+        const actionCell = rel.is_active
+          ? `<span class="badge badge-ok">Canlıdaki Aktif Sürüm</span>`
+          : `<button type="button" class="btn btn-secondary btn-sm" data-rollback-ver="${rel.version}" ${r2.configured ? "" : "disabled"}>Bu Sürüme Dön</button>`;
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td><strong>v${rel.version}</strong></td>
+          <td>${escapeHtml(rel.published_at)}</td>
+          <td>${rel.word_count} kelime · ${rel.package_count} paket</td>
+          <td><code>${escapeHtml(rel.content_db_name)}</code></td>
+          <td>${escapeHtml(rel.note)}</td>
+          <td>${actionCell}</td>
+        `;
+        histBody.appendChild(tr);
+      });
+    }
+  } catch (err) {
+    showToast("Yayın planı yüklenemedi: " + err.message, true);
+  }
+}
+
+document.getElementById("refreshPublishPlanBtn").addEventListener("click", () => {
+  hideToast();
+  loadPublishPlan();
+});
+
+document.getElementById("testR2Btn").addEventListener("click", async () => {
+  hideToast();
+  const btn = document.getElementById("testR2Btn");
+  btn.disabled = true;
+  try {
+    const res = await fetch("/api/publish/test-r2", { method: "POST" });
+    const data = await res.json();
+    if (!res.ok) {
+      showToast(data.detail || "R2 bağlantı testi başarısız.", true);
+      return;
+    }
+    showToast(data.message || "R2 bağlantısı başarılı!");
+  } catch (err) {
+    showToast("R2 testi sırasında hata: " + err.message, true);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+document.getElementById("dryRunBuildBtn").addEventListener("click", async () => {
+  hideToast();
+  const btn = document.getElementById("dryRunBuildBtn");
+  btn.disabled = true;
+  btn.textContent = "Paketler üretilip kontrol ediliyor...";
+  try {
+    const res = await fetch("/api/publish/dry-run", { method: "POST" });
+    const data = await res.json();
+    if (!res.ok) {
+      showToast(data.detail || "Yerel paket kontrolü başarısız.", true);
+      return;
+    }
+    showToast(
+      `Yerel kontrol başarılı! ${data.db_name} (${formatBytes(data.db_size_bytes)}, ${data.word_count} kelime) ve ` +
+        `${data.package_count} adet .zip paketi (${data.archived_media_files} medya dosyası) hatasız üretilip doğrulandı.`
+    );
+  } catch (err) {
+    showToast("Yerel kontrol hatası: " + err.message, true);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Yerel Paket Kontrolü Yap (R2'siz Denetle)";
+  }
+});
+
+// Yayın ve Geri Dönüş Onay Penceresi
+function openPublishConfirmModal(action) {
+  pendingConfirmAction = action;
+  const backdrop = document.getElementById("publishConfirmBackdrop");
+  const titleEl = document.getElementById("publishConfirmTitle");
+  const bodyEl = document.getElementById("publishConfirmBody");
+  const execBtn = document.getElementById("executeConfirmedPublishBtn");
+
+  if (action.type === "publish" && currentPublishPlan) {
+    const c = currentPublishPlan.counts;
+    const nextV = currentPublishPlan.next_version;
+    titleEl.textContent = `Sürüm v${nextV} Yayın Onayı`;
+    bodyEl.innerHTML = `
+      <p>Cloudflare R2 üzerine <strong>Sürüm v${nextV}</strong> yayınlanacak:</p>
+      <ul style="padding-left:20px; margin-top:8px;">
+        <li><strong>Yayına girecek kelime:</strong> ${c.publish_ready} adet</li>
+        <li><strong>Yayın dışı bırakılacak:</strong> ${c.excluded_missing_audio} eksik sesli, ${c.excluded_passive} pasif kelime</li>
+        <li><strong>Medya paketleri:</strong> ${c.package_count} paket (R2'de zaten bulunan değişmemiş paketler tekrar yüklenmeyecek)</li>
+        <li><strong>Kalıcı ID kilidi:</strong> İlk kez yayınlanan ${c.newly_locked_ids_count} kelimenin ID'si ve İngilizce karşılığı kalıcı olarak kilitlenecek</li>
+        <li><strong>Güvenli sıra:</strong> Önce medya paketleri → sonra <code>content_v${nextV}.db</code> → en son <code>manifest.json</code></li>
+      </ul>
+      <p class="mt-12 muted">Yayınlamayı onaylıyor musunuz?</p>
+    `;
+    execBtn.textContent = `Evet, v${nextV} Sürümünü R2'ye Yayınla`;
+  } else if (action.type === "rollback" && currentPublishPlan) {
+    const targetV = action.targetVersion;
+    const nextV = currentPublishPlan.next_version;
+    titleEl.textContent = `v${targetV} Sürümüne Geri Dönüş Onayı`;
+    bodyEl.innerHTML = `
+      <p>Uygulamanın canlı içeriği <strong>v${targetV}</strong> sürümündeki haline geri döndürülecek.</p>
+      <ul style="padding-left:20px; margin-top:8px;">
+        <li>Telefonların geri dönüşü otomatik indirebilmesi için R2'de yeni sürüm numarası (<strong>v${nextV}</strong>) ile yayınlanacak.</li>
+        <li>R2'deki mevcut <code>v${targetV}</code> veritabanı ve medya paketleri doğrulanarak kullanılacak (tekrar yükleme yapılmaz).</li>
+        <li>Kullanıcıların öğrenme ilerlemesi (<code>user.db</code>) korunacak.</li>
+      </ul>
+      <p class="mt-12 muted">v${targetV} sürümüne dönmeyi onaylıyor musunuz?</p>
+    `;
+    execBtn.textContent = `Evet, v${targetV} İçeriğine Geri Dön`;
+  }
+
+  backdrop.classList.remove("hidden");
+}
+
+function closePublishConfirmModal() {
+  pendingConfirmAction = null;
+  document.getElementById("publishConfirmBackdrop").classList.add("hidden");
+}
+
+document.getElementById("openPublishConfirmBtn").addEventListener("click", () => {
+  openPublishConfirmModal({ type: "publish" });
+});
+
+document.getElementById("releasesHistoryTableBody").addEventListener("click", (e) => {
+  const rbBtn = e.target.closest("[data-rollback-ver]");
+  if (rbBtn) {
+    const ver = parseInt(rbBtn.dataset.rollbackVer, 10);
+    if (ver > 0) {
+      openPublishConfirmModal({ type: "rollback", targetVersion: ver });
+    }
+  }
+});
+
+document.getElementById("closePublishConfirmBtn").addEventListener("click", closePublishConfirmModal);
+document.getElementById("cancelPublishConfirmBtn").addEventListener("click", closePublishConfirmModal);
+
+document.getElementById("executeConfirmedPublishBtn").addEventListener("click", async () => {
+  if (!pendingConfirmAction) return;
+  const action = pendingConfirmAction;
+  const execBtn = document.getElementById("executeConfirmedPublishBtn");
+  execBtn.disabled = true;
+  execBtn.textContent = "R2 ile iletişim kuruluyor...";
+
+  try {
+    if (action.type === "publish") {
+      const note = document.getElementById("publishNoteInput").value.trim();
+      const res = await fetch("/api/publish/execute", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirmed: true, note }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        closePublishConfirmModal();
+        showToast(data.detail || "Yayınlama başarısız.", true);
+        return;
+      }
+      closePublishConfirmModal();
+      document.getElementById("publishNoteInput").value = "";
+      showToast(
+        `Sürüm v${data.version} başarıyla yayınlandı! (${data.word_count} kelime · ` +
+          `${data.uploaded_packages.length} paket yüklendi, ${data.skipped_packages.length} değişmeyen paket atlandı)`
+      );
+    } else if (action.type === "rollback") {
+      const res = await fetch("/api/publish/rollback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirmed: true, target_version: action.targetVersion }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        closePublishConfirmModal();
+        showToast(data.detail || "Geri dönüş başarısız.", true);
+        return;
+      }
+      closePublishConfirmModal();
+      showToast(
+        `Başarıyla v${data.restored_from_version} sürümüne geri dönüldü! (Yeni canlı sürüm numarası: v${data.new_version}, ${data.word_count} kelime)`
+      );
+    }
+
+    await loadPublishPlan();
+    await loadWordsList();
+    await loadValidationSummary();
+  } catch (err) {
+    closePublishConfirmModal();
+    showToast("Yayın işlemi sırasında bağlantı hatası: " + err.message, true);
+  } finally {
+    execBtn.disabled = false;
   }
 });
 

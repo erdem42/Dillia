@@ -24,8 +24,8 @@
   <nav class="tabs" aria-label="Ekranlar">
     <button class="tab active" data-screen="screen-words">1. Kelimeler</button>
     <button class="tab" data-screen="screen-csv">2. CSV Yükleme &amp; Doğrulama</button>
-    <button class="tab tab-locked" data-screen="screen-media" title="Aşama 3'te eklenecek">3. Medya <span class="stage-tag">Aşama 3</span></button>
-    <button class="tab tab-locked" data-screen="screen-publish" title="Aşama 4'te eklenecek">4. Yayınla (R2) <span class="stage-tag">Aşama 4</span></button>
+    <button class="tab" data-screen="screen-media">3. Medya</button>
+    <button class="tab" data-screen="screen-publish">4. Yayınla (R2)</button>
   </nav>
 
   <main class="container">
@@ -288,16 +288,277 @@
       </div>
     </section>
 
-    <!-- DİĞER AŞAMALAR İÇİN YER TUTUCU -->
-    <section id="screen-placeholder" class="screen hidden">
+    <!-- EKRAN 3: TOPLU MEDYA SÜRÜKLE-BIRAK VE EŞLEŞTİRME -->
+    <section id="screen-media" class="screen hidden">
+      <div class="stats-grid">
+        <div class="stat-box">
+          <span class="stat-label"><code>ses/</code> Klasöründeki Sesler</span>
+          <strong class="stat-value" id="mStatAudioFiles">-</strong>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label"><code>gorsel/</code> Klasöründeki Resimler</span>
+          <strong class="stat-value" id="mStatImageFiles">-</strong>
+        </div>
+        <div class="stat-box stat-warn">
+          <span class="stat-label">Medyası Eksik Kelime</span>
+          <strong class="stat-value" id="mStatMissingWords">-</strong>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">Sahipsiz (Bağlanmamış) Dosya</span>
+          <strong class="stat-value" id="mStatOrphans">-</strong>
+        </div>
+      </div>
+
+      <!-- Toplu Sürükle-Bırak Kartı -->
+      <div class="card mt-20">
+        <div class="card-header">
+          <div>
+            <h2>Toplu Ses ve Görsel Yükle (Sürükle-Bırak)</h2>
+            <p class="muted">
+              Ses (<code>.mp3</code>, <code>.m4a</code>, <code>.wav</code>, <code>.ogg</code>) ve görsel
+              (<code>.webp</code>, <code>.png</code>, <code>.jpg</code>) dosyalarını karışık olarak aynı anda bırakabilirsiniz.
+            </p>
+            <p class="muted mt-8">
+              <strong>Otomatik eşleştirme kuralları:</strong>
+              Kelime sesi: <code>coffee.mp3</code> · Örnek cümle sesi: <code>coffee_ex.mp3</code> · Görsel: <code>coffee.webp</code> ·
+              Tür belirtmek için: <code>book_fiil.mp3</code> veya doğrudan ID ile: <code>w0090.mp3</code>
+            </p>
+          </div>
+        </div>
+
+        <div id="mediaDropZone" class="dropzone">
+          <input
+            type="file"
+            id="mediaFileInput"
+            multiple
+            accept=".mp3,.m4a,.wav,.ogg,.webp,.png,.jpg,.jpeg,audio/*,image/*"
+            class="hidden"
+          />
+          <div class="dropzone-inner">
+            <p class="dropzone-title">Ses ve görsel dosyalarını buraya topluca sürükleyip bırakın</p>
+            <p class="muted">Dosya adlarından kelimelerle otomatik eşleştirilir; siz onaylamadan hiçbir şey yazılmaz.</p>
+            <button type="button" id="pickMediaBtn" class="btn btn-primary mt-12">Dosyaları Seç (Çoklu)</button>
+          </div>
+        </div>
+
+        <!-- MEDYA ÖNİZLEME VE EŞLEŞTİRME SONUÇLARI -->
+        <div id="mediaPreviewContainer" class="mt-20 hidden">
+          <div class="preview-header">
+            <div>
+              <h3>Medya Eşleştirme Önizlemesi</h3>
+              <p class="muted" id="mediaPreviewSummaryText"></p>
+            </div>
+            <button type="button" id="cancelMediaPreviewBtn" class="btn btn-secondary">İptal / Temizle</button>
+          </div>
+
+          <div class="preview-tabs" id="mediaPreviewTabs">
+            <button type="button" class="ptab active" data-mptab="eslesen">
+              Eşleşenler <span class="badge badge-ok" id="mCountEslesen">0</span>
+            </button>
+            <button type="button" class="ptab" data-mptab="secim_bekleyen">
+              Tür Seçimi Bekleyenler <span class="badge badge-warn" id="mCountSecim">0</span>
+            </button>
+            <button type="button" class="ptab" data-mptab="eslesmeyen">
+              Eşleşmeyenler <span class="badge badge-err" id="mCountEslesmeyen">0</span>
+            </button>
+          </div>
+
+          <div id="mediaPreviewTabContent" class="table-wrap mt-12"></div>
+
+          <div class="preview-actions mt-16">
+            <button type="button" id="confirmSaveMediaBtn" class="btn btn-primary" disabled>
+              Onayla ve Seçili Medyaları Kaydet
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Eksik Medyalı Kelimeler & Sahipsiz Dosyalar -->
+      <div class="card mt-20">
+        <div class="card-header">
+          <div>
+            <h2>Eksik Ses / Eksik Görsel Dosyası Bekleyen Kelimeler</h2>
+            <p class="muted">Aşağıdaki dosya adlarıyla yükleme yaptığınızda otomatik eşleşir.</p>
+          </div>
+          <button type="button" id="refreshMediaOverviewBtn" class="btn btn-secondary btn-sm">Yenile</button>
+        </div>
+
+        <div id="missingMediaEmptyBanner" class="banner banner-ok mt-12 hidden">
+          Tüm kelimelerin zorunlu ses dosyaları ve tanımlı görsel dosyaları klasörlerde eksiksiz mevcut!
+        </div>
+
+        <div id="missingMediaTableWrap" class="table-wrap mt-12 hidden">
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Kelime (Tür)</th>
+                <th>Türkçe</th>
+                <th>Beklenen Dosya Adı</th>
+                <th>Eksik Detayı</th>
+              </tr>
+            </thead>
+            <tbody id="missingMediaTableBody"></tbody>
+          </table>
+        </div>
+
+        <div id="orphanFilesSection" class="mt-16 hidden">
+          <h3 class="section-subtitle">Klasörde Olup Hiçbir Kelimeye Bağlı Olmayan Dosyalar</h3>
+          <p class="muted" id="orphanFilesList"></p>
+        </div>
+      </div>
+    </section>
+
+    <!-- EKRAN 4: CLOUDFLARE R2 YAYINLAMA VE ÖNCEKİ SÜRÜME DÖNME -->
+    <section id="screen-publish" class="screen hidden">
+      <!-- BÖLÜM A: R2 Bağlantı ve .env Durumu -->
       <div class="card">
-        <h2 id="placeholderTitle">Sonraki Aşama</h2>
+        <div class="card-header">
+          <div>
+            <h2>Cloudflare R2 Bağlantı Durumu</h2>
+            <p class="muted" id="r2ConfigSummaryText">Kontrol ediliyor...</p>
+          </div>
+          <div class="action-btns">
+            <button type="button" id="testR2Btn" class="btn btn-secondary">R2 Bağlantısını Test Et</button>
+            <button type="button" id="refreshPublishPlanBtn" class="btn btn-secondary">Özeti Yenile</button>
+          </div>
+        </div>
+        <div id="r2MissingEnvBanner" class="banner banner-warn mt-12 hidden"></div>
+      </div>
+
+      <!-- BÖLÜM B: Yayın Özeti ve Onaylı Yayınlama -->
+      <div class="card mt-20">
+        <div class="card-header">
+          <div>
+            <h2 id="publishPlanTitle">Yeni Sürüm Yayın Özeti</h2>
+            <p class="muted" id="publishDiffText">Hesaplanıyor...</p>
+          </div>
+        </div>
+
+        <div id="publishBlockBanner" class="toast toast-err mt-12 hidden"></div>
+
+        <div class="stats-grid">
+          <div class="stat-box">
+            <span class="stat-label">Sıradaki Sürüm</span>
+            <strong class="stat-value" id="pStatNextVersion">-</strong>
+          </div>
+          <div class="stat-box stat-ok">
+            <span class="stat-label">Yayına Girecek Kelime</span>
+            <strong class="stat-value" id="pStatReadyWords">-</strong>
+          </div>
+          <div class="stat-box stat-warn">
+            <span class="stat-label">Sesi Eksik (Yayınlanmaz)</span>
+            <strong class="stat-value" id="pStatExcludedAudio">-</strong>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">Pasif (Yayınlanmaz)</span>
+            <strong class="stat-value" id="pStatExcludedPassive">-</strong>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">Medya Paketi (.zip)</span>
+            <strong class="stat-value" id="pStatPackages">-</strong>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">Yeni Kilitlenecek ID</span>
+            <strong class="stat-value" id="pStatNewlyLocked">-</strong>
+          </div>
+        </div>
+
+        <!-- Paket Planı Tablosu -->
+        <div class="mt-16">
+          <h3 class="section-subtitle">Üretilecek Medya Paketleri (Değişmeyenler R2'ye Tekrar Yüklenmez)</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Paket</th>
+                  <th>Dosya Adı (Parmak İzli)</th>
+                  <th>Kelime Aralığı</th>
+                  <th>Boyut</th>
+                  <th>R2 Yükleme Planı</th>
+                </tr>
+              </thead>
+              <tbody id="plannedPackagesTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Yayın Dışı Kalan Kelimeler (Varsa) -->
+        <div id="publishExcludedSection" class="mt-16 hidden">
+          <h3 class="section-subtitle">Bu Sürüme Dahil Edilmeyecek Kelimeler (Listede Kalır, Yayınlanmaz)</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Kelime (Tür)</th>
+                  <th>Türkçe</th>
+                  <th>Yayınlanmama Nedeni</th>
+                </tr>
+              </thead>
+              <tbody id="publishExcludedTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Sürüm Notu ve İşlem Düğmeleri -->
+        <div class="form-grid-2 mt-16">
+          <div class="form-field">
+            <label for="publishNoteInput">Sürüm Notu (İsteğe Bağlı — Sürüm geçmişinde görünür)</label>
+            <input type="text" id="publishNoteInput" placeholder="örn: İlk 100 A1-A2 kelimesi yayınlandı" />
+          </div>
+          <div class="form-field" style="display:flex; align-items:flex-end; gap:10px; flex-wrap:wrap;">
+            <button type="button" id="dryRunBuildBtn" class="btn btn-secondary">
+              Yerel Paket Kontrolü Yap (R2'siz Denetle)
+            </button>
+            <button type="button" id="openPublishConfirmBtn" class="btn btn-primary" disabled>
+              R2'ye Yayınla...
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- BÖLÜM C: Sürüm Geçmişi ve Önceki Sürüme Dönme -->
+      <div class="card mt-20">
+        <h2>Yayınlanmış Sürümler ve Önceki Sürüme Dönme</h2>
         <p class="muted">
-          Çalışma planımıza göre mevcut aşama test edilip onaylandıktan sonra bu ekran açılacak.
+          Önceki bir sürüme döndüğünüzde, telefonların güncellemeyi sorunsuz alması için o sürümün veritabanı ve paketleri
+          yeni sürüm numarasıyla yayınlanır (R2'deki mevcut medya paketleri tekrar yüklenmez).
         </p>
+
+        <div class="table-wrap mt-12">
+          <table>
+            <thead>
+              <tr>
+                <th>Sürüm</th>
+                <th>Tarih (UTC)</th>
+                <th>Kelime / Paket</th>
+                <th>Veritabanı Dosyası</th>
+                <th>Not</th>
+                <th>Durum / İşlem</th>
+              </tr>
+            </thead>
+            <tbody id="releasesHistoryTableBody"></tbody>
+          </table>
+        </div>
       </div>
     </section>
   </main>
+
+  <!-- YAYINLAMA / GERİ DÖNÜŞ ONAY PENCERESİ (MODAL) -->
+  <div id="publishConfirmBackdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card" style="max-width: 560px;">
+      <div class="modal-header">
+        <h2 id="publishConfirmTitle">Yayın Onayı</h2>
+        <button type="button" id="closePublishConfirmBtn" class="btn btn-secondary btn-sm">Kapat ✕</button>
+      </div>
+      <div id="publishConfirmBody" class="mt-12" style="font-size:0.93rem; line-height:1.6;"></div>
+      <div class="modal-footer mt-20">
+        <button type="button" id="cancelPublishConfirmBtn" class="btn btn-secondary">Vazgeç</button>
+        <button type="button" id="executeConfirmedPublishBtn" class="btn btn-primary">Evet, Onaylıyorum ve Yükle</button>
+      </div>
+    </div>
+  </div>
 
   <!-- TEK KELİME DÜZENLEME / YENİ EKLEME PENCERESİ (MODAL) -->
   <div id="wordModalBackdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true">

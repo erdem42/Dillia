@@ -740,3 +740,26 @@ tr.row-passive {
   border: 1px solid rgba(239, 68, 68, 0.55);
   color: #FCA5A5;
 }
+
+.candidate-list {
+  display: grid;
+  gap: 6px;
+}
+
+.candidate-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+
+.candidate-option input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+}
+

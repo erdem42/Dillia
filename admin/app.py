@@ -8,19 +8,36 @@ import uvicorn
 from fastapi import FastAPI, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from .config import (
     ADMIN_DIR,
     ADMIN_STATE_PATH,
     BACKUPS_DIR,
+    ENV_PATH,
     GORSEL_DIR,
     HOST,
     PORT,
+    RELEASES_BUILD_DIR,
     SES_DIR,
     WORDS_CSV_PATH,
 )
 from .csv_engine import apply_csv_preview, preview_csv_upload, read_words_csv
+from .media_service import (
+    MEDIA_STAGING_ROOT,
+    apply_media_batch,
+    cancel_media_batch,
+    get_media_overview,
+    stage_media_batch,
+)
+from .r2_publisher import (
+    R2StorageClient,
+    prepare_release_plan,
+    publish_new_release,
+    rollback_to_release,
+    test_r2_connection,
+    verify_local_dry_run,
+)
 from .state import get_published_words, load_admin_state
 from .validator import evaluate_dataset, is_safe_filename
 from .word_service import (
@@ -35,7 +52,7 @@ STATIC_DIR = ADMIN_DIR / "static"
 app = FastAPI(
     title="Dillia Admin Paneli",
     description="Sadece localhost üzerinde çalışan Dillia içerik yönetim paneli",
-    version="0.2.0",
+    version="1.0.0",
     docs_url=None,
     redoc_url=None,
 )
@@ -81,6 +98,31 @@ class ToggleActiveRequest(BaseModel):
     is_active: bool
 
 
+class MediaAssignmentItem(BaseModel):
+    file_id: str
+    word_ids: list[str] = Field(default_factory=list)
+    target_field: str | None = None
+
+
+class ApplyMediaRequest(BaseModel):
+    batch_id: str
+    assignments: list[MediaAssignmentItem]
+
+
+class CancelMediaRequest(BaseModel):
+    batch_id: str
+
+
+class ExecutePublishRequest(BaseModel):
+    confirmed: bool = False
+    note: str = ""
+
+
+class RollbackPublishRequest(BaseModel):
+    confirmed: bool = False
+    target_version: int
+
+
 def _get_paths() -> tuple[Path, Path, Path, Path, Path]:
     csv_path: Path = getattr(app.state, "words_csv_path", WORDS_CSV_PATH)
     ses_dir: Path = getattr(app.state, "ses_dir", SES_DIR)
@@ -88,6 +130,17 @@ def _get_paths() -> tuple[Path, Path, Path, Path, Path]:
     backups_dir: Path = getattr(app.state, "backups_dir", BACKUPS_DIR)
     state_path: Path = getattr(app.state, "state_path", ADMIN_STATE_PATH)
     return csv_path, ses_dir, gorsel_dir, backups_dir, state_path
+
+
+def _get_staging_root() -> Path:
+    return getattr(app.state, "media_staging_root", MEDIA_STAGING_ROOT)
+
+
+def _get_publish_deps() -> tuple[Path, Path, R2StorageClient | None]:
+    env_path: Path = getattr(app.state, "env_path", ENV_PATH)
+    builds_root: Path = getattr(app.state, "releases_build_dir", RELEASES_BUILD_DIR)
+    storage: R2StorageClient | None = getattr(app.state, "r2_storage", None)
+    return env_path, builds_root, storage
 
 
 def _list_recent_backups(backups_dir: Path, limit: int = 10) -> list[dict[str, Any]]:
@@ -196,7 +249,6 @@ def api_toggle_word_active(word_id: str, req: ToggleActiveRequest) -> dict[str, 
 
 @app.get("/api/media/ses/{filename}")
 def api_serve_audio(filename: str):
-    """Tabloda ses dinleme düğmesi için yerel ses dosyasını güvenli şekilde sunar."""
     _, ses_dir, _, _, _ = _get_paths()
     if not is_safe_filename(filename):
         raise HTTPException(status_code=400, detail="Geçersiz dosya adı.")
@@ -208,7 +260,6 @@ def api_serve_audio(filename: str):
 
 @app.get("/api/media/gorsel/{filename}")
 def api_serve_image(filename: str):
-    """Tabloda görsel önizlemesi için yerel görsel dosyasını güvenli şekilde sunar."""
     _, _, gorsel_dir, _, _ = _get_paths()
     if not is_safe_filename(filename):
         raise HTTPException(status_code=400, detail="Geçersiz dosya adı.")
@@ -218,11 +269,144 @@ def api_serve_image(filename: str):
     return FileResponse(path=target)
 
 
+# --- AŞAMA 3: TOPLU MEDYA YÜKLEME VE EŞLEŞTİRME ---
+
+@app.get("/api/media/overview")
+def api_media_overview() -> dict[str, Any]:
+    csv_path, ses_dir, gorsel_dir, _, _ = _get_paths()
+    return get_media_overview(csv_path=csv_path, ses_dir=ses_dir, gorsel_dir=gorsel_dir)
+
+
+@app.post("/api/media/preview")
+async def api_media_preview(files: list[UploadFile] = File(...)) -> dict[str, Any]:
+    csv_path, ses_dir, gorsel_dir, _, _ = _get_paths()
+    staging_root = _get_staging_root()
+
+    payload_files: list[tuple[str, bytes]] = []
+    for f in files:
+        content = await f.read()
+        payload_files.append((f.filename or "", content))
+
+    try:
+        return stage_media_batch(
+            files=payload_files,
+            csv_path=csv_path,
+            ses_dir=ses_dir,
+            gorsel_dir=gorsel_dir,
+            staging_root=staging_root,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/media/apply")
+def api_media_apply(req: ApplyMediaRequest) -> dict[str, Any]:
+    csv_path, ses_dir, gorsel_dir, backups_dir, _ = _get_paths()
+    staging_root = _get_staging_root()
+
+    try:
+        return apply_media_batch(
+            batch_id=req.batch_id,
+            assignments=[a.model_dump() for a in req.assignments],
+            csv_path=csv_path,
+            backups_dir=backups_dir,
+            ses_dir=ses_dir,
+            gorsel_dir=gorsel_dir,
+            staging_root=staging_root,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/media/cancel")
+def api_media_cancel(req: CancelMediaRequest) -> dict[str, Any]:
+    cancel_media_batch(req.batch_id, staging_root=_get_staging_root())
+    return {"cancelled": True}
+
+
+# --- AŞAMA 4: R2 YAYINLAMA, ÖZET VE ÖNCEKİ SÜRÜME DÖNME ---
+
+@app.get("/api/publish/plan")
+def api_publish_plan() -> dict[str, Any]:
+    csv_path, ses_dir, gorsel_dir, _, state_path = _get_paths()
+    env_path, _, _ = _get_publish_deps()
+    return prepare_release_plan(
+        csv_path=csv_path,
+        ses_dir=ses_dir,
+        gorsel_dir=gorsel_dir,
+        state_path=state_path,
+        env_path=env_path,
+    )
+
+
+@app.post("/api/publish/test-r2")
+def api_publish_test_r2() -> dict[str, Any]:
+    env_path, _, storage = _get_publish_deps()
+    try:
+        return test_r2_connection(storage=storage, env_path=env_path)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/publish/dry-run")
+def api_publish_dry_run() -> dict[str, Any]:
+    csv_path, ses_dir, gorsel_dir, _, state_path = _get_paths()
+    _, builds_root, _ = _get_publish_deps()
+    try:
+        return verify_local_dry_run(
+            csv_path=csv_path,
+            ses_dir=ses_dir,
+            gorsel_dir=gorsel_dir,
+            state_path=state_path,
+            builds_root=builds_root,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/publish/execute")
+def api_publish_execute(req: ExecutePublishRequest) -> dict[str, Any]:
+    if not req.confirmed:
+        raise HTTPException(status_code=400, detail="Yayınlamak için açık onay gereklidir.")
+    csv_path, ses_dir, gorsel_dir, _, state_path = _get_paths()
+    env_path, builds_root, storage = _get_publish_deps()
+    try:
+        return publish_new_release(
+            note=req.note,
+            storage=storage,
+            csv_path=csv_path,
+            ses_dir=ses_dir,
+            gorsel_dir=gorsel_dir,
+            state_path=state_path,
+            builds_root=builds_root,
+            env_path=env_path,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/publish/rollback")
+def api_publish_rollback(req: RollbackPublishRequest) -> dict[str, Any]:
+    if not req.confirmed:
+        raise HTTPException(status_code=400, detail="Geri dönüş için açık onay gereklidir.")
+    _, _, _, _, state_path = _get_paths()
+    env_path, builds_root, storage = _get_publish_deps()
+    try:
+        return rollback_to_release(
+            target_version=req.target_version,
+            storage=storage,
+            state_path=state_path,
+            builds_root=builds_root,
+            env_path=env_path,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 # --- AŞAMA 1: CSV DOĞRULAMA ÖZETİ VE YÜKLEME ---
 
 @app.get("/api/validation-summary")
 def api_validation_summary() -> dict[str, Any]:
-    """Mevcut words.csv dosyasını okur ve tam doğrulama raporunu döndürür."""
     csv_path, ses_dir, gorsel_dir, backups_dir, state_path = _get_paths()
 
     rows = read_words_csv(csv_path)
