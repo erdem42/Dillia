@@ -12,15 +12,15 @@ import '../word_selection/word_selection_screen.dart';
 
 enum _SystemStageFilter { all, yeni, pekisiyor, oturmus, zor }
 
-final _learnedSystemWordsProvider =
-    FutureProvider<List<ContentWord>>((ref) async {
-  final progressMap = await ref.watch(allWordProgressMapProvider.future);
+final _learnedSystemWordsProvider = StreamProvider<List<ContentWord>>((ref) {
+  final progressMap =
+      ref.watch(allWordProgressMapProvider).asData?.value ?? const {};
   final learnedIds = [
     for (final entry in progressMap.entries)
       if (entry.value.ilkOgrenmeBitti) entry.key,
   ];
-  if (learnedIds.isEmpty) return const [];
-  return ref.watch(contentRepositoryProvider).getWordsByIds(learnedIds);
+  if (learnedIds.isEmpty) return Stream.value(const []);
+  return ref.watch(contentRepositoryProvider).watchWordsByIds(learnedIds);
 });
 
 /// Listeler → "Sistem kelimeleri" ekranı:
@@ -116,10 +116,6 @@ class _SystemWordsListScreenState extends ConsumerState<SystemWordsListScreen> {
                         builder: (_) => const WordSelectionScreen(),
                       ),
                     );
-                    ref
-                      ..invalidate(allWordProgressMapProvider)
-                      ..invalidate(_learnedSystemWordsProvider)
-                      ..invalidate(homeDashboardStatsProvider);
                   },
                   child: Text(l10n.systemWordsSelectNewButton),
                 ),

@@ -50,11 +50,18 @@ abstract final class AppTheme {
 
   static ThemeData dark() => forPreset(AppThemePreset.koyu);
 
-  static ThemeData forPreset(AppThemePreset preset) {
-    final p = AppPalette.forPreset(preset);
-    final brightness = preset.isDark ? Brightness.dark : Brightness.light;
+  static ThemeData forPreset(
+    AppThemePreset preset, {
+    Brightness platformBrightness = Brightness.dark,
+  }) {
+    final resolved = preset.resolveForBrightness(platformBrightness);
+    final p = AppPalette.forPreset(
+      resolved,
+      platformBrightness: platformBrightness,
+    );
+    final brightness = resolved.isDark ? Brightness.dark : Brightness.light;
 
-    final scheme = (preset.isDark ? ColorScheme.dark : ColorScheme.light)(
+    final scheme = (resolved.isDark ? ColorScheme.dark : ColorScheme.light)(
       primary: p.accent,
       onPrimary: p.onAccent,
       secondary: p.accentLight,
@@ -153,7 +160,7 @@ abstract final class AppTheme {
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
           borderRadius: const BorderRadius.all(Radius.circular(cardRadius)),
-          side: preset.isDark
+          side: resolved.isDark
               ? BorderSide.none
               : BorderSide(color: p.divider, width: 1),
         ),

@@ -74,9 +74,6 @@ class _OnboardingFlowScreenState extends ConsumerState<OnboardingFlowScreen> {
         await settings.setReminderHour(_reminderHour);
       }
       await settings.setOnboardingCompleted(true);
-      ref
-        ..invalidate(reminderEnabledProvider)
-        ..invalidate(onboardingCompletedProvider);
     } catch (_) {
       // Widget testlerinde veritabanı override edilmemiş olabilir.
     }

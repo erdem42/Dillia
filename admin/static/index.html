@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dillia Admin Paneli</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-dot"></span>
+      <div>
+        <h1>Dillia Admin Paneli</h1>
+        <p class="subtitle">Yerel İçerik Yönetimi (Sadece localhost · Tek kaynak: <code>content_src/words.csv</code>)</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <span id="versionBadge" class="pill pill-muted">Yayın Sürümü: Henüz yayınlanmadı</span>
+      <a href="/api/csv/download" class="btn btn-secondary btn-sm">Mevcut words.csv İndir</a>
+    </div>
+  </header>
+
+  <nav class="tabs" aria-label="Ekranlar">
+    <button class="tab active" data-screen="screen-words">1. Kelimeler</button>
+    <button class="tab" data-screen="screen-csv">2. CSV Yükleme &amp; Doğrulama</button>
+    <button class="tab tab-locked" data-screen="screen-media" title="Aşama 3'te eklenecek">3. Medya <span class="stage-tag">Aşama 3</span></button>
+    <button class="tab tab-locked" data-screen="screen-publish" title="Aşama 4'te eklenecek">4. Yayınla (R2) <span class="stage-tag">Aşama 4</span></button>
+  </nav>
+
+  <main class="container">
+    <div id="globalToast" class="toast hidden" role="status"></div>
+
+    <!-- EKRAN 1: KELİMELER LİSTESİ, FİLTRELEME VE TEKİL DÜZENLEME -->
+    <section id="screen-words" class="screen">
+      <!-- Özet Sayaçlar (Tıklayınca ilgili filtreyi açar) -->
+      <div class="mini-stats" id="wordsQuickStats">
+        <button type="button" class="mini-stat" data-quick-durum="">
+          <span>Toplam</span>
+          <strong id="wStatTotal">-</strong>
+        </button>
+        <button type="button" class="mini-stat mini-ok" data-quick-durum="yayina_hazir">
+          <span>Yayına Hazır</span>
+          <strong id="wStatReady">-</strong>
+        </button>
+        <button type="button" class="mini-stat mini-warn" data-quick-durum="eksik_ses">
+          <span>Eksik Ses</span>
+          <strong id="wStatMissingAudio">-</strong>
+        </button>
+        <button type="button" class="mini-stat" data-quick-durum="eksik_gorsel">
+          <span>Eksik / Soyut Görsel</span>
+          <strong id="wStatMissingVisual">-</strong>
+        </button>
+        <button type="button" class="mini-stat" data-quick-durum="pasif">
+          <span>Pasif</span>
+          <strong id="wStatPassive">-</strong>
+        </button>
+        <button type="button" class="mini-stat mini-err" data-quick-durum="sorunlu">
+          <span>Hatalı / Uyarılı</span>
+          <strong id="wStatIssues">-</strong>
+        </button>
+      </div>
+
+      <div class="card mt-16">
+        <div class="card-header">
+          <div>
+            <h2>Kelimeler</h2>
+            <p class="muted" id="wordsResultSummary">Yükleniyor...</p>
+          </div>
+          <button type="button" id="addNewWordBtn" class="btn btn-primary">+ Yeni Kelime Ekle</button>
+        </div>
+
+        <!-- Arama ve Filtre Çubuğu -->
+        <div class="filters-bar mt-16">
+          <div class="filter-item filter-search">
+            <label for="filterSearchInput">Arama</label>
+            <input
+              type="search"
+              id="filterSearchInput"
+              placeholder="İngilizce, Türkçe, ID veya örnek cümle ara..."
+              autocomplete="off"
+            />
+          </div>
+
+          <div class="filter-item">
+            <label for="filterLevelSelect">Seviye</label>
+            <select id="filterLevelSelect">
+              <option value="">Tüm Seviyeler</option>
+            </select>
+          </div>
+
+          <div class="filter-item">
+            <label for="filterCategorySelect">Kategori</label>
+            <select id="filterCategorySelect">
+              <option value="">Tüm Kategoriler</option>
+            </select>
+          </div>
+
+          <div class="filter-item">
+            <label for="filterStatusSelect">Durum / Medya Filtresi</label>
+            <select id="filterStatusSelect">
+              <option value="">Tüm Kelimeler</option>
+              <option value="eksik_ses">Eksik Sesi Olanlar</option>
+              <option value="eksik_gorsel">Eksik / Soyut Görseli Olanlar</option>
+              <option value="eksik_medya">Eksik Sesi VEYA Görseli Olanlar</option>
+              <option value="yayina_hazir">Yayına Hazır Olanlar</option>
+              <option value="aktif">Sadece Aktifler</option>
+              <option value="pasif">Pasife Alınanlar</option>
+              <option value="sorunlu">Hatalı veya Uyarılı Olanlar</option>
+            </select>
+          </div>
+
+          <div class="filter-item filter-reset">
+            <button type="button" id="resetFiltersBtn" class="btn btn-secondary">Temizle</button>
+          </div>
+        </div>
+
+        <!-- Kelime Tablosu -->
+        <div class="table-wrap table-tall mt-16">
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Görsel</th>
+                <th>Kelime &amp; Örnek</th>
+                <th>Seviye / Kategori</th>
+                <th>Ses Dosyaları</th>
+                <th>Durum</th>
+                <th>İşlem</th>
+              </tr>
+            </thead>
+            <tbody id="wordsTableBody"></tbody>
+          </table>
+        </div>
+
+        <!-- Sayfalama -->
+        <div class="pagination-bar mt-16">
+          <span class="muted" id="paginationInfo">-</span>
+          <div class="pagination-buttons">
+            <button type="button" id="prevPageBtn" class="btn btn-secondary btn-sm">← Önceki</button>
+            <span id="pageIndicator" class="pill pill-muted">1 / 1</span>
+            <button type="button" id="nextPageBtn" class="btn btn-secondary btn-sm">Sonraki →</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- EKRAN 2: CSV OKUMA, DOĞRULAMA VE ÖNİZLEMELİ YÜKLEME -->
+    <section id="screen-csv" class="screen hidden">
+      <!-- BÖLÜM A: Mevcut words.csv Durumu -->
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2>Mevcut <code>words.csv</code> Doğrulama Özeti</h2>
+            <p class="muted" id="csvPathText">Okunuyor...</p>
+          </div>
+          <button id="refreshSummaryBtn" class="btn btn-secondary">Yeniden Kontrol Et</button>
+        </div>
+
+        <div class="stats-grid" id="statsGrid">
+          <div class="stat-box">
+            <span class="stat-label">Toplam Kelime</span>
+            <strong class="stat-value" id="statTotal">-</strong>
+          </div>
+          <div class="stat-box stat-ok">
+            <span class="stat-label">Yayına Hazır</span>
+            <strong class="stat-value" id="statReady">-</strong>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">Aktif / Pasif</span>
+            <strong class="stat-value" id="statActivePassive">-</strong>
+          </div>
+          <div class="stat-box stat-warn">
+            <span class="stat-label">Eksik Ses (Yayınlanmaz)</span>
+            <strong class="stat-value" id="statMissingAudio">-</strong>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">Görselsiz / Soyut</span>
+            <strong class="stat-value" id="statMissingVisual">-</strong>
+          </div>
+          <div class="stat-box stat-err">
+            <span class="stat-label">Yapısal Hata</span>
+            <strong class="stat-value" id="statErrors">-</strong>
+          </div>
+          <div class="stat-box stat-warn">
+            <span class="stat-label">Uyarı (Farklı Tür vb.)</span>
+            <strong class="stat-value" id="statWarnings">-</strong>
+          </div>
+        </div>
+
+        <div id="flaggedSection" class="mt-16 hidden">
+          <h3 class="section-subtitle">Dikkat Gerektiren Kelimeler (Hata, Uyarı, Eksik Ses veya Pasif)</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Satır</th>
+                  <th>ID</th>
+                  <th>İngilizce (Tür)</th>
+                  <th>Türkçe</th>
+                  <th>Durum</th>
+                  <th>Açıklama</th>
+                </tr>
+              </thead>
+              <tbody id="flaggedTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="allCleanBanner" class="banner banner-ok mt-16 hidden">
+          Mevcut <code>words.csv</code> içindeki tüm aktif kelimeler doğrulamadan geçti ve ses dosyaları tam!
+        </div>
+      </div>
+
+      <!-- BÖLÜM B: CSV Yükleme ve Önizleme -->
+      <div class="card mt-20">
+        <div class="card-header">
+          <div>
+            <h2>CSV Yükle ve Önizle</h2>
+            <p class="muted">
+              İster sadece yeni ekleyeceğin kelimelerin olduğu bir CSV, ister güncellediğin tam <code>words.csv</code> yükle.
+              Sen onaylamadan hiçbir şey kaydedilmez; kayıttan önce otomatik yedek alınır. Silme yapılmaz.
+            </p>
+          </div>
+        </div>
+
+        <div id="csvDropZone" class="dropzone">
+          <input type="file" id="csvFileInput" accept=".csv,text/csv" class="hidden" />
+          <div class="dropzone-inner">
+            <p class="dropzone-title">CSV dosyasını buraya sürükleyip bırakın</p>
+            <p class="muted">veya bilgisayarınızdan seçmek için tıklayın (UTF-8 ve Türkçe Excel CSV desteklenir)</p>
+            <button type="button" id="pickCsvBtn" class="btn btn-primary mt-12">CSV Dosyası Seç</button>
+          </div>
+        </div>
+
+        <!-- ÖNİZLEME SONUÇ ALANI -->
+        <div id="previewContainer" class="mt-20 hidden">
+          <div class="preview-header">
+            <div>
+              <h3 id="previewFileTitle">Önizleme</h3>
+              <ul id="previewNotesList" class="notes-list"></ul>
+            </div>
+            <button type="button" id="cancelPreviewBtn" class="btn btn-secondary">İptal / Temizle</button>
+          </div>
+
+          <div class="preview-tabs" id="previewTabs">
+            <button type="button" class="ptab active" data-ptab="yeni">
+              Yeni Eklenecek <span class="badge badge-ok" id="pCountYeni">0</span>
+            </button>
+            <button type="button" class="ptab" data-ptab="degisecek">
+              Değişecek <span class="badge badge-info" id="pCountDegisecek">0</span>
+            </button>
+            <button type="button" class="ptab" data-ptab="tekrar">
+              Tekrar (Atlanacak) <span class="badge badge-warn" id="pCountTekrar">0</span>
+            </button>
+            <button type="button" class="ptab" data-ptab="hatali">
+              Hatalı <span class="badge badge-err" id="pCountHatali">0</span>
+            </button>
+          </div>
+
+          <p class="muted mt-8" id="previewExtraSummary"></p>
+
+          <div id="previewTabContent" class="table-wrap mt-12"></div>
+
+          <div id="skipInvalidBox" class="banner banner-warn mt-16 hidden">
+            <label class="checkbox-label">
+              <input type="checkbox" id="allowSkipInvalidCheckbox" />
+              <span>
+                Dosyadaki <strong>hatalı ve tekrar eden satırları atlayıp</strong> yalnızca geçerli
+                (<span id="validSaveCountText">0</span>) kelimeyi kaydetmeyi onaylıyorum.
+              </span>
+            </label>
+          </div>
+
+          <div class="preview-actions mt-16">
+            <button type="button" id="confirmSaveCsvBtn" class="btn btn-primary" disabled>
+              Onayla ve words.csv'ye Kaydet (Yedek Alınır)
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- BÖLÜM C: Son Yedekler -->
+      <div class="card mt-20">
+        <h2>Son Alınan <code>words.csv</code> Yedekleri</h2>
+        <p class="muted">Her kayıttan önce eski dosyanız <code>content_src/backups/</code> klasörüne otomatik kopyalanır.</p>
+        <ul id="backupsList" class="backups-list mt-12"></ul>
+      </div>
+    </section>
+
+    <!-- DİĞER AŞAMALAR İÇİN YER TUTUCU -->
+    <section id="screen-placeholder" class="screen hidden">
+      <div class="card">
+        <h2 id="placeholderTitle">Sonraki Aşama</h2>
+        <p class="muted">
+          Çalışma planımıza göre mevcut aşama test edilip onaylandıktan sonra bu ekran açılacak.
+        </p>
+      </div>
+    </section>
+  </main>
+
+  <!-- TEK KELİME DÜZENLEME / YENİ EKLEME PENCERESİ (MODAL) -->
+  <div id="wordModalBackdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h2 id="modalTitle">Kelime Düzenle</h2>
+          <p class="muted" id="modalSubtitle"></p>
+        </div>
+        <button type="button" id="closeModalBtn" class="btn btn-secondary btn-sm">Kapat ✕</button>
+      </div>
+
+      <div id="modalPublishedNotice" class="banner banner-warn mt-12 hidden">
+        🔒 Bu kelime daha önce yayınlandığı için <strong>ID</strong> ve <strong>İngilizce kelime (en)</strong> kilitlidir
+        (kullanıcı ilerlemesi buna bağlıdır). Diğer tüm alanları düzenleyebilir veya kelimeyi pasife alabilirsiniz.
+      </div>
+
+      <div id="modalErrorBox" class="toast toast-err mt-12 hidden"></div>
+
+      <form id="wordEditForm" class="modal-form mt-12">
+        <input type="hidden" id="editWordId" />
+
+        <div class="form-grid-3">
+          <div class="form-field">
+            <label for="editEn">İngilizce Kelime (en) *</label>
+            <input type="text" id="editEn" required placeholder="örn: coffee" />
+          </div>
+          <div class="form-field">
+            <label for="editTr">Türkçe Karşılık (tr) *</label>
+            <input type="text" id="editTr" required placeholder="örn: kahve" />
+          </div>
+          <div class="form-field">
+            <label for="editPos">Sözcük Türü (pos) *</label>
+            <input type="text" id="editPos" list="posSuggestions" required placeholder="isim, fiil, sıfat..." />
+            <datalist id="posSuggestions">
+              <option value="isim"></option>
+              <option value="fiil"></option>
+              <option value="sıfat"></option>
+              <option value="sayı"></option>
+              <option value="zarf"></option>
+            </datalist>
+          </div>
+        </div>
+
+        <div class="form-grid-3 mt-12">
+          <div class="form-field">
+            <label for="editSeviye">Seviye *</label>
+            <select id="editSeviye" required>
+              <option value="A1">A1</option>
+              <option value="A2">A2</option>
+              <option value="B1">B1</option>
+              <option value="B2">B2</option>
+              <option value="C1">C1</option>
+              <option value="C2">C2</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="editKategori">Kategori *</label>
+            <input type="text" id="editKategori" list="categorySuggestions" required placeholder="örn: içecek, ev, fiil..." />
+            <datalist id="categorySuggestions"></datalist>
+          </div>
+          <div class="form-field">
+            <label for="editAktif">Durum (Silme yok, pasife alma var)</label>
+            <select id="editAktif">
+              <option value="1">Aktif (Yayına Girebilir)</option>
+              <option value="0">Pasif (Listede Kalır, Yayınlanmaz)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-grid-visual mt-12">
+          <div class="form-field">
+            <label for="editGorselTip">Görsel Tipi (İsteğe Bağlı)</label>
+            <select id="editGorselTip">
+              <option value="">Görselsiz / Soyut</option>
+              <option value="emoji">Emoji (☕, 🍎...)</option>
+              <option value="renk">Renk Kodu (#EF4444)</option>
+              <option value="yazi">Yazı / Sayı (1, 20...)</option>
+              <option value="dosya">Resim Dosyası (gorsel/ klasörü)</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="editGorsel">Görsel Değeri</label>
+            <input type="text" id="editGorsel" placeholder="☕ veya #EF4444 veya coffee.webp" />
+          </div>
+          <div class="visual-preview-box" id="editVisualPreview" title="Görsel Önizlemesi">—</div>
+        </div>
+
+        <div class="form-grid-2 mt-12">
+          <div class="form-field">
+            <label for="editOrnekEn">İngilizce Örnek Cümle (ornek_en)</label>
+            <input type="text" id="editOrnekEn" placeholder="örn: I drink coffee every morning." />
+          </div>
+          <div class="form-field">
+            <label for="editOrnekTr">Türkçe Örnek Cümle (ornek_tr)</label>
+            <input type="text" id="editOrnekTr" placeholder="örn: Her sabah kahve içerim." />
+          </div>
+        </div>
+
+        <div class="form-grid-2 mt-12">
+          <div class="form-field">
+            <label for="editOrnekForm">Cümledeki Çekimli Biçim (ornek_form — sadece farklıysa, örn: went)</label>
+            <input type="text" id="editOrnekForm" placeholder="Aynıysa boş bırakın" />
+          </div>
+          <div class="form-field">
+            <label for="editAltSiralar">Alternatif Cümle Sıraları (alt_siralar — birden fazlaysa | ile)</label>
+            <input type="text" id="editAltSiralar" placeholder="örn: Every morning I drink coffee." />
+          </div>
+        </div>
+
+        <div class="form-grid-2 mt-12">
+          <div class="form-field">
+            <div class="label-row">
+              <label for="editSesKelime">Kelime Ses Dosyası (ses_kelime)</label>
+              <button type="button" id="suggestAudioNamesBtn" class="link-btn">Dosya adını kelimeden öner</button>
+            </div>
+            <input type="text" id="editSesKelime" placeholder="örn: coffee.mp3" />
+          </div>
+          <div class="form-field">
+            <label for="editSesOrnek">Örnek Cümle Ses Dosyası (ses_ornek)</label>
+            <input type="text" id="editSesOrnek" placeholder="örn: coffee_ex.mp3" />
+          </div>
+        </div>
+
+        <div class="modal-footer mt-20">
+          <button type="button" id="cancelModalBtn" class="btn btn-secondary">Vazgeç</button>
+          <button type="submit" id="saveWordBtn" class="btn btn-primary">Kaydet (Yedek Alınır)</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <audio id="sharedAudioPlayer" class="hidden"></audio>
+  <script src="/static/app.js"></script>
+</body>
+</html>

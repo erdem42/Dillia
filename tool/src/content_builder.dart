@@ -20,7 +20,7 @@ const List<String> kWordsCsvHeaders = [
   'ses_ornek',
 ];
 
-const Set<String> kValidGorselTipleri = {'emoji', 'renk', 'yazi'};
+const Set<String> kValidGorselTipleri = {'emoji', 'renk', 'yazi', 'dosya'};
 
 final RegExp _hexColorRegex = RegExp(r'^#[0-9A-Fa-f]{6}$');
 
@@ -160,9 +160,11 @@ List<WordCsvRow> validateWordsCsv({
   }
 
   final header = rows.first.map((h) => h.trim()).toList();
-  if (header.length != kWordsCsvHeaders.length) {
+  final hasAktifColumn =
+      header.length == kWordsCsvHeaders.length + 1 && header.last == 'aktif';
+  if (header.length != kWordsCsvHeaders.length && !hasAktifColumn) {
     throw ContentBuildException([
-      'Başlık sütun sayısı ${kWordsCsvHeaders.length} olmalı, '
+      'Başlık sütun sayısı ${kWordsCsvHeaders.length} (veya +aktif ile ${kWordsCsvHeaders.length + 1}) olmalı, '
           'bulunan: ${header.length} (${header.join(', ')}).',
     ]);
   }
@@ -182,13 +184,15 @@ List<WordCsvRow> validateWordsCsv({
   final errors = <String>[];
   final seenIds = <String>{};
   final result = <WordCsvRow>[];
+  final expectedColCount =
+      hasAktifColumn ? kWordsCsvHeaders.length + 1 : kWordsCsvHeaders.length;
 
   for (var r = 1; r < rows.length; r++) {
     final lineNo = r + 1;
     final cols = rows[r];
-    if (cols.length != kWordsCsvHeaders.length) {
+    if (cols.length != expectedColCount) {
       errors.add(
-        'Satır $lineNo: ${kWordsCsvHeaders.length} sütun bekleniyor, '
+        'Satır $lineNo: $expectedColCount sütun bekleniyor, '
         '${cols.length} bulundu.',
       );
       continue;
@@ -198,6 +202,12 @@ List<WordCsvRow> validateWordsCsv({
     String? getNullable(int i) {
       final v = cols[i].trim();
       return v.isEmpty ? null : v;
+    }
+
+    if (hasAktifColumn && getCol(14) == '0') {
+      final passiveId = getCol(0);
+      if (passiveId.isNotEmpty) seenIds.add(passiveId);
+      continue;
     }
 
     final id = getCol(0);

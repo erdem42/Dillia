@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -12,23 +11,19 @@ import '../../core/theme/app_theme.dart';
 import '../../l10n/app_localizations.dart';
 import 'pronunciation_player.dart';
 
-/// Tek bir kelimenin 1:1 eşit oranlı, aralarında boşluk bulunmayan görsel + 3B
-/// dönen kelime flash kartı yüzeyi.
-/// Hem bağımsız [FlashcardScreen] içinde hem de ilk öğrenme oturumunun
-/// başındaki flash kart turunda kullanılır.
+/// Tek yüzlü (arkaya çevrilmeyen) flaş kart yüzeyi:
+/// - Üstte görsel (varsa)
+/// - Altta İngilizce kelime, Türkçe anlamı, örnek cümle ve örnek cümlenin anlamı
+/// - Karta dokunulduğunda (`onTap`) sola doğru kayarak bir sonraki karta geçer.
 class FlashcardSurface extends StatelessWidget {
   const FlashcardSurface({
     super.key,
     required this.word,
-    required this.isFlipped,
     required this.onTap,
-    this.flipKey,
   });
 
   final ContentWord word;
-  final bool isFlipped;
   final VoidCallback onTap;
-  final Key? flipKey;
 
   bool get _hasValidVisual {
     final tip = word.gorselTip;
@@ -45,6 +40,8 @@ class FlashcardSurface extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final hasVisual = _hasValidVisual;
+    final hasExample =
+        word.ornekEn != null && word.ornekEn!.trim().isNotEmpty;
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -60,7 +57,6 @@ class FlashcardSurface extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Görsel alanı ve kelime alanı birebir aynı oranda (1:1) ve arada boşluk yok.
               if (hasVisual)
                 Expanded(
                   flex: 1,
@@ -72,15 +68,89 @@ class FlashcardSurface extends StatelessWidget {
                 ),
               Expanded(
                 flex: 1,
-                child: _CardFlipHalf(
-                  key: flipKey,
-                  isFlipped: isFlipped,
-                  hasTopNeighbor: hasVisual,
-                  front: _CardFrontContent(
-                    englishWord: word.en,
-                    tapHint: l10n.flashcardTapToFlip,
+                child: DecoratedBox(
+                  key: const Key('flashcard_word_half'),
+                  decoration: BoxDecoration(
+                    color: AppColors.card,
+                    border: hasVisual
+                        ? Border(top: BorderSide(color: AppColors.divider))
+                        : null,
                   ),
-                  back: _CardBackContent(word: word),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 14,
+                    ),
+                    child: Center(
+                      child: SingleChildScrollView(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              word.en,
+                              key: const Key('flashcard_front_word'),
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .headlineMedium
+                                  ?.copyWith(fontWeight: FontWeight.w800),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              word.tr,
+                              key: const Key('flashcard_front_meaning'),
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .titleLarge
+                                  ?.copyWith(
+                                    color: AppColors.accentLight,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                            ),
+                            if (hasExample) ...[
+                              const SizedBox(height: 12),
+                              Divider(height: 1, color: AppColors.divider),
+                              const SizedBox(height: 10),
+                              Text(
+                                word.ornekEn!,
+                                key: const Key('flashcard_front_example_en'),
+                                textAlign: TextAlign.center,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodyLarge
+                                    ?.copyWith(fontWeight: FontWeight.w600),
+                              ),
+                              if (word.ornekTr != null &&
+                                  word.ornekTr!.trim().isNotEmpty) ...[
+                                const SizedBox(height: 4),
+                                Text(
+                                  word.ornekTr!,
+                                  key: const Key('flashcard_front_example_tr'),
+                                  textAlign: TextAlign.center,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .bodyMedium
+                                      ?.copyWith(
+                                        color: AppColors.textSecondary,
+                                      ),
+                                ),
+                              ],
+                            ],
+                            const SizedBox(height: 10),
+                            Text(
+                              l10n.flashcardTapForNextHint,
+                              style: TextStyle(
+                                color: AppColors.textSecondary
+                                    .withValues(alpha: 0.75),
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ],
@@ -91,10 +161,310 @@ class FlashcardSurface extends StatelessWidget {
   }
 }
 
-/// Flash kart ekranı (spec bölüm 3 & 18).
-/// - Görsel ve kelime kartı alanları 1:1 eşit orandadır, aralarında boşluk yoktur.
-/// - Karta dokununca kelime alanı gerçek 3B kart çevirme (Y ekseninde 180°) ile arkasına döner.
-class FlashcardScreen extends ConsumerStatefulWidget {
+/// Hem bağımsız [FlashcardScreen] hem de ilk öğrenme oturumu içinde kullanılan
+/// ortak Reels tarzı sonsuz döngü + Sunum modu + gösterme süresi Progress bar bileşeni.
+class ReelsFlashcardDeck extends ConsumerStatefulWidget {
+  const ReelsFlashcardDeck({
+    super.key,
+    required this.words,
+    this.initialIndex = 0,
+    required this.finishButtonLabel,
+    required this.onFinish,
+    this.onIndexChanged,
+    this.presentationDuration = const Duration(seconds: 4),
+    this.cardTransitionDuration = const Duration(milliseconds: 680),
+  });
+
+  final List<ContentWord> words;
+  final int initialIndex;
+  final String finishButtonLabel;
+  final VoidCallback onFinish;
+  final ValueChanged<int>? onIndexChanged;
+  final Duration presentationDuration;
+  final Duration cardTransitionDuration;
+
+  @override
+  ConsumerState<ReelsFlashcardDeck> createState() => _ReelsFlashcardDeckState();
+}
+
+class _ReelsFlashcardDeckState extends ConsumerState<ReelsFlashcardDeck>
+    with SingleTickerProviderStateMixin {
+  static const int _kLoopSeedMultiplier = 1000;
+
+  late final PageController _pageController;
+  late final AnimationController _presentationController;
+  late int _virtualPage;
+  bool _presentationActive = false;
+  final Set<String> _audioUnavailableWordIds = {};
+
+  int get _realIndex => _virtualPage % widget.words.length;
+  ContentWord get _activeWord => widget.words[_realIndex];
+
+  @override
+  void initState() {
+    super.initState();
+    final safeInit = widget.initialIndex.clamp(0, widget.words.length - 1);
+    _virtualPage =
+        (widget.words.length * _kLoopSeedMultiplier) + safeInit;
+    _pageController = PageController(initialPage: _virtualPage);
+    _presentationController = AnimationController(
+      vsync: this,
+      duration: widget.presentationDuration,
+    )..addStatusListener((status) {
+        if (status == AnimationStatus.completed &&
+            _presentationActive &&
+            mounted) {
+          _advanceToNextCard();
+        }
+      });
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _playWordAudio(_activeWord);
+    });
+  }
+
+  @override
+  void dispose() {
+    _presentationController.dispose();
+    _pageController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _playWordAudio(ContentWord word) async {
+    final soundOn = ref.read(soundEnabledProvider).asData?.value ?? true;
+    if (!soundOn) return;
+    final updater = ref.read(contentUpdaterProvider);
+    if (updater != null && !updater.isWordMediaReady(word.id)) {
+      final redownloaded = await updater.ensureWordPackageDownloaded(word.id);
+      if (!redownloaded) {
+        if (mounted) {
+          setState(() => _audioUnavailableWordIds.add(word.id));
+        }
+        return;
+      }
+    }
+    if (!mounted) return;
+    await ref.read(pronunciationPlayerProvider).playWord(word);
+  }
+
+  void _restartPresentationTimerIfActive() {
+    if (_presentationActive) {
+      _presentationController.forward(from: 0.0);
+    } else {
+      _presentationController.reset();
+    }
+  }
+
+  void _togglePresentationMode() {
+    setState(() {
+      _presentationActive = !_presentationActive;
+      if (_presentationActive) {
+        _presentationController.forward(from: 0.0);
+      } else {
+        _presentationController.stop();
+        _presentationController.reset();
+      }
+    });
+  }
+
+  void _advanceToNextCard() {
+    final nextVirtual = _virtualPage + 1;
+    if (_pageController.hasClients) {
+      _pageController.animateToPage(
+        nextVirtual,
+        duration: widget.cardTransitionDuration,
+        curve: Curves.easeInOutCubic,
+      );
+    } else {
+      setState(() => _virtualPage = nextVirtual);
+      widget.onIndexChanged?.call(_realIndex);
+      _playWordAudio(_activeWord);
+      _restartPresentationTimerIfActive();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final soundEnabled =
+        ref.watch(soundEnabledProvider).asData?.value ?? true;
+    final activeWord = _activeWord;
+    final listenEnabled =
+        soundEnabled && !_audioUnavailableWordIds.contains(activeWord.id);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Üst gösterme süresi Progress bar + kaçıncı kelime olduğu + Sunum butonu
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              AnimatedBuilder(
+                animation: _presentationController,
+                builder: (context, _) {
+                  return ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: LinearProgressIndicator(
+                      key: const Key('flashcard_duration_progress_bar'),
+                      value: _presentationActive
+                          ? _presentationController.value
+                          : 0.0,
+                      minHeight: 5,
+                      backgroundColor:
+                          AppColors.divider.withValues(alpha: 0.45),
+                      color: AppColors.accent,
+                    ),
+                  );
+                },
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.card,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: AppColors.divider),
+                    ),
+                    child: Text(
+                      '${_realIndex + 1} / ${widget.words.length}',
+                      key: const Key('flashcard_word_index_badge'),
+                      style: TextStyle(
+                        color: AppColors.textPrimary,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 13,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                  const Spacer(),
+                  OutlinedButton.icon(
+                    key: const Key('flashcard_presentation_toggle'),
+                    onPressed: _togglePresentationMode,
+                    style: OutlinedButton.styleFrom(
+                      backgroundColor: _presentationActive
+                          ? AppColors.accent.withValues(alpha: 0.16)
+                          : Colors.transparent,
+                      foregroundColor: _presentationActive
+                          ? AppColors.accentLight
+                          : AppColors.textSecondary,
+                      side: BorderSide(
+                        color: _presentationActive
+                            ? AppColors.accent
+                            : AppColors.divider,
+                      ),
+                      minimumSize: const Size(96, 36),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    icon: Icon(
+                      _presentationActive
+                          ? Icons.pause_circle_outline
+                          : Icons.slideshow_rounded,
+                      size: 17,
+                    ),
+                    label: Text(
+                      _presentationActive
+                          ? l10n.flashcardPresentationActive
+                          : l10n.flashcardPresentationMode,
+                      style: const TextStyle(fontSize: 12.5),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+
+        // Sonsuz döngülü yatay PageView (dokunarak veya sola kaydırarak yavaşça geçer)
+        Expanded(
+          child: PageView.builder(
+            key: const Key('flashcard_page_view'),
+            controller: _pageController,
+            scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(
+              parent: _SlowFlashcardPageScrollPhysics(),
+            ),
+            onPageChanged: (vPage) {
+              setState(() => _virtualPage = vPage);
+              widget.onIndexChanged?.call(_realIndex);
+              _playWordAudio(_activeWord);
+              _restartPresentationTimerIfActive();
+            },
+            itemBuilder: (context, vPage) {
+              final idx = vPage % widget.words.length;
+              final word = widget.words[idx];
+              return Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 4,
+                ),
+                child: FlashcardSurface(
+                  key: vPage == _virtualPage
+                      ? const Key('flashcard_card')
+                      : ValueKey('flashcard_card_$vPage'),
+                  word: word,
+                  onTap: _advanceToNextCard,
+                ),
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: 12),
+
+        // Alt kontroller: Dinle + İstediği zaman Öğrenmeyi bitir
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: Row(
+            children: [
+              if (soundEnabled) ...[
+                SizedBox(
+                  height: 54,
+                  child: OutlinedButton.icon(
+                    key: const Key('flashcard_listen_button'),
+                    onPressed: listenEnabled
+                        ? () => _playWordAudio(activeWord)
+                        : null,
+                    icon: const Icon(Icons.volume_up_outlined, size: 20),
+                    label: Text(l10n.flashcardListen),
+                  ),
+                ),
+                const SizedBox(width: 12),
+              ],
+              Expanded(
+                child: SizedBox(
+                  height: 54,
+                  child: FilledButton(
+                    key: const Key('flashcard_done_button'),
+                    onPressed: widget.onFinish,
+                    child: Text(widget.finishButtonLabel),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Bağımsız Flash kart ekranı:
+/// - Sadece ön yüz, açılışta kelime sesi, Reels tarzı dokunarak geçiş,
+///   sonsuz döngü, kaçıncı kelime göstergesi, Sunum butonu ve süre Progress bar.
+class FlashcardScreen extends StatelessWidget {
   const FlashcardScreen({
     super.key,
     required this.word,
@@ -107,79 +477,21 @@ class FlashcardScreen extends ConsumerStatefulWidget {
   final int initialIndex;
 
   @override
-  ConsumerState<FlashcardScreen> createState() => _FlashcardScreenState();
-}
-
-class _FlashcardScreenState extends ConsumerState<FlashcardScreen> {
-  late final List<ContentWord> _deck;
-  late final PageController _pageController;
-  late int _currentIndex;
-  final Set<int> _flippedIndices = {};
-  final Set<String> _audioUnavailableWordIds = {};
-
-  @override
-  void initState() {
-    super.initState();
-    _deck = (widget.words != null && widget.words!.isNotEmpty)
-        ? widget.words!
-        : [widget.word];
-    _currentIndex = widget.initialIndex.clamp(0, _deck.length - 1);
-    _pageController = PageController(
-      initialPage: _currentIndex,
-      viewportFraction: _deck.length > 1 ? 0.92 : 1.0,
-    );
-  }
-
-  @override
-  void dispose() {
-    _pageController.dispose();
-    super.dispose();
-  }
-
-  void _toggleFlip(int index) {
-    setState(() {
-      if (!_flippedIndices.remove(index)) {
-        _flippedIndices.add(index);
-      }
-    });
-  }
-
-  Future<void> _handleListen(ContentWord activeWord) async {
-    final soundOn = ref.read(soundEnabledProvider).asData?.value ?? true;
-    if (!soundOn) return;
-    final updater = ref.read(contentUpdaterProvider);
-    if (updater != null && !updater.isWordMediaReady(activeWord.id)) {
-      final redownloaded =
-          await updater.ensureWordPackageDownloaded(activeWord.id);
-      if (!redownloaded) {
-        if (mounted) {
-          setState(() => _audioUnavailableWordIds.add(activeWord.id));
-        }
-        return;
-      }
-    }
-    await ref.read(pronunciationPlayerProvider).playWord(activeWord);
-  }
-
-  @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final activeWord = _deck[_currentIndex];
-    final soundEnabled =
-        ref.watch(soundEnabledProvider).asData?.value ?? true;
-    final listenEnabled =
-        soundEnabled && !_audioUnavailableWordIds.contains(activeWord.id);
+    final deck =
+        (words != null && words!.isNotEmpty) ? words! : <ContentWord>[word];
 
     return Scaffold(
       key: const Key('screen_flashcard'),
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(0, 12, 0, 20),
+          padding: const EdgeInsets.fromLTRB(0, 8, 0, 18),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
                 child: Row(
                   children: [
                     IconButton(
@@ -190,80 +502,15 @@ class _FlashcardScreenState extends ConsumerState<FlashcardScreen> {
                         color: AppColors.textPrimary,
                       ),
                     ),
-                    const Spacer(),
-                    if (_deck.length > 1)
-                      Text(
-                        '${_currentIndex + 1} / ${_deck.length}',
-                        style: TextStyle(
-                          color: AppColors.textSecondary,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
                   ],
                 ),
               ),
-              const SizedBox(height: 8),
               Expanded(
-                child: PageView.builder(
-                  key: const Key('flashcard_page_view'),
-                  controller: _pageController,
-                  physics: const BouncingScrollPhysics(
-                    parent: PageScrollPhysics(),
-                  ),
-                  itemCount: _deck.length,
-                  onPageChanged: (index) =>
-                      setState(() => _currentIndex = index),
-                  itemBuilder: (context, index) {
-                    final word = _deck[index];
-                    final isFlipped = _flippedIndices.contains(index);
-
-                    return Padding(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: _deck.length > 1 ? 8 : 20,
-                      ),
-                      child: FlashcardSurface(
-                        key: index == _currentIndex
-                            ? const Key('flashcard_card')
-                            : Key('flashcard_card_$index'),
-                        flipKey: ValueKey('flip_face_$index'),
-                        word: word,
-                        isFlipped: isFlipped,
-                        onTap: () => _toggleFlip(index),
-                      ),
-                    );
-                  },
-                ),
-              ),
-              const SizedBox(height: 16),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Row(
-                  children: [
-                    if (soundEnabled) ...[
-                      Expanded(
-                        child: SizedBox(
-                          height: 56,
-                          child: OutlinedButton.icon(
-                            key: const Key('flashcard_listen_button'),
-                            onPressed: listenEnabled
-                                ? () => _handleListen(activeWord)
-                                : null,
-                            icon:
-                                const Icon(Icons.volume_up_outlined, size: 20),
-                            label: Text(l10n.flashcardListen),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                    ],
-                    Expanded(
-                      child: FilledButton(
-                        key: const Key('flashcard_done_button'),
-                        onPressed: () => Navigator.of(context).pop(),
-                        child: Text(l10n.flashcardDone),
-                      ),
-                    ),
-                  ],
+                child: ReelsFlashcardDeck(
+                  words: deck,
+                  initialIndex: initialIndex,
+                  finishButtonLabel: l10n.flashcardFinishLearning,
+                  onFinish: () => Navigator.of(context).pop(),
                 ),
               ),
             ],
@@ -349,163 +596,18 @@ class _VisualHalf extends StatelessWidget {
   }
 }
 
-class _CardFrontContent extends StatelessWidget {
-  const _CardFrontContent({
-    required this.englishWord,
-    required this.tapHint,
-  });
-
-  final String englishWord;
-  final String tapHint;
+class _SlowFlashcardPageScrollPhysics extends PageScrollPhysics {
+  const _SlowFlashcardPageScrollPhysics({super.parent});
 
   @override
-  Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          englishWord,
-          key: const Key('flashcard_front_word'),
-          textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.displaySmall?.copyWith(
-                fontWeight: FontWeight.w800,
-              ),
-        ),
-        const SizedBox(height: 12),
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.sync,
-              size: 16,
-              color: AppColors.textSecondary,
-            ),
-            const SizedBox(width: 6),
-            Text(
-              tapHint,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: AppColors.textSecondary,
-                  ),
-            ),
-          ],
-        ),
-      ],
-    );
+  _SlowFlashcardPageScrollPhysics applyTo(ScrollPhysics? ancestor) {
+    return _SlowFlashcardPageScrollPhysics(parent: buildParent(ancestor));
   }
-}
-
-class _CardBackContent extends StatelessWidget {
-  const _CardBackContent({required this.word});
-
-  final ContentWord word;
 
   @override
-  Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          word.tr,
-          key: const Key('flashcard_back_meaning'),
-          textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.displaySmall?.copyWith(
-                fontWeight: FontWeight.w800,
-              ),
-        ),
-        if (word.ornekEn != null) ...[
-          const SizedBox(height: 14),
-          Divider(height: 1, color: AppColors.divider),
-          const SizedBox(height: 12),
-          Text(
-            word.ornekEn!,
-            key: const Key('flashcard_back_example_en'),
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
-          ),
-          if (word.ornekTr != null) ...[
-            const SizedBox(height: 5),
-            Text(
-              word.ornekTr!,
-              key: const Key('flashcard_back_example_tr'),
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: AppColors.textSecondary,
-                  ),
-            ),
-          ],
-        ],
-      ],
-    );
-  }
-}
-
-/// Kelime alanını kaydırmadan, gerçek bir fiziksel kart çevrilir gibi
-/// 3B perspektifle Y ekseninde 180° döndüren alt yarı bileşeni (boşluksuz bitişik).
-class _CardFlipHalf extends StatelessWidget {
-  const _CardFlipHalf({
-    super.key,
-    required this.isFlipped,
-    required this.hasTopNeighbor,
-    required this.front,
-    required this.back,
-  });
-
-  final bool isFlipped;
-  final bool hasTopNeighbor;
-  final Widget front;
-  final Widget back;
-
-  @override
-  Widget build(BuildContext context) {
-    return TweenAnimationBuilder<double>(
-      key: const Key('flashcard_3d_flip'),
-      tween: Tween<double>(end: isFlipped ? math.pi : 0.0),
-      duration: const Duration(milliseconds: 440),
-      curve: Curves.easeInOutCubic,
-      builder: (context, angle, _) {
-        final showBack = angle > (math.pi / 2);
-        final transform = Matrix4.identity()
-          ..setEntry(3, 2, 0.0014)
-          ..rotateY(angle);
-
-        return Transform(
-          alignment: Alignment.center,
-          transform: transform,
-          child: DecoratedBox(
-            key: const Key('flashcard_word_half'),
-            decoration: BoxDecoration(
-              color: showBack
-                  ? AppColors.accent.withValues(alpha: 0.08)
-                  : AppColors.card,
-              border: hasTopNeighbor
-                  ? Border(
-                      top: BorderSide(
-                        color: showBack
-                            ? AppColors.accent.withValues(alpha: 0.45)
-                            : AppColors.divider,
-                      ),
-                    )
-                  : null,
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-              child: Center(
-                child: SingleChildScrollView(
-                  child: showBack
-                      ? Transform(
-                          alignment: Alignment.center,
-                          transform: Matrix4.identity()..rotateY(math.pi),
-                          child: back,
-                        )
-                      : front,
-                ),
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
+  SpringDescription get spring => SpringDescription.withDampingRatio(
+        mass: 1.35,
+        stiffness: 85.0,
+        ratio: 1.0,
+      );
 }

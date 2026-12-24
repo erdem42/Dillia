@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:dillia/core/config/app_config.dart';
 import 'package:dillia/core/database/user_database.dart';
+import 'package:dillia/core/entitlements/entitlements.dart';
 import 'package:dillia/core/learning/first_learning_session.dart';
 import 'package:dillia/core/quota/quota_repository.dart';
 import 'package:dillia/core/repositories/first_learning_repository.dart';
@@ -22,22 +23,29 @@ void main() {
   group('Grup bolme ve sabit tur sirasi (P10)', () {
     test('Premium grup bolme: 12=5+7, 14=5+9, 15=5+5+5; ucretsiz hakka gore',
         () {
-      List<int> sizes(int total, {required bool isPremium, int freeQuota = 5}) {
+      List<int> sizes(
+        int total, {
+        required Entitlements entitlements,
+        int? freeQuotaOverride,
+      }) {
         final list = List.generate(total, (i) => 'w$i');
         return splitIntoLearningGroups(
           list,
-          isPremium: isPremium,
-          freeQuota: freeQuota,
+          entitlements: entitlements,
+          freeQuotaOverride: freeQuotaOverride,
           config: config,
         ).map((g) => g.length).toList();
       }
 
-      expect(sizes(12, isPremium: true), [5, 7]);
-      expect(sizes(14, isPremium: true), [5, 9]);
-      expect(sizes(15, isPremium: true), [5, 5, 5]);
-      expect(sizes(9, isPremium: true), [9]);
-      expect(sizes(12, isPremium: false, freeQuota: 5), [5]);
-      expect(sizes(12, isPremium: false, freeQuota: 10), [10]);
+      expect(sizes(12, entitlements: Entitlements.premium), [5, 7]);
+      expect(sizes(14, entitlements: Entitlements.premium), [5, 9]);
+      expect(sizes(15, entitlements: Entitlements.premium), [5, 5, 5]);
+      expect(sizes(9, entitlements: Entitlements.premium), [9]);
+      expect(sizes(12, entitlements: Entitlements.free), [5]);
+      expect(
+        sizes(12, entitlements: Entitlements.free, freeQuotaOverride: 10),
+        [10],
+      );
     });
 
     test('Tur 1 yanlis cevaplanan kelime tur sonunda bir kez daha sorulur', () {
@@ -125,7 +133,7 @@ void main() {
 
       final quota = await quotaRepo.loadTodayStatus(
         nowLocal: now,
-        isPremium: false,
+        entitlements: Entitlements.free,
       );
       expect(quota.remaining, 0);
     });
@@ -153,7 +161,7 @@ void main() {
       expect(await reviewRepo.getAllEvents(), isEmpty);
       final quota = await quotaRepo.loadTodayStatus(
         nowLocal: now,
-        isPremium: false,
+        entitlements: Entitlements.free,
       );
       expect(quota.remaining, 5);
     });
@@ -180,7 +188,7 @@ void main() {
 
       final quota = await quotaRepo.loadTodayStatus(
         nowLocal: now,
-        isPremium: false,
+        entitlements: Entitlements.free,
       );
       expect(quota.remaining, 5);
     });

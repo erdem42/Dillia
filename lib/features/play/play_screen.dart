@@ -16,6 +16,7 @@ import '../../l10n/app_localizations.dart';
 import '../exercises/matching_screen.dart';
 import '../exercises/speak_screen.dart';
 import '../exercises/speech_service.dart';
+import '../first_learning/first_learning_session_screen.dart';
 import '../word_selection/pronunciation_player.dart';
 import 'zipla_kelime_game_screen.dart';
 
@@ -522,15 +523,12 @@ class _PlayScreenState extends ConsumerState<PlayScreen> {
   }
 }
 
-final _learnedEventsProvider = FutureProvider((ref) async {
-  final events = await ref.watch(reviewRepositoryProvider).getAllEvents();
-  return events
-      .where((e) => e.tur == ReviewEventType.ilkOgrenmeTamam.value)
-      .toList();
+final _learnedEventsProvider = StreamProvider((ref) {
+  return ref.watch(reviewRepositoryProvider).watchLearnedEvents();
 });
 
-final _activeOwnWordRowsProvider = FutureProvider((ref) async {
-  return ref.watch(userWordsRepositoryProvider).getAllActiveWords();
+final _activeOwnWordRowsProvider = StreamProvider((ref) {
+  return ref.watch(userWordsRepositoryProvider).watchAllActiveWords();
 });
 
 class _TwoSegmentTab extends StatelessWidget {
@@ -804,6 +802,9 @@ class _SpeakPlaySessionPageState extends State<_SpeakPlaySessionPage> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final word = widget.words[_index];
+    final ratio = widget.words.isNotEmpty
+        ? ((_index + 1) / widget.words.length).clamp(0.0, 1.0)
+        : 1.0;
     return Scaffold(
       appBar: AppBar(
         title: Text(
@@ -811,76 +812,87 @@ class _SpeakPlaySessionPageState extends State<_SpeakPlaySessionPage> {
         ),
       ),
       body: SafeArea(
-        child: PhotoSlideSwitcher(
-          child: KeyedSubtree(
-            key: ValueKey('play_speak_${word.id}_$_index'),
-            child: SpeakExercise(
-              promptText: word.en,
-              onCompleted: _next,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: LinearProgressIndicator(
+                  value: ratio,
+                  minHeight: 6,
+                  backgroundColor: AppColors.card,
+                  color: AppColors.accent,
+                ),
+              ),
             ),
-          ),
+            Expanded(
+              child: PhotoSlideSwitcher(
+                child: KeyedSubtree(
+                  key: ValueKey('play_speak_${word.id}_$_index'),
+                  child: SpeakExercise(
+                    promptText: word.en,
+                    onCompleted: _next,
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-class _ExamplesPlayPage extends ConsumerWidget {
+class _ExamplesPlayPage extends StatefulWidget {
   const _ExamplesPlayPage({required this.words, required this.onDone});
 
   final List<ContentWord> words;
   final VoidCallback onDone;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = AppLocalizations.of(context);
-    final soundOn = ref.watch(soundEnabledProvider).asData?.value ?? true;
-    return Scaffold(
-      appBar: AppBar(title: Text(l10n.sessionExamplesTitle)),
-      body: ListView.separated(
-        padding: const EdgeInsets.all(20),
-        itemCount: words.length + 1,
-        separatorBuilder: (_, _) => const SizedBox(height: 12),
-        itemBuilder: (context, index) {
-          if (index == words.length) {
-            return FilledButton(
-              onPressed: onDone,
-              child: Text(l10n.sessionSummaryFinish),
-            );
-          }
-          final w = words[index];
-          final hasExample =
-              w.ornekEn != null && w.ornekEn!.trim().isNotEmpty;
-          final sentence = hasExample ? w.ornekEn! : w.en;
-          final meaning =
-              (w.ornekTr != null && w.ornekTr!.trim().isNotEmpty)
-                  ? w.ornekTr!
-                  : w.tr;
-          void playAudio() {
-            if (!soundOn) return;
-            ref.read(pronunciationPlayerProvider).playSentence(w);
-          }
+  State<_ExamplesPlayPage> createState() => _ExamplesPlayPageState();
+}
 
-          return Card(
-            child: ListTile(
-              onTap: soundOn ? playAudio : null,
-              title: Text(
-                sentence,
-                style: const TextStyle(fontWeight: FontWeight.w700),
+class _ExamplesPlayPageState extends State<_ExamplesPlayPage> {
+  int _index = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final ratio = widget.words.isNotEmpty
+        ? ((_index + 1) / widget.words.length).clamp(0.0, 1.0)
+        : 1.0;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(
+          '${l10n.sessionExamplesTitle} · ${_index + 1} / ${widget.words.length}',
+        ),
+      ),
+      body: SafeArea(
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: LinearProgressIndicator(
+                  value: ratio,
+                  minHeight: 6,
+                  backgroundColor: AppColors.card,
+                  color: AppColors.accent,
+                ),
               ),
-              subtitle: Text(meaning),
-              trailing: soundOn
-                  ? IconButton(
-                      icon: Icon(
-                        Icons.volume_up_outlined,
-                        color: AppColors.accentLight,
-                      ),
-                      onPressed: playAudio,
-                    )
-                  : null,
             ),
-          );
-        },
+            Expanded(
+              child: SwipeableExampleReviewCarousel(
+                words: widget.words,
+                onPageChanged: (idx) => setState(() => _index = idx),
+                onFinished: widget.onDone,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

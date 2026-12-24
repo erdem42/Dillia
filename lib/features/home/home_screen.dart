@@ -1,13 +1,16 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/auth/account_session_controller.dart';
-import '../../core/config/app_config_provider.dart';
 import '../../core/database/content_database.dart';
 import '../../core/database/database_providers.dart';
+import '../../core/database/user_database.dart';
+import '../../core/entitlements/entitlements_provider.dart';
 import '../../core/learning/first_learning_session.dart';
 import '../../core/learning/review_session.dart';
 import '../../core/navigation/navigation_providers.dart';
+import '../../core/quota/local_day.dart';
 import '../../core/repositories/review_repository.dart';
 import '../../core/repositories/user_words_repository.dart';
 import '../../core/theme/app_colors.dart';
@@ -15,37 +18,80 @@ import '../../l10n/app_localizations.dart';
 import '../first_learning/first_learning_session_screen.dart';
 import '../lists/list_detail_screen.dart';
 import '../lists/system_words_list_screen.dart';
+import '../monetization/monetization_navigation.dart';
 import '../onboarding/onboarding_flow_screen.dart';
+import '../play/play_screen.dart';
 import '../profile/profile_screen.dart';
 import '../review/review_session_screen.dart';
+import '../word_selection/flashcard_screen.dart';
+import '../word_selection/pronunciation_player.dart';
 import '../word_selection/word_selection_screen.dart';
 
 final _inProgressFirstLearningProvider =
-    FutureProvider<FirstLearningProgress?>(
-  (ref) => ref.watch(firstLearningRepositoryProvider).loadInProgress(),
+    StreamProvider<FirstLearningProgress?>(
+  (ref) => ref.watch(firstLearningRepositoryProvider).watchInProgress(),
 );
 
-final _inProgressReviewProvider = FutureProvider<ReviewSessionState?>(
-  (ref) => ref.watch(reviewSessionRepositoryProvider).loadInProgress(),
+final _inProgressReviewProvider = StreamProvider<ReviewSessionState?>(
+  (ref) => ref.watch(reviewSessionRepositoryProvider).watchInProgress(),
 );
 
-final _showBackupCardProvider = FutureProvider<bool>((ref) async {
+final _showBackupCardProvider = StreamProvider<bool>((ref) {
   final uid = ref.watch(activeAccountUidProvider);
-  final stats = await ref.watch(homeDashboardStatsProvider.future);
-  return ref.watch(settingsRepositoryProvider).shouldShowBackupCard(
+  final totalLearned =
+      ref.watch(homeDashboardStatsProvider).asData?.value.totalLearnedWords ??
+          0;
+  return ref.watch(settingsRepositoryProvider).watchShouldShowBackupCard(
         isSignedIn: uid != null,
-        totalLearnedWords: stats.totalLearnedWords,
+        totalLearnedWords: totalLearned,
       );
 });
 
-/// Ana sayfa (çizim: ekran çizimleri MVP, sayfa 1, 30 & 47).
-class HomeScreen extends ConsumerWidget {
+final _homeLearnedEventsProvider = StreamProvider<List<TekrarOlayiRow>>(
+  (ref) => ref.watch(reviewRepositoryProvider).watchLearnedEvents(),
+);
+
+final _homeActiveOwnWordsProvider = StreamProvider<List<UserWordRow>>(
+  (ref) => ref.watch(userWordsRepositoryProvider).watchAllActiveWords(),
+);
+
+enum _LearnedWordsPeriod { today, yesterday, all, customDay }
+
+/// Sade, modern ve ticari UX odaklı Ana Sayfa:
+/// - Üstte marka başlığı, kompakt günlük hak kapsülü ve profil ikonu
+/// - Tek bir birleşik Ana Öğrenme (Hero) kartı: Sistem kelimeleri ilerlemesi +
+///   birincil "Yeni kelimeler" CTA'sı ve akıllı "Tekrar" aksiyonu
+/// - Kompakt, bütünleşik "Kendi kelimelerim" kartı ve "Dizi paketleri" satırı
+/// - Alt kısımda segment kontrollü, sadeleştirilmiş "Öğrenilen kelimeler" özeti
+class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
 
-  Future<List<ContentWord>> _loadWordsForSource(
-    WidgetRef ref,
-    WordSource kaynak,
-  ) async {
+  @override
+  ConsumerState<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends ConsumerState<HomeScreen> {
+  static const int _kCollapsedLearnedLimit = 5;
+
+  _LearnedWordsPeriod _learnedPeriod = _LearnedWordsPeriod.today;
+  String? _customLearnedDayIso;
+  bool _learnedExpanded = false;
+
+  void _clearAnyStrayFocus() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    SystemChannels.textInput.invokeMethod<void>('TextInput.hide');
+  }
+
+  Future<T?> _pushClean<T>(Widget page) async {
+    _clearAnyStrayFocus();
+    final result = await Navigator.of(context).push<T>(
+      MaterialPageRoute<T>(builder: (_) => page),
+    );
+    if (mounted) _clearAnyStrayFocus();
+    return result;
+  }
+
+  Future<List<ContentWord>> _loadWordsForSource(WordSource kaynak) async {
     if (kaynak == WordSource.sistem) {
       return ref.read(contentRepositoryProvider).getAllWords();
     }
@@ -54,37 +100,154 @@ class HomeScreen extends ConsumerWidget {
     return userWords.map(UserWordsRepository.toExerciseWord).toList();
   }
 
-  Future<void> _handleOwnWordsStart(
-    BuildContext context,
-    WidgetRef ref,
-    int pendingOwnNew,
-  ) async {
-    if (pendingOwnNew <= 0) {
-      ref.read(selectedTabProvider.notifier).select(AppTab.addWord);
-      return;
-    }
-    final lists = await ref.read(userListSummariesProvider.future);
-    if (!context.mounted) return;
-    if (lists.length == 1) {
-      await Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => ListDetailScreen(summary: lists.first),
-        ),
+  Future<void> _handleSystemNewWordsTap() async {
+    _clearAnyStrayFocus();
+    final entitlements = ref.read(entitlementsProvider);
+    final quota = await ref.read(quotaRepositoryProvider).loadTodayStatus(
+          nowLocal: DateTime.now(),
+          entitlements: entitlements,
+        );
+    if (quota.isDailyNewWordLocked) {
+      if (!mounted) return;
+      final unlocked = await openPaywall(
+        context,
+        dailyLimitReached: entitlements.dailyNewWords,
       );
-      ref
-        ..invalidate(userListSummariesProvider)
-        ..invalidate(homeDashboardStatsProvider);
+      if (mounted) _clearAnyStrayFocus();
+      if (!unlocked || !mounted) return;
+    }
+    if (!mounted) return;
+    await _pushClean<void>(const WordSelectionScreen());
+  }
+
+  Future<void> _handleOwnWordsCardTap() async {
+    _clearAnyStrayFocus();
+    final lists = ref.read(userListSummariesProvider).asData?.value ?? const [];
+    if (lists.length == 1) {
+      await _pushClean<void>(ListDetailScreen(summary: lists.first));
     } else {
       ref.read(selectedTabProvider.notifier).select(AppTab.lists);
     }
   }
 
+  Future<void> _handleOwnWordsActionTap(int pendingOwnNew) async {
+    _clearAnyStrayFocus();
+    if (pendingOwnNew <= 0) {
+      ref.read(selectedTabProvider.notifier).select(AppTab.addWord);
+      return;
+    }
+    final entitlements = ref.read(entitlementsProvider);
+    final quota = await ref.read(quotaRepositoryProvider).loadTodayStatus(
+          nowLocal: DateTime.now(),
+          entitlements: entitlements,
+        );
+    if (quota.isDailyNewWordLocked) {
+      if (!mounted) return;
+      final unlocked = await openPaywall(
+        context,
+        dailyLimitReached: entitlements.dailyNewWords,
+      );
+      if (mounted) _clearAnyStrayFocus();
+      if (!unlocked || !mounted) return;
+    }
+    final lists = ref.read(userListSummariesProvider).asData?.value ??
+        await ref.read(userWordsRepositoryProvider).getListSummaries();
+    if (!mounted) return;
+    if (lists.length == 1) {
+      await _pushClean<void>(ListDetailScreen(summary: lists.first));
+    } else {
+      ref.read(selectedTabProvider.notifier).select(AppTab.lists);
+    }
+  }
+
+  Future<void> _handleStartReview(WordSource kaynak) async {
+    _clearAnyStrayFocus();
+    final words = await _loadWordsForSource(kaynak);
+    final preferredReview = await ref
+        .read(settingsRepositoryProvider)
+        .getPreferredReviewWordsCount();
+    final dueIds = await ref
+        .read(reviewSessionRepositoryProvider)
+        .buildDueSessionWordIds(
+          kaynak: kaynak,
+          nowUtc: DateTime.now().toUtc(),
+          maxWordsLimit: preferredReview,
+        );
+    if (!mounted || dueIds.isEmpty) return;
+    await _pushClean<void>(
+      ReviewSessionScreen(
+        initialState: ReviewSessionState.start(
+          kaynak: kaynak,
+          wordIds: dueIds,
+        ),
+        allWords: words,
+      ),
+    );
+  }
+
+  Future<void> _handleSeriesPacksTap() async {
+    _clearAnyStrayFocus();
+    final l10n = AppLocalizations.of(context);
+    final entitlements = ref.read(entitlementsProvider);
+    if (!entitlements.seriesPacks) {
+      final unlocked = await openPaywall(
+        context,
+        lockedFeatureName: l10n.featureSeriesPacks,
+      );
+      if (mounted) _clearAnyStrayFocus();
+      if (!unlocked || !mounted) return;
+    }
+    if (!mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppColors.card,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(22, 22, 22, 26),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                l10n.seriesPacksTitle,
+                style: const TextStyle(
+                  fontSize: 19,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                l10n.seriesPacksUnlockedBody,
+                style: TextStyle(
+                  color: AppColors.textSecondary,
+                  height: 1.4,
+                ),
+              ),
+              const SizedBox(height: 18),
+              FilledButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: Text(l10n.flashcardDone),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (mounted) _clearAnyStrayFocus();
+  }
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final wordCountAsync = ref.watch(contentWordCountProvider);
     final statsAsync = ref.watch(homeDashboardStatsProvider);
-    final config = ref.watch(appConfigProvider);
+    final entitlements = ref.watch(entitlementsProvider);
+    final quota = ref.watch(dailyQuotaProvider).asData?.value;
+    final soundEnabled =
+        ref.watch(soundEnabledProvider).asData?.value ?? true;
 
     final resumeFirstLearning =
         ref.watch(_inProgressFirstLearningProvider).asData?.value;
@@ -95,50 +258,134 @@ class HomeScreen extends ConsumerWidget {
     final totalSystemWords = wordCountAsync.asData?.value ?? 0;
     final stats = statsAsync.asData?.value;
     final learnedSystem = stats?.learnedSystemCount ?? 0;
+    final learnedOwn = stats?.learnedOwnCount ?? 0;
+    final totalOwn = stats?.totalOwnCount ?? 0;
     final dueSystem = stats?.dueSystemCount ?? 0;
     final dueOwn = stats?.dueOwnCount ?? 0;
     final pendingOwnNew = stats?.pendingOwnNewCount ?? 0;
 
+    final learnedEvents =
+        ref.watch(_homeLearnedEventsProvider).asData?.value ?? const [];
+    final systemWords =
+        ref.watch(contentWordsProvider).asData?.value ?? const [];
+    final activeOwnWords =
+        ref.watch(_homeActiveOwnWordsProvider).asData?.value ?? const [];
+
+    final wordLookup = <String, ContentWord>{
+      for (final w in systemWords) w.id: w,
+      for (final uw in activeOwnWords)
+        uw.id: UserWordsRepository.toExerciseWord(uw),
+    };
+
+    final todayIso = LocalDay.fromDateTime(DateTime.now()).iso;
+    final yesterdayIso = LocalDay.fromDateTime(DateTime.now()).addDays(-1).iso;
+
+    final extraDays = <String>{
+      for (final e in learnedEvents)
+        if (e.yerelGun != todayIso &&
+            e.yerelGun != yesterdayIso &&
+            e.kelimeId != null &&
+            wordLookup.containsKey(e.kelimeId))
+          e.yerelGun,
+    }.toList()
+      ..sort((a, b) => b.compareTo(a));
+
+    final seenLearnedIds = <String>{};
+    final filteredLearnedWords = <ContentWord>[];
+    for (final e in learnedEvents.reversed) {
+      final wid = e.kelimeId;
+      if (wid == null) continue;
+      final matchesPeriod = switch (_learnedPeriod) {
+        _LearnedWordsPeriod.today => e.yerelGun == todayIso,
+        _LearnedWordsPeriod.yesterday => e.yerelGun == yesterdayIso,
+        _LearnedWordsPeriod.all => true,
+        _LearnedWordsPeriod.customDay => e.yerelGun == _customLearnedDayIso,
+      };
+      if (!matchesPeriod) continue;
+      final resolved = wordLookup[wid];
+      if (resolved == null) continue;
+      if (seenLearnedIds.add(wid)) {
+        filteredLearnedWords.add(resolved);
+      }
+    }
+
+    final systemRatio = totalSystemWords > 0
+        ? (learnedSystem / totalSystemWords).clamp(0.0, 1.0)
+        : 0.0;
+    final visibleLearnedCount = _learnedExpanded
+        ? filteredLearnedWords.length.clamp(0, 25)
+        : filteredLearnedWords.length.clamp(0, _kCollapsedLearnedLimit);
+
     return SafeArea(
       key: const Key('screen_home'),
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 32),
         children: [
+          // ÜST BAR: Marka + Kompakt Günlük Hak Kapsülü + Profil
           Row(
             children: [
-              Expanded(
-                child: Text(
-                  l10n.appTitle,
-                  style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                        color: AppColors.accentLight,
-                        fontWeight: FontWeight.w800,
-                      ),
-                ),
+              Text(
+                l10n.appTitle,
+                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                      color: AppColors.textPrimary,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.6,
+                    ),
               ),
+              const Spacer(),
+              if (quota != null) ...[
+                _DailyQuotaPill(
+                  isUnlimited: entitlements.hasUnlimitedDailyNewWords,
+                  remaining: quota.remaining,
+                  label: entitlements.hasUnlimitedDailyNewWords
+                      ? l10n.quotaUnlimited
+                      : '${quota.remaining}',
+                  onTap: (!entitlements.hasUnlimitedDailyNewWords &&
+                          quota.isDailyNewWordLocked)
+                      ? () => openPaywall(
+                            context,
+                            dailyLimitReached: entitlements.dailyNewWords,
+                          )
+                      : null,
+                ),
+                const SizedBox(width: 10),
+              ],
               _ProfileButton(
                 tooltip: l10n.profileButtonTooltip,
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => const ProfileScreen(),
-                  ),
-                ),
+                onPressed: () => _pushClean<void>(const ProfileScreen()),
               ),
             ],
           ),
           const SizedBox(height: 18),
 
-          // Yarıda kalan oturumu kaldığı yerden devam ettirme kartı (P10 & P11)
+          // YARIDA KALAN OTURUM BANNER'I (yalnızca aktif oturum varsa)
           if (resumeFirstLearning != null || resumeReview != null) ...[
-            Card(
+            DecoratedBox(
               key: const Key('home_resume_session_card'),
+              decoration: BoxDecoration(
+                color: AppColors.newWordsSurface,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: AppColors.accent.withValues(alpha: 0.55),
+                  width: 1.2,
+                ),
+              ),
               child: Padding(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
                 child: Row(
                   children: [
-                    Icon(
-                      Icons.play_circle_outline,
-                      color: AppColors.accentLight,
-                      size: 28,
+                    Container(
+                      width: 38,
+                      height: 38,
+                      decoration: BoxDecoration(
+                        color: AppColors.accent.withValues(alpha: 0.16),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        Icons.play_arrow_rounded,
+                        color: AppColors.accentLight,
+                        size: 22,
+                      ),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
@@ -148,53 +395,49 @@ class HomeScreen extends ConsumerWidget {
                             : l10n.resumeReviewTitle,
                         style: const TextStyle(
                           fontWeight: FontWeight.w700,
-                          fontSize: 15,
+                          fontSize: 14.5,
                         ),
                       ),
                     ),
+                    const SizedBox(width: 10),
                     FilledButton(
                       key: const Key('home_resume_session_button'),
                       onPressed: () async {
                         if (resumeFirstLearning != null) {
                           final words = await _loadWordsForSource(
-                            ref,
                             resumeFirstLearning.kaynak,
                           );
-                          if (!context.mounted) return;
-                          await Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => FirstLearningSessionScreen(
-                                initialProgress: resumeFirstLearning,
-                                allWords: words,
-                                kaynak: resumeFirstLearning.kaynak,
-                              ),
+                          if (!mounted) return;
+                          await _pushClean<void>(
+                            FirstLearningSessionScreen(
+                              initialProgress: resumeFirstLearning,
+                              allWords: words,
+                              kaynak: resumeFirstLearning.kaynak,
                             ),
                           );
                         } else if (resumeReview != null) {
                           final words = await _loadWordsForSource(
-                            ref,
                             resumeReview.kaynak,
                           );
-                          if (!context.mounted) return;
-                          await Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => ReviewSessionScreen(
-                                initialState: resumeReview,
-                                allWords: words,
-                              ),
+                          if (!mounted) return;
+                          await _pushClean<void>(
+                            ReviewSessionScreen(
+                              initialState: resumeReview,
+                              allWords: words,
                             ),
                           );
                         }
-                        ref
-                          ..invalidate(_inProgressFirstLearningProvider)
-                          ..invalidate(_inProgressReviewProvider)
-                          ..invalidate(homeDashboardStatsProvider);
                       },
                       style: FilledButton.styleFrom(
-                        overlayColor: Colors.transparent,
-                        splashFactory: NoSplash.splashFactory,
-                        minimumSize: const Size(104, 42),
+                        minimumSize: const Size(98, 40),
                         padding: const EdgeInsets.symmetric(horizontal: 16),
+                        textStyle: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(13),
+                        ),
                       ),
                       child: Text(l10n.sessionResumeButton),
                     ),
@@ -205,19 +448,27 @@ class HomeScreen extends ConsumerWidget {
             const SizedBox(height: 14),
           ],
 
-          // "İlerlemeni yedekle" kartı (çizim sayfa 47: turkuaz çerçeve, yatay satır)
+          // YEDEKLEME HATIRLATMASI (yalnızca koşul sağlandığında)
           if (showBackupCard) ...[
             DecoratedBox(
               key: const Key('home_backup_card'),
               decoration: BoxDecoration(
                 color: AppColors.card,
                 borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: AppColors.accent, width: 1.4),
+                border: Border.all(
+                  color: AppColors.accent.withValues(alpha: 0.45),
+                ),
               ),
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(18, 16, 8, 16),
+                padding: const EdgeInsets.fromLTRB(16, 13, 6, 13),
                 child: Row(
                   children: [
+                    Icon(
+                      Icons.cloud_done_outlined,
+                      size: 22,
+                      color: AppColors.accentLight,
+                    ),
+                    const SizedBox(width: 12),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -225,62 +476,62 @@ class HomeScreen extends ConsumerWidget {
                           Text(
                             l10n.backupCardTitle,
                             style: const TextStyle(
-                              fontSize: 16,
+                              fontSize: 14.5,
                               fontWeight: FontWeight.w700,
                             ),
                           ),
-                          const SizedBox(height: 4),
+                          const SizedBox(height: 2),
                           Text(
                             l10n.backupCardBody,
                             style: TextStyle(
                               color: AppColors.textSecondary,
-                              fontSize: 13,
-                              height: 1.35,
+                              fontSize: 12.5,
+                              height: 1.3,
                             ),
                           ),
                         ],
                       ),
                     ),
-                    const SizedBox(width: 10),
+                    const SizedBox(width: 8),
                     OutlinedButton(
                       key: const Key('home_backup_signup_button'),
-                      onPressed: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (ctx) => OnboardingFlowScreen(
-                            initialMode: OnboardingEntryMode.createAccount,
-                            skipPostAuthOnboarding: true,
-                            onGoogleSignUp: () => ref
-                                .read(accountSessionControllerProvider)
-                                .signUpAndMerge(),
-                            onGoogleSignIn: () => ref
-                                .read(accountSessionControllerProvider)
-                                .signInExistingAndLoad(),
-                            onComplete: () => Navigator.of(ctx).pop(),
-                          ),
+                      onPressed: () => _pushClean<void>(
+                        OnboardingFlowScreen(
+                          initialMode: OnboardingEntryMode.createAccount,
+                          skipPostAuthOnboarding: true,
+                          onGoogleSignUp: () => ref
+                              .read(accountSessionControllerProvider)
+                              .signUpAndMerge(),
+                          onGoogleSignIn: () => ref
+                              .read(accountSessionControllerProvider)
+                              .signInExistingAndLoad(),
+                          onComplete: () => Navigator.of(context).pop(),
                         ),
                       ),
                       style: OutlinedButton.styleFrom(
-                        overlayColor: Colors.transparent,
-                        splashFactory: NoSplash.splashFactory,
-                        minimumSize: const Size(98, 42),
-                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        minimumSize: const Size(88, 38),
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        textStyle: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                        ),
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
+                          borderRadius: BorderRadius.circular(12),
                         ),
                       ),
                       child: Text(l10n.backupCardShortButton),
                     ),
                     IconButton(
                       key: const Key('home_backup_dismiss_button'),
+                      visualDensity: VisualDensity.compact,
                       onPressed: () async {
                         await ref
                             .read(settingsRepositoryProvider)
                             .dismissBackupCard();
-                        ref.invalidate(_showBackupCardProvider);
                       },
                       icon: Icon(
                         Icons.close,
-                        size: 20,
+                        size: 18,
                         color: AppColors.textSecondary,
                       ),
                     ),
@@ -291,431 +542,651 @@ class HomeScreen extends ConsumerWidget {
             const SizedBox(height: 14),
           ],
 
-          // 1. Sistem kelimeleri kartı (çizim sayfa 1 & 30: "0 / 100 öğrenildi" + tıklanabilir)
-          Card(
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              key: const Key('home_system_words_card'),
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const SystemWordsListScreen(),
-                ),
+          // 1. BİRLEŞİK ANA ÖĞRENME (HERO) KARTI — Sistem Kelimeleri + Ana Aksiyonlar
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: AppColors.card,
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(
+                color: AppColors.divider.withValues(alpha: 0.75),
               ),
-              child: Padding(
-                padding: const EdgeInsets.all(18),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      key: const Key('home_system_words_card'),
+                      onTap: () =>
+                          _pushClean<void>(const SystemWordsListScreen()),
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 20, 18, 16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
+                              children: [
+                                Container(
+                                  width: 40,
+                                  height: 40,
+                                  decoration: BoxDecoration(
+                                    color: AppColors.accent
+                                        .withValues(alpha: 0.14),
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Icon(
+                                    Icons.auto_stories_rounded,
+                                    size: 20,
+                                    color: AppColors.accentLight,
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        l10n.systemWordsTitle,
+                                        style: const TextStyle(
+                                          fontSize: 17,
+                                          fontWeight: FontWeight.w800,
+                                          letterSpacing: -0.2,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        key: const Key('content_word_count'),
+                                        wordCountAsync.when(
+                                          data: (count) =>
+                                              l10n.learnedProgressBadge(
+                                            learnedSystem,
+                                            count,
+                                          ),
+                                          loading: () => '—',
+                                          error: (_, _) => '—',
+                                        ),
+                                        style: TextStyle(
+                                          color: AppColors.textSecondary,
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Icon(
+                                  Icons.chevron_right_rounded,
+                                  size: 22,
+                                  color: AppColors.textSecondary,
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 16),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(6),
+                              child: LinearProgressIndicator(
+                                value: systemRatio,
+                                minHeight: 7,
+                                backgroundColor:
+                                    AppColors.divider.withValues(alpha: 0.45),
+                                color: AppColors.accent,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 2, 20, 20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        SizedBox(
+                          height: 54,
+                          child: FilledButton.icon(
+                            key: const Key('home_start_selection_button'),
+                            onPressed: _handleSystemNewWordsTap,
+                            style: FilledButton.styleFrom(
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              textStyle: const TextStyle(
+                                fontSize: 16.5,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            icon: const Icon(
+                              Icons.auto_awesome_rounded,
+                              size: 20,
+                            ),
+                            label: Text(l10n.homeNewWordsBigButton),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        _SmartReviewButton(
+                          buttonKey: const Key('home_review_system_button'),
+                          label: dueSystem > 0
+                              ? '${l10n.homeReviewBigButton} · $dueSystem'
+                              : l10n.homeReviewBigButton,
+                          dueCount: dueSystem,
+                          height: 46,
+                          onPressed: dueSystem > 0
+                              ? () => _handleStartReview(WordSource.sistem)
+                              : null,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+
+          // 2. KOMPAKT KİŞİSEL LİSTELER KARTI (Kendi Kelimelerim — tek bütünleşik kart)
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: AppColors.card,
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(
+                color: AppColors.divider.withValues(alpha: 0.65),
+              ),
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(22),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      key: const Key('home_own_words_card'),
+                      onTap: _handleOwnWordsCardTap,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(18, 16, 16, 14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
+                              children: [
+                                Container(
+                                  width: 36,
+                                  height: 36,
+                                  decoration: BoxDecoration(
+                                    color: AppColors.background,
+                                    borderRadius: BorderRadius.circular(11),
+                                  ),
+                                  child: Icon(
+                                    Icons.bookmarks_outlined,
+                                    size: 18,
+                                    color: AppColors.accentLight,
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        l10n.ownWordsSectionTitle,
+                                        style: const TextStyle(
+                                          fontSize: 15.5,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        pendingOwnNew > 0
+                                            ? l10n.ownWordsPendingCount(
+                                                pendingOwnNew,
+                                              )
+                                            : (totalOwn > 0
+                                                ? l10n.learnedProgressBadge(
+                                                    learnedOwn,
+                                                    totalOwn,
+                                                  )
+                                                : l10n.noWordsYet),
+                                        style: TextStyle(
+                                          color: pendingOwnNew > 0
+                                              ? AppColors.accentLight
+                                              : AppColors.textSecondary,
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Icon(
+                                  Icons.chevron_right_rounded,
+                                  size: 20,
+                                  color: AppColors.textSecondary,
+                                ),
+                              ],
+                            ),
+                            if (totalOwn > 0) ...[
+                              const SizedBox(height: 12),
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(4),
+                                child: LinearProgressIndicator(
+                                  value:
+                                      (learnedOwn / totalOwn).clamp(0.0, 1.0),
+                                  minHeight: 5,
+                                  backgroundColor:
+                                      AppColors.divider.withValues(alpha: 0.45),
+                                  color: AppColors.accent,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  Divider(
+                    height: 1,
+                    color: AppColors.divider.withValues(alpha: 0.45),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+                    child: Row(
                       children: [
                         Expanded(
-                          child: Text(
-                            l10n.systemWordsTitle,
-                            style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
+                          child: SizedBox(
+                            height: 42,
+                            child: FilledButton.icon(
+                              key: const Key('home_own_words_action_button'),
+                              onPressed: () =>
+                                  _handleOwnWordsActionTap(pendingOwnNew),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: pendingOwnNew > 0
+                                    ? AppColors.accent
+                                    : AppColors.accent.withValues(alpha: 0.14),
+                                foregroundColor: pendingOwnNew > 0
+                                    ? AppColors.onAccent
+                                    : AppColors.accentLight,
+                                minimumSize: const Size(0, 42),
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 12),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(13),
+                                ),
+                                textStyle: const TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              icon: Icon(
+                                pendingOwnNew > 0
+                                    ? Icons.play_arrow_rounded
+                                    : Icons.add_rounded,
+                                size: 18,
+                              ),
+                              label: Text(
+                                pendingOwnNew > 0
+                                    ? l10n.actionStudy
+                                    : l10n.addWordTitle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
                           ),
                         ),
-                        Text(
-                          key: const Key('content_word_count'),
-                          wordCountAsync.when(
-                            data: (count) =>
-                                l10n.learnedProgressBadge(learnedSystem, count),
-                            loading: () => '—',
-                            error: (_, _) => '—',
-                          ),
-                          style: TextStyle(
-                            color: AppColors.textSecondary,
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: _SmartReviewButton(
+                            buttonKey: const Key('home_review_own_button'),
+                            label: dueOwn > 0
+                                ? '${l10n.homeReviewBigButton} · $dueOwn'
+                                : l10n.homeReviewBigButton,
+                            dueCount: dueOwn,
+                            height: 42,
+                            compact: true,
+                            onPressed: dueOwn > 0
+                                ? () => _handleStartReview(WordSource.kendi)
+                                : null,
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 12),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(4),
-                      child: LinearProgressIndicator(
-                        value: totalSystemWords > 0
-                            ? (learnedSystem / totalSystemWords).clamp(0.0, 1.0)
-                            : 0,
-                        minHeight: 7,
-                        backgroundColor:
-                            AppColors.divider.withValues(alpha: 0.5),
-                        color: AppColors.accent,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+
+          // 3. DİZİ PAKETLERİ — Ticari Koleksiyon Satırı
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: AppColors.card,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: AppColors.divider.withValues(alpha: 0.65),
+              ),
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(20),
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  key: const Key('home_series_packs_card'),
+                  onTap: _handleSeriesPacksTap,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 14,
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: AppColors.accent.withValues(alpha: 0.13),
+                            borderRadius: BorderRadius.circular(11),
+                          ),
+                          child: Icon(
+                            Icons.movie_filter_outlined,
+                            size: 19,
+                            color: AppColors.accentLight,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                l10n.seriesPacksTitle,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 15,
+                                ),
+                              ),
+                              const SizedBox(height: 1),
+                              Text(
+                                l10n.seriesPacksSubtitle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: AppColors.textSecondary,
+                                  fontSize: 12.5,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        if (!entitlements.seriesPacks)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.accent.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.lock_outline_rounded,
+                                  size: 13,
+                                  color: AppColors.accentLight,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  'PRO',
+                                  style: TextStyle(
+                                    color: AppColors.accentLight,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 0.3,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        const SizedBox(width: 4),
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          size: 20,
+                          color: AppColors.textSecondary,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 24),
+
+          // 4. ÖĞRENİLEN KELİMELER — Segment Kontrollü Sade Özet
+          Column(
+            key: const Key('home_learned_words_section'),
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      l10n.homeLearnedWordsSectionTitle,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.2,
+                      ),
+                    ),
+                  ),
+                  if (filteredLearnedWords.isNotEmpty)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 9,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.card,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: AppColors.divider.withValues(alpha: 0.6),
+                        ),
+                      ),
+                      child: Text(
+                        '${filteredLearnedWords.length}',
+                        style: TextStyle(
+                          color: AppColors.accentLight,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 12.5,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 10),
+
+              // Birleşik Segment Sekmesi (Bugün | Dün | Tümü)
+              Container(
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: AppColors.card,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: AppColors.divider.withValues(alpha: 0.6),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: _SegmentedFilterTab(
+                        key: const Key('home_learned_filter_today'),
+                        label: l10n.homeLearnedFilterToday,
+                        selected: _learnedPeriod == _LearnedWordsPeriod.today,
+                        onTap: () => setState(() {
+                          _learnedPeriod = _LearnedWordsPeriod.today;
+                          _customLearnedDayIso = null;
+                          _learnedExpanded = false;
+                        }),
+                      ),
+                    ),
+                    Expanded(
+                      child: _SegmentedFilterTab(
+                        key: const Key('home_learned_filter_yesterday'),
+                        label: l10n.homeLearnedFilterYesterday,
+                        selected:
+                            _learnedPeriod == _LearnedWordsPeriod.yesterday,
+                        onTap: () => setState(() {
+                          _learnedPeriod = _LearnedWordsPeriod.yesterday;
+                          _customLearnedDayIso = null;
+                          _learnedExpanded = false;
+                        }),
+                      ),
+                    ),
+                    Expanded(
+                      child: _SegmentedFilterTab(
+                        key: const Key('home_learned_filter_all'),
+                        label: l10n.homeLearnedFilterAll,
+                        selected: _learnedPeriod == _LearnedWordsPeriod.all,
+                        onTap: () => setState(() {
+                          _learnedPeriod = _LearnedWordsPeriod.all;
+                          _customLearnedDayIso = null;
+                          _learnedExpanded = false;
+                        }),
                       ),
                     ),
                   ],
                 ),
               ),
-            ),
-          ),
-          const SizedBox(height: 14),
 
-          // 2. Yeni kelimeler kartı — Turkuaz ton ve ikon rozetiyle ayrışır
-          Card(
-            key: const Key('home_new_words_card'),
-            color: AppColors.newWordsSurface,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(20),
-              side: BorderSide(
-                color: AppColors.accent.withValues(alpha: 0.45),
-                width: 1.3,
-              ),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(18),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
+              if (extraDays.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
                     children: [
-                      Container(
-                        width: 34,
-                        height: 34,
-                        decoration: BoxDecoration(
-                          color: AppColors.accent.withValues(alpha: 0.16),
-                          borderRadius: BorderRadius.circular(10),
+                      for (var i = 0;
+                          i < extraDays.length && i < 5;
+                          i++) ...[
+                        if (i > 0) const SizedBox(width: 6),
+                        _CompactDayChip(
+                          key: Key('home_learned_filter_${extraDays[i]}'),
+                          label: formatTurkishDayLabel(extraDays[i], l10n),
+                          selected:
+                              _learnedPeriod == _LearnedWordsPeriod.customDay &&
+                                  _customLearnedDayIso == extraDays[i],
+                          onTap: () => setState(() {
+                            _learnedPeriod = _LearnedWordsPeriod.customDay;
+                            _customLearnedDayIso = extraDays[i];
+                            _learnedExpanded = false;
+                          }),
                         ),
-                        child: Icon(
-                          Icons.auto_awesome_outlined,
-                          size: 18,
-                          color: AppColors.accentLight,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          l10n.newWordsSectionTitle,
-                          style: TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w800,
-                            color: AppColors.accentLight,
-                          ),
-                        ),
-                      ),
+                      ],
                     ],
                   ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    child: Divider(height: 1, color: AppColors.divider),
-                  ),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              l10n.systemWordsRowTitle,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w700,
-                                fontSize: 15,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              l10n.newWordsSelectRangeSubtitle(
-                                config.kelimeSecimOnerilen,
-                                config.kelimeSecimMin,
-                                config.kelimeSecimMax,
-                              ),
-                              style: TextStyle(
-                                color: AppColors.textSecondary,
-                                fontSize: 13,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      FilledButton(
-                        key: const Key('home_start_selection_button'),
-                        onPressed: () async {
-                          await Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => const WordSelectionScreen(),
-                            ),
-                          );
-                          ref
-                            ..invalidate(_inProgressFirstLearningProvider)
-                            ..invalidate(homeDashboardStatsProvider);
-                        },
-                        style: FilledButton.styleFrom(
-                          overlayColor: Colors.transparent,
-                          splashFactory: NoSplash.splashFactory,
-                          minimumSize: const Size(98, 44),
-                          padding: const EdgeInsets.symmetric(horizontal: 18),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                        ),
-                        child: Text(l10n.actionStart),
-                      ),
-                    ],
-                  ),
-                  Padding(
-                    padding: EdgeInsets.symmetric(vertical: 14),
-                    child: Divider(height: 1, color: AppColors.divider),
-                  ),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              l10n.ownWordsSectionTitle,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w700,
-                                fontSize: 15,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              pendingOwnNew > 0
-                                  ? l10n.ownWordsPendingCount(pendingOwnNew)
-                                  : l10n.noWordsYet,
-                              style: TextStyle(
-                                color: AppColors.textSecondary,
-                                fontSize: 13,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      OutlinedButton(
-                        key: const Key('home_own_words_action_button'),
-                        onPressed: () =>
-                            _handleOwnWordsStart(context, ref, pendingOwnNew),
-                        style: OutlinedButton.styleFrom(
-                          overlayColor: Colors.transparent,
-                          splashFactory: NoSplash.splashFactory,
-                          minimumSize: const Size(98, 44),
-                          padding: const EdgeInsets.symmetric(horizontal: 18),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                        ),
-                        child: Text(
-                          pendingOwnNew > 0 ? l10n.actionStart : l10n.actionAdd,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 14),
+                ),
+              ],
 
-          // 3. Tekrar kartı — Kehribar/altın ton, çerçeve ve ikon rozetiyle Yeni kelimelerden net ayrışır
-          Card(
-            key: const Key('home_review_card'),
-            color: AppColors.reviewSurface,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(20),
-              side: BorderSide(
-                color: AppColors.reviewAccent.withValues(alpha: 0.45),
-                width: 1.3,
-              ),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(18),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        width: 34,
-                        height: 34,
-                        decoration: BoxDecoration(
-                          color: AppColors.reviewAccent.withValues(alpha: 0.16),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Icon(
-                          Icons.replay_rounded,
-                          size: 19,
-                          color: AppColors.reviewAccent,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          l10n.reviewSectionTitle,
-                          style: TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w800,
-                            color: AppColors.reviewAccent,
-                          ),
-                        ),
-                      ),
-                      if (dueSystem + dueOwn > 0)
-                        Container(
+              const SizedBox(height: 10),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: AppColors.card,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(
+                    color: AppColors.divider.withValues(alpha: 0.6),
+                  ),
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(18),
+                  child: filteredLearnedWords.isEmpty
+                      ? Padding(
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color:
-                                AppColors.reviewAccent.withValues(alpha: 0.18),
-                            borderRadius: BorderRadius.circular(10),
+                            horizontal: 16,
+                            vertical: 18,
                           ),
                           child: Text(
-                            l10n.dueWordsCount(dueSystem + dueOwn),
+                            l10n.homeNoLearnedWordsInFilter,
+                            textAlign: TextAlign.center,
                             style: TextStyle(
-                              color: AppColors.reviewAccent,
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w700,
+                              color: AppColors.textSecondary,
+                              fontSize: 13,
                             ),
                           ),
-                        ),
-                    ],
-                  ),
-                  Padding(
-                    padding: EdgeInsets.symmetric(vertical: 14),
-                    child: Divider(
-                      height: 1,
-                      color: AppColors.reviewAccent.withValues(alpha: 0.24),
-                    ),
-                  ),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                        )
+                      : Column(
                           children: [
-                            Text(
-                              l10n.systemWordsRowTitle,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w700,
-                                fontSize: 15,
+                            for (var i = 0; i < visibleLearnedCount; i++) ...[
+                              if (i > 0)
+                                Divider(
+                                  height: 1,
+                                  color:
+                                      AppColors.divider.withValues(alpha: 0.45),
+                                ),
+                              _LearnedWordRow(
+                                word: filteredLearnedWords[i],
+                                soundEnabled: soundEnabled,
+                                onSpeak: () => ref
+                                    .read(pronunciationPlayerProvider)
+                                    .playWord(filteredLearnedWords[i]),
+                                onTap: () => _pushClean<void>(
+                                  FlashcardScreen(
+                                    word: filteredLearnedWords[i],
+                                    words: filteredLearnedWords,
+                                    initialIndex: i,
+                                  ),
+                                ),
                               ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              dueSystem > 0
-                                  ? l10n.dueWordsCount(dueSystem)
-                                  : (learnedSystem > 0
-                                      ? l10n.noDueWordsNow
-                                      : l10n.learnFewWordsFirst),
-                              style: TextStyle(
-                                color: AppColors.textSecondary,
-                                fontSize: 13,
+                            ],
+                            if (filteredLearnedWords.length >
+                                _kCollapsedLearnedLimit) ...[
+                              Divider(
+                                height: 1,
+                                color:
+                                    AppColors.divider.withValues(alpha: 0.45),
                               ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      _PassiveAwareOutlinedButton(
-                        buttonKey: const Key('home_review_system_button'),
-                        label: l10n.actionReview,
-                        activeColor: AppColors.reviewAccent,
-                        onPressed: dueSystem > 0
-                            ? () async {
-                                final words = await _loadWordsForSource(
-                                  ref,
-                                  WordSource.sistem,
-                                );
-                                final dueIds = await ref
-                                    .read(reviewSessionRepositoryProvider)
-                                    .buildDueSessionWordIds(
-                                      kaynak: WordSource.sistem,
-                                      nowUtc: DateTime.now().toUtc(),
-                                    );
-                                if (!context.mounted || dueIds.isEmpty) return;
-                                await Navigator.of(context).push(
-                                  MaterialPageRoute<void>(
-                                    builder: (_) => ReviewSessionScreen(
-                                      initialState: ReviewSessionState.start(
-                                        kaynak: WordSource.sistem,
-                                        wordIds: dueIds,
+                              Material(
+                                color: Colors.transparent,
+                                child: InkWell(
+                                  key: const Key('home_learned_toggle_more'),
+                                  onTap: () => setState(
+                                    () => _learnedExpanded = !_learnedExpanded,
+                                  ),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 11,
+                                    ),
+                                    child: Center(
+                                      child: Text(
+                                        _learnedExpanded
+                                            ? l10n.playShowFewerWords
+                                            : l10n.playShowAllWords(
+                                                filteredLearnedWords.length
+                                                    .clamp(0, 25),
+                                              ),
+                                        style: TextStyle(
+                                          color: AppColors.accentLight,
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w700,
+                                        ),
                                       ),
-                                      allWords: words,
                                     ),
                                   ),
-                                );
-                                ref
-                                  ..invalidate(_inProgressReviewProvider)
-                                  ..invalidate(homeDashboardStatsProvider);
-                              }
-                            : null,
-                      ),
-                    ],
-                  ),
-                  Padding(
-                    padding: EdgeInsets.symmetric(vertical: 14),
-                    child: Divider(
-                      height: 1,
-                      color: AppColors.reviewAccent.withValues(alpha: 0.24),
-                    ),
-                  ),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              l10n.ownWordsSectionTitle,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w700,
-                                fontSize: 15,
+                                ),
                               ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              dueOwn > 0
-                                  ? l10n.dueWordsCount(dueOwn)
-                                  : l10n.noWordsYet,
-                              style: TextStyle(
-                                color: AppColors.textSecondary,
-                                fontSize: 13,
-                              ),
-                            ),
+                            ],
                           ],
                         ),
-                      ),
-                      _PassiveAwareOutlinedButton(
-                        buttonKey: const Key('home_review_own_button'),
-                        label: l10n.actionReview,
-                        activeColor: AppColors.reviewAccent,
-                        onPressed: dueOwn > 0
-                            ? () async {
-                                final words = await _loadWordsForSource(
-                                  ref,
-                                  WordSource.kendi,
-                                );
-                                final dueIds = await ref
-                                    .read(reviewSessionRepositoryProvider)
-                                    .buildDueSessionWordIds(
-                                      kaynak: WordSource.kendi,
-                                      nowUtc: DateTime.now().toUtc(),
-                                    );
-                                if (!context.mounted || dueIds.isEmpty) return;
-                                await Navigator.of(context).push(
-                                  MaterialPageRoute<void>(
-                                    builder: (_) => ReviewSessionScreen(
-                                      initialState: ReviewSessionState.start(
-                                        kaynak: WordSource.kendi,
-                                        wordIds: dueIds,
-                                      ),
-                                      allWords: words,
-                                    ),
-                                  ),
-                                );
-                                ref
-                                  ..invalidate(_inProgressReviewProvider)
-                                  ..invalidate(homeDashboardStatsProvider);
-                              }
-                            : null,
-                      ),
-                    ],
-                  ),
-                ],
+                ),
               ),
-            ),
+            ],
           ),
         ],
       ),
@@ -723,41 +1194,277 @@ class HomeScreen extends ConsumerWidget {
   }
 }
 
-class _PassiveAwareOutlinedButton extends StatelessWidget {
-  const _PassiveAwareOutlinedButton({
+class _DailyQuotaPill extends StatelessWidget {
+  const _DailyQuotaPill({
+    required this.isUnlimited,
+    required this.remaining,
+    required this.label,
+    this.onTap,
+  });
+
+  final bool isUnlimited;
+  final int remaining;
+  final String label;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final active = isUnlimited || remaining > 0;
+    final fg = active ? AppColors.accentLight : AppColors.reviewAccent;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+        decoration: BoxDecoration(
+          color: AppColors.card,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: active
+                ? AppColors.divider.withValues(alpha: 0.8)
+                : AppColors.reviewAccent.withValues(alpha: 0.6),
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              isUnlimited
+                  ? Icons.all_inclusive_rounded
+                  : Icons.bolt_rounded,
+              size: 16,
+              color: fg,
+            ),
+            const SizedBox(width: 4),
+            Text(
+              label,
+              key: const Key('home_common_daily_counter_text'),
+              style: TextStyle(
+                color: AppColors.textPrimary,
+                fontSize: 13,
+                fontWeight: FontWeight.w800,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SmartReviewButton extends StatelessWidget {
+  const _SmartReviewButton({
     this.buttonKey,
     required this.label,
+    required this.dueCount,
     required this.onPressed,
-    this.activeColor,
+    this.height = 46,
+    this.compact = false,
   });
 
   final Key? buttonKey;
   final String label;
+  final int dueCount;
   final VoidCallback? onPressed;
-  final Color? activeColor;
+  final double height;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
-    final enabled = onPressed != null;
-    final accent = activeColor ?? AppColors.accentLight;
-    return OutlinedButton(
-      key: buttonKey,
-      onPressed: onPressed,
-      style: OutlinedButton.styleFrom(
-        overlayColor: Colors.transparent,
-        splashFactory: NoSplash.splashFactory,
-        minimumSize: const Size(104, 44),
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        foregroundColor: enabled ? accent : AppColors.textSecondary,
-        disabledForegroundColor: AppColors.textSecondary.withValues(alpha: 0.5),
-        side: BorderSide(
-          color: enabled ? accent : AppColors.divider.withValues(alpha: 0.7),
+    final enabled = onPressed != null && dueCount > 0;
+    final accent = AppColors.reviewAccent;
+    return SizedBox(
+      height: height,
+      child: OutlinedButton.icon(
+        key: buttonKey,
+        onPressed: onPressed,
+        style: OutlinedButton.styleFrom(
+          backgroundColor:
+              enabled ? AppColors.reviewSurface : Colors.transparent,
+          minimumSize: Size(0, height),
+          padding: EdgeInsets.symmetric(horizontal: compact ? 10 : 14),
+          foregroundColor: enabled ? accent : AppColors.textSecondary,
+          disabledForegroundColor:
+              AppColors.textSecondary.withValues(alpha: 0.48),
+          side: BorderSide(
+            color: enabled
+                ? accent.withValues(alpha: 0.85)
+                : AppColors.divider.withValues(alpha: 0.6),
+            width: enabled ? 1.4 : 1,
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(compact ? 13 : 15),
+          ),
         ),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
+        icon: Icon(Icons.replay_rounded, size: compact ? 17 : 18),
+        label: Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: compact ? 13.5 : 14.5,
+            fontWeight: FontWeight.w700,
+          ),
         ),
       ),
-      child: Text(label),
+    );
+  }
+}
+
+class _SegmentedFilterTab extends StatelessWidget {
+  const _SegmentedFilterTab({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOutCubic,
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        decoration: BoxDecoration(
+          color: selected ? AppColors.accent : Colors.transparent,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        alignment: Alignment.center,
+        child: Text(
+          label,
+          style: TextStyle(
+            color: selected ? AppColors.onAccent : AppColors.textSecondary,
+            fontWeight: FontWeight.w700,
+            fontSize: 13,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CompactDayChip extends StatelessWidget {
+  const _CompactDayChip({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+        decoration: BoxDecoration(
+          color: selected
+              ? AppColors.accent.withValues(alpha: 0.16)
+              : AppColors.card,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: selected
+                ? AppColors.accent
+                : AppColors.divider.withValues(alpha: 0.6),
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: selected ? AppColors.accentLight : AppColors.textSecondary,
+            fontWeight: FontWeight.w700,
+            fontSize: 12,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _LearnedWordRow extends StatelessWidget {
+  const _LearnedWordRow({
+    required this.word,
+    required this.soundEnabled,
+    required this.onSpeak,
+    required this.onTap,
+  });
+
+  final ContentWord word;
+  final bool soundEnabled;
+  final VoidCallback onSpeak;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        key: Key('home_learned_word_${word.id}'),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+          child: Row(
+            children: [
+              if (soundEnabled)
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: onSpeak,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(2, 4, 10, 4),
+                    child: Icon(
+                      Icons.volume_up_outlined,
+                      size: 18,
+                      color: AppColors.accentLight,
+                    ),
+                  ),
+                ),
+              Expanded(
+                child: Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(
+                        text: word.en,
+                        style: TextStyle(
+                          color: AppColors.textPrimary,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      TextSpan(
+                        text: '  ·  ${word.tr}',
+                        style: TextStyle(
+                          color: AppColors.textSecondary,
+                          fontSize: 14,
+                        ),
+                      ),
+                    ],
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              Icon(
+                Icons.chevron_right_rounded,
+                size: 18,
+                color: AppColors.textSecondary,
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -775,16 +1482,20 @@ class _ProfileButton extends StatelessWidget {
       child: Material(
         color: AppColors.card,
         shape: CircleBorder(
-          side: BorderSide(color: AppColors.divider),
+          side: BorderSide(color: AppColors.divider.withValues(alpha: 0.8)),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           key: const Key('profile_button'),
           onTap: onPressed,
           child: SizedBox(
-            width: 48,
-            height: 48,
-            child: Icon(Icons.person_outline, color: AppColors.textPrimary),
+            width: 42,
+            height: 42,
+            child: Icon(
+              Icons.person_outline_rounded,
+              size: 21,
+              color: AppColors.textPrimary,
+            ),
           ),
         ),
       ),

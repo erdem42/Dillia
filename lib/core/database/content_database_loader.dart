@@ -11,7 +11,7 @@ import 'content_database.dart';
 class ContentDatabaseLoader {
   static const String bundledAssetPath = 'assets/content/content.db';
 
-  static Future<ContentDatabase> openBundled({
+  static Future<File> ensureBundledFile({
     required Directory baseDirectory,
     required AssetBundle bundle,
   }) async {
@@ -34,6 +34,17 @@ class ContentDatabaseLoader {
       tmp.renameSync(target.path);
     }
 
+    return target;
+  }
+
+  static Future<ContentDatabase> openBundled({
+    required Directory baseDirectory,
+    required AssetBundle bundle,
+  }) async {
+    final target = await ensureBundledFile(
+      baseDirectory: baseDirectory,
+      bundle: bundle,
+    );
     return ContentDatabase.readOnlyFile(target);
   }
 }

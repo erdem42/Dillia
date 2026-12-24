@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart';
 
@@ -14,6 +16,8 @@ import 'review_repository.dart';
 class HomeDashboardStats {
   const HomeDashboardStats({
     required this.learnedSystemCount,
+    this.learnedOwnCount = 0,
+    this.totalOwnCount = 0,
     required this.dueSystemCount,
     required this.dueOwnCount,
     required this.pendingOwnNewCount,
@@ -23,6 +27,8 @@ class HomeDashboardStats {
   });
 
   final int learnedSystemCount;
+  final int learnedOwnCount;
+  final int totalOwnCount;
   final int dueSystemCount;
   final int dueOwnCount;
   final int pendingOwnNewCount;
@@ -70,6 +76,16 @@ class ReviewSessionRepository {
     final row = await (_db.select(_db.appSettings)
           ..where((t) => t.anahtar.equals(activeReviewKey)))
         .getSingleOrNull();
+    return _parseReviewRow(row);
+  }
+
+  Stream<ReviewSessionState?> watchInProgress() =>
+      (_db.select(_db.appSettings)
+            ..where((t) => t.anahtar.equals(activeReviewKey)))
+          .watchSingleOrNull()
+          .map(_parseReviewRow);
+
+  static ReviewSessionState? _parseReviewRow(AppSettingRow? row) {
     if (row == null || row.deger.isEmpty) return null;
     try {
       final parsed = ReviewSessionState.fromJsonString(row.deger);
@@ -183,6 +199,7 @@ class ReviewSessionRepository {
   Future<List<String>> buildDueSessionWordIds({
     required WordSource kaynak,
     required DateTime nowUtc,
+    int? maxWordsLimit,
   }) async {
     var rows = await (_db.select(_db.wordProgress)
           ..where(
@@ -200,7 +217,7 @@ class ReviewSessionRepository {
     }
 
     final builder = ReviewSessionBuilder(_config);
-    return builder.buildSessionWordIds(
+    final ids = builder.buildSessionWordIds(
       kaynak: kaynak,
       learnedWords: rows
           .map(
@@ -214,6 +231,10 @@ class ReviewSessionRepository {
           .toList(),
       nowUtc: nowUtc,
     );
+    if (maxWordsLimit != null && maxWordsLimit > 0 && ids.length > maxWordsLimit) {
+      return ids.sublist(0, maxWordsLimit);
+    }
+    return ids;
   }
 
   /// Ana sayfa kartları için gerçek sayıları hesaplar.
@@ -231,6 +252,7 @@ class ReviewSessionRepository {
     final activeOwnIds = {for (final w in ownWords) w.id};
 
     var learnedSystem = 0;
+    var learnedOwn = 0;
     var dueSystem = 0;
     var dueOwn = 0;
     var tomorrowDue = 0;
@@ -255,6 +277,7 @@ class ReviewSessionRepository {
         learnedSystem++;
         if (isDue) dueSystem++;
       } else {
+        learnedOwn++;
         if (isDue) dueOwn++;
       }
       if (isTomorrow) tomorrowDue++;
@@ -279,6 +302,8 @@ class ReviewSessionRepository {
 
     return HomeDashboardStats(
       learnedSystemCount: learnedSystem,
+      learnedOwnCount: learnedOwn,
+      totalOwnCount: ownWords.length,
       dueSystemCount: dueSystem,
       dueOwnCount: dueOwn,
       pendingOwnNewCount: pendingOwnNew,
@@ -286,5 +311,60 @@ class ReviewSessionRepository {
       tomorrowDueCount: tomorrowDue,
       totalLearnedWords: totalLearned,
     );
+  }
+
+  /// Ana sayfa kartları için canlı istatistik akışı (`word_progress`,
+  /// `user_words` ve `tekrar_olaylari` tablolarından biri değiştiğinde yayar).
+  Stream<HomeDashboardStats> watchHomeStats({
+    DateTime Function()? nowProvider,
+  }) {
+    late StreamController<HomeDashboardStats> controller;
+    StreamSubscription<Set<TableUpdate>>? sub;
+    var emitting = false;
+    var needsAnother = false;
+
+    Future<void> emitLatest() async {
+      if (emitting) {
+        needsAnother = true;
+        return;
+      }
+      emitting = true;
+      try {
+        do {
+          needsAnother = false;
+          final stats = await loadHomeStats(
+            nowLocal: nowProvider != null ? nowProvider() : DateTime.now(),
+          );
+          if (!controller.isClosed) {
+            controller.add(stats);
+          }
+        } while (needsAnother && !controller.isClosed);
+      } catch (e, st) {
+        if (!controller.isClosed) {
+          controller.addError(e, st);
+        }
+      } finally {
+        emitting = false;
+      }
+    }
+
+    controller = StreamController<HomeDashboardStats>(
+      onListen: () {
+        sub = _db
+            .tableUpdates(
+              TableUpdateQuery.onAllTables([
+                _db.wordProgress,
+                _db.userWords,
+                _db.tekrarOlaylari,
+              ]),
+            )
+            .listen((_) => emitLatest());
+        emitLatest();
+      },
+      onCancel: () async {
+        await sub?.cancel();
+      },
+    );
+    return controller.stream;
   }
 }

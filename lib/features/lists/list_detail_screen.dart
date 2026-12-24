@@ -1,9 +1,12 @@
+import 'dart:math' as math;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/config/app_config_provider.dart';
 import '../../core/database/database_providers.dart';
 import '../../core/database/user_database.dart';
+import '../../core/entitlements/entitlements_provider.dart';
 import '../../core/learning/review_session.dart';
 import '../../core/learning/word_state.dart';
 import '../../core/navigation/navigation_providers.dart';
@@ -12,6 +15,7 @@ import '../../core/repositories/user_words_repository.dart';
 import '../../core/theme/app_colors.dart';
 import '../../l10n/app_localizations.dart';
 import '../first_learning/first_learning_session_screen.dart';
+import '../monetization/monetization_navigation.dart';
 import '../review/review_session_screen.dart';
 import '../word_selection/pronunciation_player.dart';
 import 'create_list_screen.dart';
@@ -64,7 +68,33 @@ class _ListDetailScreenState extends ConsumerState<ListDetailScreen> {
     ];
 
     if (unlearnedIds.isNotEmpty) {
-      final batch = unlearnedIds.take(config.kelimeSecimMax).toList();
+      final entitlements = ref.read(entitlementsProvider);
+      final quota = await ref.read(quotaRepositoryProvider).loadTodayStatus(
+            nowLocal: DateTime.now(),
+            entitlements: entitlements,
+          );
+      if (quota.isDailyNewWordLocked) {
+        if (!context.mounted) return;
+        final unlocked = await openPaywall(
+          context,
+          dailyLimitReached: entitlements.dailyNewWords,
+        );
+        if (!unlocked || !context.mounted) return;
+      }
+
+      final refreshedEntitlements = ref.read(entitlementsProvider);
+      final refreshedQuota =
+          await ref.read(quotaRepositoryProvider).loadTodayStatus(
+                nowLocal: DateTime.now(),
+                entitlements: refreshedEntitlements,
+              );
+      final preferredNew = await ref
+          .read(settingsRepositoryProvider)
+          .getPreferredNewWordsCount();
+      final maxNewBatch = refreshedQuota.hasUnlimitedNewWords
+          ? math.max(preferredNew, config.kelimeSecimMax)
+          : math.min(config.kelimeSecimMax, refreshedQuota.remaining);
+      final batch = unlearnedIds.take(maxNewBatch).toList();
       if (batch.isEmpty || !context.mounted) return;
 
       await launchFirstLearningSession(
@@ -75,25 +105,23 @@ class _ListDetailScreenState extends ConsumerState<ListDetailScreen> {
         kaynak: WordSource.kendi,
       );
     } else {
+      // Tekrarlar (FSRS) hiçbir zaman sınırlanmaz!
+      final preferredReview = await ref
+          .read(settingsRepositoryProvider)
+          .getPreferredReviewWordsCount();
       if (!context.mounted) return;
       await Navigator.of(context).push(
         MaterialPageRoute<void>(
           builder: (_) => ReviewSessionScreen(
             initialState: ReviewSessionState.start(
               kaynak: WordSource.kendi,
-              wordIds: words.map((w) => w.id).toList(),
+              wordIds: words.take(preferredReview).map((w) => w.id).toList(),
             ),
             allWords: exercisePool,
           ),
         ),
       );
     }
-
-    ref
-      ..invalidate(listWordsProvider(listId))
-      ..invalidate(userListSummariesProvider)
-      ..invalidate(allWordProgressMapProvider)
-      ..invalidate(homeDashboardStatsProvider);
   }
 
   @override
@@ -139,7 +167,6 @@ class _ListDetailScreenState extends ConsumerState<ListDetailScreen> {
                   ),
                 ),
               );
-              ref.invalidate(userListSummariesProvider);
             },
           ),
           IconButton(
@@ -157,9 +184,6 @@ class _ListDetailScreenState extends ConsumerState<ListDetailScreen> {
               await ref
                   .read(userWordsRepositoryProvider)
                   .softDeleteList(activeSummary.list.id);
-              ref
-                ..invalidate(userListSummariesProvider)
-                ..invalidate(homeDashboardStatsProvider);
               if (context.mounted) Navigator.of(context).pop();
             },
           ),
@@ -413,11 +437,6 @@ class _ListDetailScreenState extends ConsumerState<ListDetailScreen> {
                                               ),
                                             ),
                                           );
-                                          ref.invalidate(
-                                            listWordsProvider(
-                                              activeSummary.list.id,
-                                            ),
-                                          );
                                         },
                                       );
                                     },
@@ -459,8 +478,8 @@ class _ListDetailScreenState extends ConsumerState<ListDetailScreen> {
 }
 
 final listWordsProvider =
-    FutureProvider.family<List<UserWordRow>, String>((ref, listId) {
-  return ref.watch(userWordsRepositoryProvider).getWordsInList(listId);
+    StreamProvider.family<List<UserWordRow>, String>((ref, listId) {
+  return ref.watch(userWordsRepositoryProvider).watchWordsInList(listId);
 });
 
 class _FilterChipPill extends StatelessWidget {

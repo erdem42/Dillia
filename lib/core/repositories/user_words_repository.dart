@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:drift/drift.dart';
@@ -378,13 +379,85 @@ class UserWordsRepository {
             ..orderBy([(t) => OrderingTerm.desc(t.olusturmaZamani)]))
           .get();
 
+  Stream<List<UserWordRow>> watchWordsInList(String listId) =>
+      (_db.select(_db.userWords)
+            ..where(
+              (t) => t.listeId.equals(listId) & t.silindi.equals(false),
+            )
+            ..orderBy([(t) => OrderingTerm.desc(t.olusturmaZamani)]))
+          .watch();
+
   Future<List<UserWordRow>> getAllActiveWords() =>
       (_db.select(_db.userWords)
             ..where((t) => t.silindi.equals(false))
             ..orderBy([(t) => OrderingTerm.desc(t.olusturmaZamani)]))
           .get();
 
+  Stream<List<UserWordRow>> watchAllActiveWords() =>
+      (_db.select(_db.userWords)
+            ..where((t) => t.silindi.equals(false))
+            ..orderBy([(t) => OrderingTerm.desc(t.olusturmaZamani)]))
+          .watch();
+
   Future<UserWordRow?> getWordById(String id) =>
       (_db.select(_db.userWords)..where((t) => t.id.equals(id)))
           .getSingleOrNull();
+
+  Stream<UserWordRow?> watchWordById(String id) => (_db.select(_db.userWords)
+        ..where((t) => t.id.equals(id) & t.silindi.equals(false)))
+      .watchSingleOrNull();
+
+  /// Liste özetlerini `user_lists`, `user_words` ve `word_progress` tablolarını
+  /// dinleyerek reaktif olarak yayar (0ms Timer kullanmaz, `testWidgets` uyumlu).
+  Stream<List<UserListSummary>> watchListSummaries({
+    String defaultListName = 'Kelimelerim',
+  }) {
+    late StreamController<List<UserListSummary>> controller;
+    StreamSubscription<Set<TableUpdate>>? sub;
+    var emitting = false;
+    var needsAnother = false;
+
+    Future<void> emitLatest() async {
+      if (emitting) {
+        needsAnother = true;
+        return;
+      }
+      emitting = true;
+      try {
+        do {
+          needsAnother = false;
+          final summaries =
+              await getListSummaries(defaultListName: defaultListName);
+          if (!controller.isClosed) {
+            controller.add(summaries);
+          }
+        } while (needsAnother && !controller.isClosed);
+      } catch (e, st) {
+        if (!controller.isClosed) {
+          controller.addError(e, st);
+        }
+      } finally {
+        emitting = false;
+      }
+    }
+
+    controller = StreamController<List<UserListSummary>>(
+      onListen: () {
+        sub = _db
+            .tableUpdates(
+              TableUpdateQuery.onAllTables([
+                _db.userLists,
+                _db.userWords,
+                _db.wordProgress,
+              ]),
+            )
+            .listen((_) => emitLatest());
+        emitLatest();
+      },
+      onCancel: () async {
+        await sub?.cancel();
+      },
+    );
+    return controller.stream;
+  }
 }

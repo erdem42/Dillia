@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:dillia/core/config/app_config.dart';
 import 'package:dillia/core/database/user_database.dart';
 import 'package:dillia/core/database/user_database_manager.dart';
+import 'package:dillia/core/entitlements/entitlements.dart';
 import 'package:dillia/core/quota/quota_repository.dart';
 import 'package:dillia/core/repositories/first_learning_repository.dart';
 import 'package:dillia/core/repositories/review_repository.dart';
@@ -251,11 +252,11 @@ void main() {
     // Hak ortak: 2 + 2 = 4 kullanildi -> kalan 1.
     final quotaA = await QuotaRepository(devA, config).loadTodayStatus(
       nowLocal: now,
-      isPremium: false,
+      entitlements: Entitlements.free,
     );
     final quotaB = await QuotaRepository(devB, config).loadTodayStatus(
       nowLocal: now,
-      isPremium: false,
+      entitlements: Entitlements.free,
     );
     expect(quotaA.remaining, 1);
     expect(quotaB.remaining, 1);

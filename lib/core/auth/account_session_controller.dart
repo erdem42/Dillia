@@ -89,8 +89,6 @@ class AccountSessionController {
     try {
       await _ref.read(premiumServiceProvider).bindFirebaseUser(uid);
     } catch (_) {}
-
-    _invalidateAllUserProviders();
   }
 
   /// Çıkış yap: önce kuyruk eşitlenir. Eşitlenmemiş olay kalırsa ve
@@ -133,7 +131,6 @@ class AccountSessionController {
       await _ref.read(revenueCatGatewayProvider).logOut();
     } catch (_) {}
     _ref.read(activeAccountUidProvider.notifier).setUid(null);
-    _invalidateAllUserProviders();
     return SignOutOutcome.signedOut;
   }
 
@@ -170,7 +167,6 @@ class AccountSessionController {
       await _ref.read(revenueCatGatewayProvider).logOut();
     } catch (_) {}
     _ref.read(activeAccountUidProvider.notifier).setUid(null);
-    _invalidateAllUserProviders();
   }
 
   /// Öğrenilen kelime ilerlemesini ve tekrar geçmişini sıfırlar ("İlerlemeyi sil").
@@ -184,21 +180,6 @@ class AccountSessionController {
         await _ref.read(syncServiceProvider).cloud.deleteUserTree(uid);
       } catch (_) {}
     }
-    _invalidateAllUserProviders();
-  }
-
-  void _invalidateAllUserProviders() {
-    _ref
-      ..invalidate(dailyQuotaProvider)
-      ..invalidate(homeDashboardStatsProvider)
-      ..invalidate(userListSummariesProvider)
-      ..invalidate(allWordProgressMapProvider)
-      ..invalidate(soundEnabledProvider)
-      ..invalidate(reminderEnabledProvider)
-      ..invalidate(reminderHourProvider)
-      ..invalidate(preferredLevelProvider)
-      ..invalidate(appLanguageProvider)
-      ..invalidate(onboardingCompletedProvider);
   }
 }
 

@@ -13,7 +13,7 @@ class WordVisualCard extends StatelessWidget {
   const WordVisualCard({
     super.key,
     required this.word,
-    this.height = 160,
+    this.height = 240,
   });
 
   final ContentWord word;
@@ -35,14 +35,19 @@ class WordVisualCard extends StatelessWidget {
         width: double.infinity,
         decoration: BoxDecoration(
           color: AppColors.card,
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(
+            color: AppColors.divider.withValues(alpha: 0.55),
+          ),
         ),
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(10),
         alignment: Alignment.center,
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(16),
           child: Image.file(
             file,
+            width: double.infinity,
+            height: double.infinity,
             fit: BoxFit.contain,
             errorBuilder: (_, _, _) => const SizedBox.shrink(),
           ),
@@ -55,7 +60,10 @@ class WordVisualCard extends StatelessWidget {
       width: double.infinity,
       decoration: BoxDecoration(
         color: AppColors.card,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(
+          color: AppColors.divider.withValues(alpha: 0.55),
+        ),
       ),
       alignment: Alignment.center,
       child: switch (tip) {
@@ -64,13 +72,13 @@ class WordVisualCard extends StatelessWidget {
             height: height * 0.56,
             decoration: BoxDecoration(
               color: _parseHex(gorsel),
-              borderRadius: BorderRadius.circular(20),
+              borderRadius: BorderRadius.circular(22),
               border: Border.all(color: AppColors.divider, width: 2),
             ),
           ),
         'yazi' => Text(
             gorsel,
-            style: Theme.of(context).textTheme.displayMedium?.copyWith(
+            style: Theme.of(context).textTheme.displayLarge?.copyWith(
                   color: AppColors.accentLight,
                   fontWeight: FontWeight.w800,
                 ),
@@ -78,7 +86,7 @@ class WordVisualCard extends StatelessWidget {
         _ => Text(
             gorsel,
             style: TextStyle(
-              fontSize: height * 0.45,
+              fontSize: height * 0.48,
               fontFamily: AppTheme.emojiFontFamily,
               fontFamilyFallback: AppTheme.emojiFontFallback,
             ),

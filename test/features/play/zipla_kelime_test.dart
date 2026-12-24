@@ -66,4 +66,57 @@ void main() {
     final reviewRepo = ReviewRepository(userDb);
     expect(await reviewRepo.getAllEvents(), isEmpty);
   });
+
+  testWidgets(
+      'Zipla Kelime 3D sonsuz devam etmez; oyun bitince Devam et ve Bitir secenekleri cikar',
+      (tester) async {
+    final contentDb =
+        ContentDatabase.readOnlyFile(File('assets/content/content.db'));
+    addTearDown(contentDb.close);
+
+    final words =
+        (await ContentRepository(contentDb).getAllWords()).take(4).toList();
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          pronunciationPlayerProvider.overrideWithValue(_SilentAudio()),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.dark(),
+          locale: const Locale('tr'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          home: ZiplaKelimeGameScreen(words: words),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+
+    Future<void> pumpTicks(int count) async {
+      for (var t = 0; t < count; t++) {
+        await tester.pump(const Duration(milliseconds: 40));
+      }
+    }
+
+    // 3 uzun basili ziplama (4.8 birim -> platformu asip bosluga duser) sonunda tur biter -> Devam et ve Bitir cikar.
+    for (var i = 0; i < 3; i++) {
+      final g = await tester.startGesture(const Offset(120, 300));
+      await pumpTicks(42);
+      await g.up();
+      await pumpTicks(45);
+    }
+
+    expect(find.byKey(const Key('zipla_completion_dialog')), findsOneWidget);
+    expect(find.byKey(const Key('zipla_continue_button')), findsOneWidget);
+    expect(find.byKey(const Key('zipla_finish_button')), findsOneWidget);
+
+    // Devam et secilince yeni tur baslar, diyalog kapanir.
+    await tester.tap(find.byKey(const Key('zipla_continue_button')));
+    await pumpTicks(3);
+    expect(find.byKey(const Key('zipla_completion_dialog')), findsNothing);
+  });
 }

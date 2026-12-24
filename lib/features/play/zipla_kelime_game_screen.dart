@@ -139,8 +139,11 @@ class _ZiplaKelimeGameScreenState extends ConsumerState<ZiplaKelimeGameScreen>
   bool _reverse = false;
   late ContentWord _qa;
   final List<ContentWord> _lvlMissed = [];
+  final Map<String, int> _wordReinforceCounts = {};
 
-  int _goalOf(int n) => 6 + n * 2;
+  int get _targetPerWord => widget.words.length >= 4 ? 1 : 2;
+
+  int _goalOf(int _) => math.max(1, widget.words.length * _targetPerWord);
   double _rnd(double a, double b) => a + _rng.nextDouble() * (b - a);
 
   @override
@@ -166,6 +169,7 @@ class _ZiplaKelimeGameScreenState extends ConsumerState<ZiplaKelimeGameScreen>
     _lives = 3;
     _got = 0;
     _lvlMissed.clear();
+    _wordReinforceCounts.clear();
     _combo = 0;
     _state = _GameState.idle;
     _hold = 0;
@@ -190,7 +194,11 @@ class _ZiplaKelimeGameScreenState extends ConsumerState<ZiplaKelimeGameScreen>
 
   void _spawnPair() {
     final pool = widget.words;
-    final a = pool[_rng.nextInt(pool.length)];
+    final unreinforced = pool
+        .where((w) => (_wordReinforceCounts[w.id] ?? 0) < _targetPerWord)
+        .toList();
+    final targetPool = unreinforced.isNotEmpty ? unreinforced : pool;
+    final a = targetPool[_rng.nextInt(targetPool.length)];
     var b = a;
     if (pool.length > 1) {
       while (b.id == a.id) {
@@ -299,6 +307,7 @@ class _ZiplaKelimeGameScreenState extends ConsumerState<ZiplaKelimeGameScreen>
       }
       _score += gain;
       _got++;
+      _wordReinforceCounts[_qa.id] = (_wordReinforceCounts[_qa.id] ?? 0) + 1;
       final soundOn = ref.read(soundEnabledProvider).asData?.value ?? true;
       if (!_muted && soundOn) {
         ref.read(pronunciationPlayerProvider).playWord(_qa);
@@ -317,7 +326,10 @@ class _ZiplaKelimeGameScreenState extends ConsumerState<ZiplaKelimeGameScreen>
       final star = perfect ? ' ★${_combo > 1 ? ' x$_combo' : ''}' : '';
       _floats.add(_FloatingText(text: '+$gain$star', x: _px, z: _pz));
 
-      if (_got >= _goalOf(_lvl)) {
+      final allWordsReinforced = widget.words.every(
+        (w) => (_wordReinforceCounts[w.id] ?? 0) >= _targetPerWord,
+      );
+      if (allWordsReinforced || _got >= _goalOf(_lvl)) {
         _state = _GameState.won;
         if (_lvl + 1 > _best) _best = _lvl + 1;
         _burst(_px, _pz, const Color(0xFFFFD166), 30);
@@ -437,12 +449,9 @@ class _ZiplaKelimeGameScreenState extends ConsumerState<ZiplaKelimeGameScreen>
   }
 
   void _onPointerDown(PointerDownEvent e, double width) {
+    // Oyun kelimeler pekişince veya can bitince sonsuz devam etmez;
+    // ekrandaki "Devam et" ya da "Bitir" düğmesiyle seçim yapılır.
     if (_state == _GameState.won || _state == _GameState.over) {
-      if (_state == _GameState.won) {
-        _lvl++;
-        _baseScore = _score;
-      }
-      _resetLevel();
       return;
     }
     if (_state == _GameState.idle) {
@@ -450,6 +459,16 @@ class _ZiplaKelimeGameScreenState extends ConsumerState<ZiplaKelimeGameScreen>
       _state = _GameState.charge;
       _hold = 0;
     }
+  }
+
+  void _handleContinuePlaying() {
+    setState(() {
+      if (_state == _GameState.won) {
+        _lvl++;
+        _baseScore = _score;
+      }
+      _resetLevel();
+    });
   }
 
   void _onPointerUp() {
@@ -490,13 +509,6 @@ class _ZiplaKelimeGameScreenState extends ConsumerState<ZiplaKelimeGameScreen>
                     focusZ: _focusZ,
                     state: _state,
                     holdRatio: _hold / _maxHold,
-                    showRing: _state == _GameState.charge && _lvl <= 3,
-                    ringX: _opts.length > _side
-                        ? _px + _opts[_side].dirX * _hold * _speed
-                        : _px,
-                    ringZ: _opts.length > _side
-                        ? _pz + _opts[_side].dirZ * _hold * _speed
-                        : _pz,
                     selectedSide: _side,
                   ),
                 ),
@@ -625,71 +637,100 @@ class _ZiplaKelimeGameScreenState extends ConsumerState<ZiplaKelimeGameScreen>
                 ),
               ),
               if (_state == _GameState.won || _state == _GameState.over)
-                IgnorePointer(
+                Container(
+                  key: const Key('zipla_completion_dialog'),
+                  color: AppColors.background.withValues(alpha: 0.90),
+                  alignment: Alignment.center,
+                  padding: const EdgeInsets.all(24),
                   child: Container(
-                    color: AppColors.background.withValues(alpha: 0.88),
-                    alignment: Alignment.center,
-                    padding: const EdgeInsets.all(28),
-                    child: Container(
-                      padding: const EdgeInsets.all(24),
-                      decoration: BoxDecoration(
-                        color: AppColors.card,
-                        borderRadius: BorderRadius.circular(22),
-                        border: Border.all(color: AppColors.divider),
-                      ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            _state == _GameState.won
-                                ? l10n.ziplaLevelComplete(_lvl)
-                                : l10n.ziplaOutOfLives,
-                            style: TextStyle(
-                              fontSize: 32,
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.textPrimary,
-                            ),
+                    padding: const EdgeInsets.all(24),
+                    decoration: BoxDecoration(
+                      color: AppColors.card,
+                      borderRadius: BorderRadius.circular(22),
+                      border: Border.all(color: AppColors.divider),
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          _state == _GameState.won
+                              ? l10n.gameReinforcedTitle
+                              : l10n.ziplaOutOfLives,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 28,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.textPrimary,
                           ),
-                          const SizedBox(height: 10),
-                          Text(
-                            _state == _GameState.won
-                                ? l10n.ziplaStarsScore(
-                                    '${'★' * _lives}${'☆' * (3 - _lives)}',
-                                    _score,
-                                  )
-                                : l10n.ziplaLevelProgress(_lvl, _got, goal),
-                            style: TextStyle(
-                              fontSize: 20,
-                              color: AppColors.textPrimary,
-                            ),
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          _state == _GameState.won
+                              ? l10n.gameReinforcedBody(widget.words.length)
+                              : l10n.ziplaLevelProgress(_lvl, _got, goal),
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 15.5,
+                            color: AppColors.textSecondary,
+                            height: 1.4,
                           ),
-                          const SizedBox(height: 12),
-                          Text(
-                            _lvlMissed.isEmpty
-                                ? l10n.ziplaNoMistakes
-                                : l10n.ziplaReviewMissed(
-                                    _lvlMissed
-                                        .map((w) => '${w.en} = ${w.tr}')
-                                        .join(' · '),
-                                  ),
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: AppColors.textSecondary,
-                              fontSize: 14,
-                            ),
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          l10n.ziplaStarsScore(
+                            '${'★' * _lives.clamp(0, 3)}${'☆' * (3 - _lives.clamp(0, 3))}',
+                            _score,
                           ),
-                          const SizedBox(height: 18),
-                          Text(
-                            _state == _GameState.won
-                                ? l10n.ziplaNextLevelTap
-                                : l10n.ziplaRetryTap,
-                            style: TextStyle(
-                              color: AppColors.accentLight,
-                              fontWeight: FontWeight.w700,
-                            ),
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.accentLight,
                           ),
-                        ],
-                      ),
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          _lvlMissed.isEmpty
+                              ? l10n.ziplaNoMistakes
+                              : l10n.ziplaReviewMissed(
+                                  _lvlMissed
+                                      .map((w) => '${w.en} = ${w.tr}')
+                                      .join(' · '),
+                                ),
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: AppColors.textSecondary,
+                            fontSize: 13.5,
+                          ),
+                        ),
+                        const SizedBox(height: 22),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: SizedBox(
+                                height: 52,
+                                child: OutlinedButton(
+                                  key: const Key('zipla_continue_button'),
+                                  onPressed: _handleContinuePlaying,
+                                  child: Text(l10n.gameContinueButton),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: SizedBox(
+                                height: 52,
+                                child: FilledButton(
+                                  key: const Key('zipla_finish_button'),
+                                  onPressed: () => Navigator.of(context).pop(),
+                                  child: Text(l10n.gameFinishButton),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
                   ),
                 ),
@@ -715,9 +756,6 @@ class _ZiplaIsoPainter extends CustomPainter {
     required this.focusZ,
     required this.state,
     required this.holdRatio,
-    required this.showRing,
-    required this.ringX,
-    required this.ringZ,
     required this.selectedSide,
   });
 
@@ -730,8 +768,6 @@ class _ZiplaIsoPainter extends CustomPainter {
   final double focusX, focusZ;
   final _GameState state;
   final double holdRatio;
-  final bool showRing;
-  final double ringX, ringZ;
   final int selectedSide;
 
   Offset _project(double x, double y, double z, Size size) {
@@ -756,17 +792,6 @@ class _ZiplaIsoPainter extends CustomPainter {
           opts.length > selectedSide &&
           opts[selectedSide] == p;
       _drawPlatform(canvas, size, p, highlight: highlight);
-    }
-
-    if (showRing) {
-      final center = _project(ringX, 0.05, ringZ, size);
-      canvas.drawOval(
-        Rect.fromCenter(center: center, width: 34, height: 18),
-        Paint()
-          ..color = AppColors.accent.withValues(alpha: 0.92)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.5,
-      );
     }
 
     // Oyuncu

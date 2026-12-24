@@ -45,6 +45,19 @@ class UserDatabaseManager {
   File fileForUid(String? uid) =>
       File(p.join(baseDirectory.path, fileNameForUid(uid)));
 
+  /// Veritabanı dosyasının sağlıklı olduğunu doğrular; bozuksa `.bozuk` olarak
+  /// yedekler ve temiz dosya yolunu döner.
+  File prepareHealthyFileForUid(String? uid) {
+    if (!baseDirectory.existsSync()) {
+      baseDirectory.createSync(recursive: true);
+    }
+    final dbFile = fileForUid(uid);
+    if (dbFile.existsSync() && !_isHealthySqliteFile(dbFile)) {
+      _quarantineCorruptFile(dbFile);
+    }
+    return dbFile;
+  }
+
   /// Veritabanını açar. Dosya bozuksa `.bozuk` olarak yedekler ve boş açar.
   Future<UserDatabaseOpenResult> openForUid(String? uid) async {
     if (!baseDirectory.existsSync()) {
@@ -62,7 +75,7 @@ class UserDatabaseManager {
 
     final db = UserDatabase(NativeDatabase(dbFile));
     // Şema / migration hemen çalışsın ve bağlantının sağlam olduğu doğrulansın.
-    await db.customSelect('SELECT 1').get();
+    await db.customSelect('SELECT 1', readsFrom: const {}).get();
 
     return UserDatabaseOpenResult(
       database: db,

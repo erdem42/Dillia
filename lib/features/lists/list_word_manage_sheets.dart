@@ -153,7 +153,6 @@ Future<bool> showListActionsSheet(
         ),
       ),
     );
-    ref.invalidate(userListSummariesProvider);
     return false;
   }
 
@@ -168,9 +167,6 @@ Future<bool> showListActionsSheet(
     await ref
         .read(userWordsRepositoryProvider)
         .softDeleteList(summary.list.id);
-    ref
-      ..invalidate(userListSummariesProvider)
-      ..invalidate(homeDashboardStatsProvider);
     return true;
   }
 
@@ -239,9 +235,6 @@ class _EditWordSheetState extends ConsumerState<_EditWordSheet> {
             ornekEn: _exampleCtrl.text,
             listeId: _selectedListId,
           );
-      ref
-        ..invalidate(userListSummariesProvider)
-        ..invalidate(homeDashboardStatsProvider);
       if (mounted) Navigator.of(context).pop<UserWordRow>(updated);
     } on WordValidationException catch (e) {
       if (!mounted) return;

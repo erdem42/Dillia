@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import '../config/app_config.dart';
+import '../entitlements/entitlements.dart';
 import '../repositories/review_repository.dart';
 import 'local_day.dart';
 
@@ -17,12 +18,12 @@ class QuotaEvent {
   final ReviewEventType tur;
 }
 
-/// Günlük hak hesap sonucu.
+/// Günlük hak hesap sonucu (sistem + kendi kelimelerim ortak sayacı).
 class DailyQuotaStatus {
   const DailyQuotaStatus({
     required this.effectiveDay,
     required this.updatedMaxSeenDay,
-    required this.isPremium,
+    required this.dailyLimit,
     required this.totalAllowance,
     required this.usedToday,
     required this.adRewardsToday,
@@ -32,18 +33,24 @@ class DailyQuotaStatus {
 
   final LocalDay effectiveDay;
   final LocalDay updatedMaxSeenDay;
-  final bool isPremium;
+
+  /// `Entitlements.dailyNewWords` değeri (`null` ise sınırsız).
+  final int? dailyLimit;
   final int totalAllowance;
   final int usedToday;
   final int adRewardsToday;
 
-  /// Ücretsiz kullanıcıda kalan hak (0+). Premium kullanıcıda sınırsızdır.
+  /// Kalan günlük yeni kelime hakkı. Sınırsız planda yüksek tavan döner.
   final int remaining;
   final bool canWatchAd;
 
-  /// Kelime seçme ekranındaki "kalan hak − kuyruktaki kelime" hesabı (bölüm 3).
+  bool get hasUnlimitedNewWords => dailyLimit == null;
+
+  bool get isDailyNewWordLocked => !hasUnlimitedNewWords && remaining <= 0;
+
+  /// Kelime seçme ekranındaki "kalan hak − kuyruktaki kelime" hesabı.
   int availableAfterQueue(int queuedCount) {
-    if (isPremium) return remaining;
+    if (hasUnlimitedNewWords) return remaining;
     return math.max(0, remaining - queuedCount);
   }
 }
@@ -84,14 +91,15 @@ class DailyQuotaCalculator {
     return (effectiveDay: effective, updatedMaxSeenDay: effective);
   }
 
-  /// Verilen gün ve olay listesinden günlük hak durumunu hesaplar.
+  /// Verilen gün ve olay listesinden günlük ortak yeni kelime hakkını hesaplar.
+  /// Sistem kelimeleri ve kendi kelimelerim ortak tek sayaç (`usedToday`) kullanır.
   /// İki cihazdan gelen olaylar `olayId` üzerinden tekilleştirilir.
   DailyQuotaStatus calculate({
     required LocalDay deviceLocalDay,
     required LocalDay? maxSeenDay,
     LocalDay? serverLocalDay,
     required Iterable<QuotaEvent> events,
-    required bool isPremium,
+    required Entitlements entitlements,
   }) {
     final dayResult = resolveEffectiveDay(
       deviceLocalDay: deviceLocalDay,
@@ -115,20 +123,36 @@ class DailyQuotaCalculator {
       }
     }
 
-    final cappedAds = math.min(adRewardsToday, config.gunlukReklamSiniri);
-    final totalAllowance = config.gunlukYeniKelimeHakki +
-        (cappedAds * config.reklamBonusKelime);
+    final dailyLimit = entitlements.dailyNewWords;
+    if (dailyLimit == null) {
+      return DailyQuotaStatus(
+        effectiveDay: dayResult.effectiveDay,
+        updatedMaxSeenDay: dayResult.updatedMaxSeenDay,
+        dailyLimit: null,
+        totalAllowance: 999999,
+        usedToday: usedToday,
+        adRewardsToday: 0,
+        remaining: 999999,
+        canWatchAd: false,
+      );
+    }
+
+    final cappedAds = entitlements.adsRemoved
+        ? 0
+        : math.min(adRewardsToday, config.gunlukReklamSiniri);
+    final totalAllowance = dailyLimit + (cappedAds * config.reklamBonusKelime);
     final remaining = math.max(0, totalAllowance - usedToday);
 
     return DailyQuotaStatus(
       effectiveDay: dayResult.effectiveDay,
       updatedMaxSeenDay: dayResult.updatedMaxSeenDay,
-      isPremium: isPremium,
+      dailyLimit: dailyLimit,
       totalAllowance: totalAllowance,
       usedToday: usedToday,
       adRewardsToday: cappedAds,
       remaining: remaining,
-      canWatchAd: !isPremium && cappedAds < config.gunlukReklamSiniri,
+      canWatchAd: !entitlements.adsRemoved &&
+          cappedAds < config.gunlukReklamSiniri,
     );
   }
 }

@@ -49,29 +49,34 @@ Future<void> main() async {
   final config = await AppConfig.load(rootBundle);
   final supportDir = await getApplicationSupportDirectory();
   final deviceId = await DeviceIdStore(supportDir).getOrCreate();
-  final contentDb = await ContentDatabaseLoader.openBundled(
+  final contentDbFile = await ContentDatabaseLoader.ensureBundledFile(
     baseDirectory: supportDir,
     bundle: rootBundle,
   );
 
   final currentUid =
       firebaseReady ? FirebaseAuth.instance.currentUser?.uid : null;
-  final userDbResult =
-      await UserDatabaseManager(supportDir).openForUid(currentUid);
+  final userDbFile =
+      UserDatabaseManager(supportDir).prepareHealthyFileForUid(currentUid);
 
   container = ProviderContainer(
     overrides: [
       appConfigProvider.overrideWithValue(config),
       appSupportDirectoryProvider.overrideWithValue(supportDir),
       deviceIdProvider.overrideWithValue(deviceId),
-      contentDatabaseProvider.overrideWithValue(contentDb),
-      initialUserDatabaseProvider.overrideWithValue(userDbResult.database),
+      contentDatabaseFileProvider.overrideWithValue(contentDbFile),
+      initialUserDatabaseFileProvider.overrideWithValue(userDbFile),
       requireOnboardingGateProvider.overrideWithValue(true),
     ],
   );
   if (currentUid != null) {
     container.read(activeAccountUidProvider.notifier).setUid(currentUid);
   }
+  // Şema ve başlangıç bağlantısını tek dbProvider örneği üzerinden ısıt.
+  await container
+      .read(dbProvider)
+      .customSelect('SELECT 1', readsFrom: const {})
+      .get();
 
   runApp(
     UncontrolledProviderScope(

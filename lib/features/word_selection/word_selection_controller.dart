@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/entitlements/entitlements.dart';
+
 /// Kelime seçme ekranındaki kullanıcı seçimi.
 enum WordChoice { known, learn }
 
@@ -44,8 +46,11 @@ class WordSelectionState {
 
   WordChoice? choiceFor(String wordId) => choices[wordId];
 
-  int remainingAfterQueue(int baseRemainingQuota, {required bool isPremium}) {
-    if (isPremium) return baseRemainingQuota;
+  int remainingAfterQueue(
+    int baseRemainingQuota, {
+    required Entitlements entitlements,
+  }) {
+    if (entitlements.hasUnlimitedDailyNewWords) return baseRemainingQuota;
     return math.max(0, baseRemainingQuota - queuedCount);
   }
 }
@@ -159,11 +164,13 @@ class WordSelectionController extends Notifier<WordSelectionState> {
   bool markLearn(
     String wordId, {
     required int baseRemainingQuota,
-    required bool isPremium,
+    required Entitlements entitlements,
   }) =>
       toggleLearn(
         wordId,
-        maxWords: isPremium ? 10 : math.max(2, baseRemainingQuota),
+        maxWords: entitlements.hasUnlimitedDailyNewWords
+            ? 10
+            : math.max(1, baseRemainingQuota),
       );
 
   /// "Geri" düğmesi: son seçimi geri alır.

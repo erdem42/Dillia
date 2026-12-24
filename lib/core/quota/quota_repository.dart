@@ -1,5 +1,10 @@
+import 'dart:async';
+
+import 'package:drift/drift.dart';
+
 import '../config/app_config.dart';
 import '../database/user_database.dart';
+import '../entitlements/entitlements.dart';
 import '../repositories/review_repository.dart';
 import 'daily_quota_calculator.dart';
 import 'local_day.dart';
@@ -37,7 +42,7 @@ class QuotaRepository {
   Future<DailyQuotaStatus> loadTodayStatus({
     required DateTime nowLocal,
     DateTime? serverNowLocal,
-    required bool isPremium,
+    required Entitlements entitlements,
   }) async {
     final deviceDay = LocalDay.fromDateTime(nowLocal);
     final serverDay =
@@ -75,7 +80,65 @@ class QuotaRepository {
       maxSeenDay: maxSeen,
       serverLocalDay: serverDay,
       events: events,
-      isPremium: isPremium,
+      entitlements: entitlements,
     );
+  }
+
+  /// Bugünün hak durumunu `tekrar_olaylari` ve `app_settings` değişimlerini
+  /// dinleyerek reaktif yayar.
+  Stream<DailyQuotaStatus> watchTodayStatus({
+    DateTime Function()? nowProvider,
+    DateTime? serverNowLocal,
+    required Entitlements entitlements,
+  }) {
+    late StreamController<DailyQuotaStatus> controller;
+    StreamSubscription<Set<TableUpdate>>? sub;
+    var emitting = false;
+    var needsAnother = false;
+
+    Future<void> emitLatest() async {
+      if (emitting) {
+        needsAnother = true;
+        return;
+      }
+      emitting = true;
+      try {
+        do {
+          needsAnother = false;
+          final status = await loadTodayStatus(
+            nowLocal: nowProvider != null ? nowProvider() : DateTime.now(),
+            serverNowLocal: serverNowLocal,
+            entitlements: entitlements,
+          );
+          if (!controller.isClosed) {
+            controller.add(status);
+          }
+        } while (needsAnother && !controller.isClosed);
+      } catch (e, st) {
+        if (!controller.isClosed) {
+          controller.addError(e, st);
+        }
+      } finally {
+        emitting = false;
+      }
+    }
+
+    controller = StreamController<DailyQuotaStatus>(
+      onListen: () {
+        sub = _db
+            .tableUpdates(
+              TableUpdateQuery.onAllTables([
+                _db.tekrarOlaylari,
+                _db.appSettings,
+              ]),
+            )
+            .listen((_) => emitLatest());
+        emitLatest();
+      },
+      onCancel: () async {
+        await sub?.cancel();
+      },
+    );
+    return controller.stream;
   }
 }

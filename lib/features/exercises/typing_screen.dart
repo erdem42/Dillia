@@ -65,6 +65,7 @@ class _TypingExerciseState extends ConsumerState<TypingExercise> {
   }
 
   void _finish(AnswerResult result) {
+    FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
       _emptyWarning = false;
       _result = result;
@@ -89,6 +90,9 @@ class _TypingExerciseState extends ConsumerState<TypingExercise> {
       key: const Key('exercise_typing'),
       builder: (context, constraints) {
         final compact = constraints.maxHeight < 500;
+        final visualHeight = compact
+            ? 124.0
+            : (constraints.maxHeight * 0.30).clamp(188.0, 240.0);
         return SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
           child: ConstrainedBox(
@@ -105,7 +109,7 @@ class _TypingExerciseState extends ConsumerState<TypingExercise> {
                       widget.target.gorsel != null) ...[
                     WordVisualCard(
                       word: widget.target,
-                      height: compact ? 92 : 132,
+                      height: visualHeight,
                     ),
                     SizedBox(height: compact ? 10 : 18),
                   ] else

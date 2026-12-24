@@ -1084,7 +1084,7 @@ abstract class AppLocalizations {
   /// No description provided for @ziplaHoldInstruction.
   ///
   /// In tr, this message translates to:
-  /// **'Sol ya da sağ yarıya basılı tut, bırak. Halka nereye ineceğini gösterir.'**
+  /// **'Sol ya da sağ yarıya basılı tut, bırak.'**
   String get ziplaHoldInstruction;
 
   /// No description provided for @ziplaLevelComplete.
@@ -2034,6 +2034,420 @@ abstract class AppLocalizations {
   /// In tr, this message translates to:
   /// **'Kendi kelimelerin'**
   String get playOwnWordsTab;
+
+  /// No description provided for @themeSystemName.
+  ///
+  /// In tr, this message translates to:
+  /// **'Sistem'**
+  String get themeSystemName;
+
+  /// No description provided for @themeBeigeName.
+  ///
+  /// In tr, this message translates to:
+  /// **'Bej'**
+  String get themeBeigeName;
+
+  /// No description provided for @paywallTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Dillia Premium'**
+  String get paywallTitle;
+
+  /// No description provided for @paywallPlaceholderHeading.
+  ///
+  /// In tr, this message translates to:
+  /// **'Bu özellik Premium ile açık'**
+  String get paywallPlaceholderHeading;
+
+  /// No description provided for @paywallPlaceholderBody.
+  ///
+  /// In tr, this message translates to:
+  /// **'Sınırsız günlük yeni kelime, fotoğraftan kelime çıkarma, dizi paketleri ve reklamsız deneyim için Premium\'u açabilirsin.'**
+  String get paywallPlaceholderBody;
+
+  /// No description provided for @paywallLockedFeatureLabel.
+  ///
+  /// In tr, this message translates to:
+  /// **'Kilitli özellik: {feature}'**
+  String paywallLockedFeatureLabel(String feature);
+
+  /// No description provided for @paywallDailyLimitReached.
+  ///
+  /// In tr, this message translates to:
+  /// **'Bugünlük {limit} yeni kelime hakkın doldu'**
+  String paywallDailyLimitReached(int limit);
+
+  /// No description provided for @paywallMockUnlockButton.
+  ///
+  /// In tr, this message translates to:
+  /// **'Geçici olarak Premium\'u Aç (Mock)'**
+  String get paywallMockUnlockButton;
+
+  /// No description provided for @paywallCloseButton.
+  ///
+  /// In tr, this message translates to:
+  /// **'Daha sonra'**
+  String get paywallCloseButton;
+
+  /// No description provided for @featureDailyNewWords.
+  ///
+  /// In tr, this message translates to:
+  /// **'Sınırsız günlük yeni kelime'**
+  String get featureDailyNewWords;
+
+  /// No description provided for @featurePhotoExtraction.
+  ///
+  /// In tr, this message translates to:
+  /// **'Fotoğraftan kelime çıkarma'**
+  String get featurePhotoExtraction;
+
+  /// No description provided for @featureSeriesPacks.
+  ///
+  /// In tr, this message translates to:
+  /// **'Dizi paketleri'**
+  String get featureSeriesPacks;
+
+  /// No description provided for @featureAdsRemoved.
+  ///
+  /// In tr, this message translates to:
+  /// **'Reklamsız kullanım'**
+  String get featureAdsRemoved;
+
+  /// No description provided for @photoExtractionButton.
+  ///
+  /// In tr, this message translates to:
+  /// **'Fotoğraftan kelime çıkar'**
+  String get photoExtractionButton;
+
+  /// No description provided for @photoExtractionReadyNotice.
+  ///
+  /// In tr, this message translates to:
+  /// **'Fotoğraftan kelime çıkarma hazır (Premium aktif).'**
+  String get photoExtractionReadyNotice;
+
+  /// No description provided for @seriesPacksTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Dizi paketleri'**
+  String get seriesPacksTitle;
+
+  /// No description provided for @seriesPacksSubtitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Popüler dizilerden kelime ve kalıp paketleri'**
+  String get seriesPacksSubtitle;
+
+  /// No description provided for @seriesPacksUnlockedBody.
+  ///
+  /// In tr, this message translates to:
+  /// **'Dizi paketleri erişimin açık! Yeni paketlerden istediğini seçip çalışabilirsin.'**
+  String get seriesPacksUnlockedBody;
+
+  /// No description provided for @profileGuestName.
+  ///
+  /// In tr, this message translates to:
+  /// **'Misafir Kullanıcı'**
+  String get profileGuestName;
+
+  /// No description provided for @profileGuestEmail.
+  ///
+  /// In tr, this message translates to:
+  /// **'E-posta bağlı değil'**
+  String get profileGuestEmail;
+
+  /// No description provided for @profileUserIdLabel.
+  ///
+  /// In tr, this message translates to:
+  /// **'ID: {id}'**
+  String profileUserIdLabel(String id);
+
+  /// No description provided for @profileIdCopiedNotice.
+  ///
+  /// In tr, this message translates to:
+  /// **'ID panoya kopyalandı.'**
+  String get profileIdCopiedNotice;
+
+  /// No description provided for @profileSignOutAction.
+  ///
+  /// In tr, this message translates to:
+  /// **'Oturumu kapat'**
+  String get profileSignOutAction;
+
+  /// No description provided for @profileSubscriptionSectionTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Abonelik'**
+  String get profileSubscriptionSectionTitle;
+
+  /// No description provided for @profileSubscriptionStatusLabel.
+  ///
+  /// In tr, this message translates to:
+  /// **'Abonelik bilgisi'**
+  String get profileSubscriptionStatusLabel;
+
+  /// No description provided for @profileSubscriptionFreeValue.
+  ///
+  /// In tr, this message translates to:
+  /// **'Ücretsiz Plan (Günde {limit} yeni kelime)'**
+  String profileSubscriptionFreeValue(int limit);
+
+  /// No description provided for @profileSubscriptionPremiumValue.
+  ///
+  /// In tr, this message translates to:
+  /// **'Premium Aktif (Sınırsız)'**
+  String get profileSubscriptionPremiumValue;
+
+  /// No description provided for @profileMockPremiumSwitchTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Premium aç/kapat'**
+  String get profileMockPremiumSwitchTitle;
+
+  /// No description provided for @profileMockPremiumSwitchSubtitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Geçici sahte (mock) abonelik anahtarı'**
+  String get profileMockPremiumSwitchSubtitle;
+
+  /// No description provided for @profileRestorePurchasesTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Satın alımları geri yükle'**
+  String get profileRestorePurchasesTitle;
+
+  /// No description provided for @profileRestorePurchasesSuccess.
+  ///
+  /// In tr, this message translates to:
+  /// **'Satın alımlar geri yüklendi.'**
+  String get profileRestorePurchasesSuccess;
+
+  /// No description provided for @profileRestorePurchasesEmpty.
+  ///
+  /// In tr, this message translates to:
+  /// **'Aktif bir satın alım bulunamadı.'**
+  String get profileRestorePurchasesEmpty;
+
+  /// No description provided for @profileNotificationsTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Bildirimler'**
+  String get profileNotificationsTitle;
+
+  /// No description provided for @profileDailyWordGoalTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Günlük kelime sayısı'**
+  String get profileDailyWordGoalTitle;
+
+  /// No description provided for @profilePreferredNewWordsTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Yeni kelime sayısı tercihi'**
+  String get profilePreferredNewWordsTitle;
+
+  /// No description provided for @profilePreferredReviewWordsTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Tekrar kelime sayısı tercihi'**
+  String get profilePreferredReviewWordsTitle;
+
+  /// No description provided for @profileSupportDilliaTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'❤️ Dillia\'ya destek ol'**
+  String get profileSupportDilliaTitle;
+
+  /// No description provided for @profileSupportDilliaBody.
+  ///
+  /// In tr, this message translates to:
+  /// **'Dillia\'yı geliştirmemize destek olmak için Premium\'u inceleyebilir veya mağazada değerlendirebilirsin.'**
+  String get profileSupportDilliaBody;
+
+  /// No description provided for @profileSuggestionTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'İyileştirme önerisi'**
+  String get profileSuggestionTitle;
+
+  /// No description provided for @profileSuggestionHint.
+  ///
+  /// In tr, this message translates to:
+  /// **'Dillia\'yı nasıl daha iyi yapabiliriz? Önerini yaz...'**
+  String get profileSuggestionHint;
+
+  /// No description provided for @profileSuggestionSentNotice.
+  ///
+  /// In tr, this message translates to:
+  /// **'Önerin kaydedildi, teşekkür ederiz!'**
+  String get profileSuggestionSentNotice;
+
+  /// No description provided for @profileInviteFriendTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Arkadaş daveti'**
+  String get profileInviteFriendTitle;
+
+  /// No description provided for @profileInviteFriendShareText.
+  ///
+  /// In tr, this message translates to:
+  /// **'Dillia ile İngilizce kelimeleri kalıcı öğreniyorum! Sen de katıl: https://play.google.com/store/apps/details?id=com.dillia.app'**
+  String get profileInviteFriendShareText;
+
+  /// No description provided for @profileInviteCopiedNotice.
+  ///
+  /// In tr, this message translates to:
+  /// **'Davet mesajı panoya kopyalandı!'**
+  String get profileInviteCopiedNotice;
+
+  /// No description provided for @profileRatePlayStoreTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Play Store\'da değerlendir'**
+  String get profileRatePlayStoreTitle;
+
+  /// No description provided for @profileRatePlayStoreNotice.
+  ///
+  /// In tr, this message translates to:
+  /// **'Play Store değerlendirme sayfası açıldı, teşekkürler!'**
+  String get profileRatePlayStoreNotice;
+
+  /// No description provided for @profileOpenSourceLicensesTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Açık Kaynak Lisansları'**
+  String get profileOpenSourceLicensesTitle;
+
+  /// No description provided for @profileVersionLabel.
+  ///
+  /// In tr, this message translates to:
+  /// **'Sürüm {version}'**
+  String profileVersionLabel(String version);
+
+  /// No description provided for @actionSend.
+  ///
+  /// In tr, this message translates to:
+  /// **'Gönder'**
+  String get actionSend;
+
+  /// No description provided for @actionCopy.
+  ///
+  /// In tr, this message translates to:
+  /// **'Kopyala'**
+  String get actionCopy;
+
+  /// No description provided for @homeNewWordsBigButton.
+  ///
+  /// In tr, this message translates to:
+  /// **'Yeni kelimeler'**
+  String get homeNewWordsBigButton;
+
+  /// No description provided for @homeReviewBigButton.
+  ///
+  /// In tr, this message translates to:
+  /// **'Tekrar'**
+  String get homeReviewBigButton;
+
+  /// No description provided for @homeOwnWordsBigButton.
+  ///
+  /// In tr, this message translates to:
+  /// **'Kendi kelimelerim'**
+  String get homeOwnWordsBigButton;
+
+  /// No description provided for @homeLearnedWordsSectionTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Öğrenilen kelimeler'**
+  String get homeLearnedWordsSectionTitle;
+
+  /// No description provided for @homeLearnedFilterToday.
+  ///
+  /// In tr, this message translates to:
+  /// **'Bugün'**
+  String get homeLearnedFilterToday;
+
+  /// No description provided for @homeLearnedFilterYesterday.
+  ///
+  /// In tr, this message translates to:
+  /// **'Dün'**
+  String get homeLearnedFilterYesterday;
+
+  /// No description provided for @homeLearnedFilterAll.
+  ///
+  /// In tr, this message translates to:
+  /// **'Tümü'**
+  String get homeLearnedFilterAll;
+
+  /// No description provided for @homeNoLearnedWordsInFilter.
+  ///
+  /// In tr, this message translates to:
+  /// **'Bu dönemde öğrenilen kelime yok.'**
+  String get homeNoLearnedWordsInFilter;
+
+  /// No description provided for @dailyRemainingBadge.
+  ///
+  /// In tr, this message translates to:
+  /// **'Günlük kalan yeni kelime: {remaining}'**
+  String dailyRemainingBadge(int remaining);
+
+  /// No description provided for @dailyUnlimitedBadge.
+  ///
+  /// In tr, this message translates to:
+  /// **'Günlük yeni kelime: Sınırsız'**
+  String get dailyUnlimitedBadge;
+
+  /// No description provided for @flashcardPresentationMode.
+  ///
+  /// In tr, this message translates to:
+  /// **'Sunum'**
+  String get flashcardPresentationMode;
+
+  /// No description provided for @flashcardPresentationActive.
+  ///
+  /// In tr, this message translates to:
+  /// **'Sunum açık'**
+  String get flashcardPresentationActive;
+
+  /// No description provided for @flashcardFinishLearning.
+  ///
+  /// In tr, this message translates to:
+  /// **'Öğrenmeyi bitir'**
+  String get flashcardFinishLearning;
+
+  /// No description provided for @flashcardTapForNextHint.
+  ///
+  /// In tr, this message translates to:
+  /// **'Diğer karta geçmek için dokun'**
+  String get flashcardTapForNextHint;
+
+  /// No description provided for @gameReinforcedTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Kelimeler pekişti!'**
+  String get gameReinforcedTitle;
+
+  /// No description provided for @gameReinforcedBody.
+  ///
+  /// In tr, this message translates to:
+  /// **'{count} kelimenin tamamı bu turda pekişti. Devam etmek ister misin?'**
+  String gameReinforcedBody(int count);
+
+  /// No description provided for @gameContinueButton.
+  ///
+  /// In tr, this message translates to:
+  /// **'Devam et'**
+  String get gameContinueButton;
+
+  /// No description provided for @gameFinishButton.
+  ///
+  /// In tr, this message translates to:
+  /// **'Bitir'**
+  String get gameFinishButton;
+
+  /// No description provided for @exampleSwipeHint.
+  ///
+  /// In tr, this message translates to:
+  /// **'Örnekler arasında sağa veya sola kaydır'**
+  String get exampleSwipeHint;
 }
 
 class _AppLocalizationsDelegate

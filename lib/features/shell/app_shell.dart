@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -19,13 +20,20 @@ class AppShell extends ConsumerStatefulWidget {
   ConsumerState<AppShell> createState() => _AppShellState();
 }
 
-class _AppShellState extends ConsumerState<AppShell> {
+class _AppShellState extends ConsumerState<AppShell>
+    with WidgetsBindingObserver {
   late final PageController _pageController;
   bool _animatingProgrammatically = false;
+
+  void _dismissKeyboard() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    SystemChannels.textInput.invokeMethod<void>('TextInput.hide');
+  }
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _pageController = PageController(
       initialPage: ref.read(selectedTabProvider).index,
     );
@@ -33,8 +41,19 @@ class _AppShellState extends ConsumerState<AppShell> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _pageController.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        mounted &&
+        ref.read(selectedTabProvider) == AppTab.home &&
+        (ModalRoute.of(context)?.isCurrent ?? true)) {
+      _dismissKeyboard();
+    }
   }
 
   Future<void> _animateToTab(AppTab target) async {
@@ -59,28 +78,50 @@ class _AppShellState extends ConsumerState<AppShell> {
     final selected = ref.watch(selectedTabProvider);
     ref.listen<AppTab>(selectedTabProvider, (prev, next) {
       if (prev != next) {
+        _dismissKeyboard();
         _animateToTab(next);
       }
     });
 
     return Scaffold(
-      body: PageView(
-        key: const Key('shell_page_view'),
-        controller: _pageController,
-        physics: const BouncingScrollPhysics(parent: PageScrollPhysics()),
-        onPageChanged: (index) {
-          if (_animatingProgrammatically) return;
-          final tab = AppTab.values[index];
-          if (ref.read(selectedTabProvider) != tab) {
-            ref.read(selectedTabProvider.notifier).select(tab);
+      body: NotificationListener<ScrollStartNotification>(
+        onNotification: (notification) {
+          if (notification.depth == 0 && notification.dragDetails != null) {
+            _dismissKeyboard();
           }
+          return false;
         },
-        children: const [
-          _KeepAlivePage(child: HomeScreen()),
-          _KeepAlivePage(child: AddWordScreen()),
-          _KeepAlivePage(child: ListsScreen()),
-          _KeepAlivePage(child: PlayScreen(isTab: true)),
-        ],
+        child: PageView(
+          key: const Key('shell_page_view'),
+          controller: _pageController,
+          physics: const BouncingScrollPhysics(parent: PageScrollPhysics()),
+          onPageChanged: (index) {
+            _dismissKeyboard();
+            if (_animatingProgrammatically) return;
+            final tab = AppTab.values[index];
+            if (ref.read(selectedTabProvider) != tab) {
+              ref.read(selectedTabProvider.notifier).select(tab);
+            }
+          },
+          children: [
+            ExcludeFocus(
+              excluding: selected != AppTab.home,
+              child: const _KeepAlivePage(child: HomeScreen()),
+            ),
+            ExcludeFocus(
+              excluding: selected != AppTab.addWord,
+              child: const _KeepAlivePage(child: AddWordScreen()),
+            ),
+            ExcludeFocus(
+              excluding: selected != AppTab.lists,
+              child: const _KeepAlivePage(child: ListsScreen()),
+            ),
+            ExcludeFocus(
+              excluding: selected != AppTab.play,
+              child: const _KeepAlivePage(child: PlayScreen(isTab: true)),
+            ),
+          ],
+        ),
       ),
       bottomNavigationBar: ColoredBox(
         color: AppColors.background,

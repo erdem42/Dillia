@@ -104,6 +104,11 @@ class _MultipleChoiceExerciseState
       key: const Key('exercise_multiple_choice'),
       builder: (context, constraints) {
         final compact = constraints.maxHeight < 560;
+        final visualHeight = compact
+            ? 172.0
+            : (constraints.maxHeight *
+                    (widget.options.length >= 4 ? 0.31 : 0.36))
+                .clamp(212.0, 280.0);
         return SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
           child: ConstrainedBox(
@@ -119,9 +124,9 @@ class _MultipleChoiceExerciseState
                       widget.target.gorsel != null) ...[
                     WordVisualCard(
                       word: widget.target,
-                      height: compact ? 116 : 156,
+                      height: visualHeight,
                     ),
-                    SizedBox(height: compact ? 14 : 24),
+                    SizedBox(height: compact ? 14 : 20),
                   ] else
                     SizedBox(height: compact ? 18 : 32),
                   Row(
@@ -159,14 +164,15 @@ class _MultipleChoiceExerciseState
                         ),
                   ),
                   const Spacer(),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 14),
                   for (var i = 0; i < widget.options.length; i++) ...[
-                    if (i > 0) SizedBox(height: compact ? 8 : 12),
+                    if (i > 0) SizedBox(height: compact ? 10 : 14),
                     _OptionRow(
                       option: widget.options[i],
                       label: isEnglishOptions
                           ? widget.options[i].en
                           : widget.options[i].tr,
+                      compact: compact,
                       showAudio: effectiveShowOptionAudio && isEnglishOptions,
                       isAnswered: _selectedId != null,
                       isSelected: _selectedId == widget.options[i].id,
@@ -191,6 +197,7 @@ class _OptionRow extends StatelessWidget {
   const _OptionRow({
     required this.option,
     required this.label,
+    this.compact = false,
     required this.showAudio,
     required this.isAnswered,
     required this.isSelected,
@@ -201,6 +208,7 @@ class _OptionRow extends StatelessWidget {
 
   final ContentWord option;
   final String label;
+  final bool compact;
   final bool showAudio;
   final bool isAnswered;
   final bool isSelected;
@@ -210,6 +218,9 @@ class _OptionRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final double optionHeight = compact ? 66 : 74;
+    final double fontSize = compact ? 19.5 : 21.5;
+
     Color bg = AppColors.card;
     Color fg = AppColors.textPrimary;
     Color border = AppColors.divider;
@@ -235,57 +246,65 @@ class _OptionRow extends StatelessWidget {
           Material(
             color: AppColors.card,
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-              side: BorderSide(color: AppColors.divider),
+              borderRadius: BorderRadius.circular(18),
+              side: BorderSide(color: AppColors.divider, width: 1.3),
             ),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
               key: Key('mc_option_audio_${option.id}'),
               onTap: onSpeak,
               child: SizedBox(
-                width: 56,
-                height: 60,
+                width: compact ? 62 : 70,
+                height: optionHeight,
                 child: Icon(
                   Icons.volume_up_outlined,
+                  size: 24,
                   color: AppColors.accentLight,
                 ),
               ),
             ),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 12),
         ],
         Expanded(
           child: Material(
             color: bg,
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-              side: BorderSide(color: border),
+              borderRadius: BorderRadius.circular(18),
+              side: BorderSide(color: border, width: 1.3),
             ),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
               key: Key('mc_option_${option.id}'),
               onTap: isAnswered ? null : onTap,
-              child: SizedBox(
-                height: 60,
-                child: Center(
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Flexible(
-                        child: Text(
-                          label,
-                          style: TextStyle(
-                            color: fg,
-                            fontSize: 18,
-                            fontWeight: FontWeight.w700,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: optionHeight),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
+                  child: Center(
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            label,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: fg,
+                              fontSize: fontSize,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
-                      ),
-                      if (trailingIcon != null) ...[
-                        const SizedBox(width: 8),
-                        Icon(trailingIcon, color: fg, size: 20),
+                        if (trailingIcon != null) ...[
+                          const SizedBox(width: 10),
+                          Icon(trailingIcon, color: fg, size: 24),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
                 ),
               ),

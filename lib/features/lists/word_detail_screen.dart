@@ -18,8 +18,8 @@ import '../word_selection/pronunciation_player.dart';
 import 'list_word_manage_sheets.dart';
 
 final _userWordDetailProvider =
-    FutureProvider.family<UserWordRow?, String>((ref, wordId) {
-  return ref.watch(userWordsRepositoryProvider).getWordById(wordId);
+    StreamProvider.family<UserWordRow?, String>((ref, wordId) {
+  return ref.watch(userWordsRepositoryProvider).watchWordById(wordId);
 });
 
 /// Kelime detayı ekranı (çizim: ekran çizimleri MVP, sayfa 27, P12).
@@ -109,7 +109,6 @@ class _WordDetailScreenState extends ConsumerState<WordDetailScreen> {
             wordId: currentWord.id,
             localPath: path,
           );
-      ref.invalidate(_userWordDetailProvider(currentWord.id));
       setState(() {
         _statusMessage = null;
         _statusIsError = false;
@@ -137,7 +136,6 @@ class _WordDetailScreenState extends ConsumerState<WordDetailScreen> {
             localPath: filePath,
             sesTuru: 'tts',
           );
-      ref.invalidate(_userWordDetailProvider(currentWord.id));
       await ref.read(pronunciationPlayerProvider).playFileOrSpeak(
             localFilePath: filePath,
             fallbackText: currentWord.en,
@@ -195,7 +193,6 @@ class _WordDetailScreenState extends ConsumerState<WordDetailScreen> {
           localPath: savedPath,
           sesTuru: 'kendi',
         );
-    ref.invalidate(_userWordDetailProvider(currentWord.id));
     await _showOneTimeLocalMediaNoticeIfNeeded();
   }
 
@@ -231,10 +228,7 @@ class _WordDetailScreenState extends ConsumerState<WordDetailScreen> {
             tooltip: l10n.editWordTitle,
             icon: const Icon(Icons.edit_outlined),
             onPressed: () async {
-              final updated = await showEditWordSheet(context, ref, currentWord);
-              if (updated != null) {
-                ref.invalidate(_userWordDetailProvider(currentWord.id));
-              }
+              await showEditWordSheet(context, ref, currentWord);
             },
           ),
           IconButton(
@@ -252,9 +246,6 @@ class _WordDetailScreenState extends ConsumerState<WordDetailScreen> {
               await ref
                   .read(userWordsRepositoryProvider)
                   .softDeleteWord(currentWord.id);
-              ref
-                ..invalidate(userListSummariesProvider)
-                ..invalidate(homeDashboardStatsProvider);
               if (context.mounted) Navigator.of(context).pop();
             },
           ),
@@ -343,9 +334,6 @@ class _WordDetailScreenState extends ConsumerState<WordDetailScreen> {
                             await ref
                                 .read(userWordsRepositoryProvider)
                                 .clearLocalImage(currentWord.id);
-                            ref.invalidate(
-                              _userWordDetailProvider(currentWord.id),
-                            );
                           },
                           icon: Icon(
                             Icons.close,
@@ -483,9 +471,6 @@ class _WordDetailScreenState extends ConsumerState<WordDetailScreen> {
                             await ref
                                 .read(userWordsRepositoryProvider)
                                 .clearLocalAudio(currentWord.id);
-                            ref.invalidate(
-                              _userWordDetailProvider(currentWord.id),
-                            );
                           },
                           icon: Icon(
                             Icons.delete_outline,

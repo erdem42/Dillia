@@ -12,6 +12,7 @@ import 'package:dillia/features/exercises/multiple_choice_screen.dart';
 import 'package:dillia/features/exercises/speak_screen.dart';
 import 'package:dillia/features/exercises/speech_service.dart';
 import 'package:dillia/features/exercises/typing_screen.dart';
+import 'package:dillia/features/exercises/word_visual_widget.dart';
 import 'package:dillia/features/word_selection/pronunciation_player.dart';
 import 'package:dillia/l10n/app_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -114,6 +115,12 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+
+    // Görsel aşağı doğru büyütülmüş ve seçenekler genişletilmiş olmalı.
+    final visualSize = tester.getSize(find.byType(WordVisualCard));
+    expect(visualSize.height, greaterThanOrEqualTo(170));
+    final optionSize = tester.getSize(find.byKey(const Key('mc_option_w0002')));
+    expect(optionSize.height, greaterThanOrEqualTo(66));
 
     await tester.tap(find.byKey(const Key('mc_option_w0002')));
     await tester.pump();

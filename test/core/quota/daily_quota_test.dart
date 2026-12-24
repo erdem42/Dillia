@@ -1,9 +1,11 @@
 import 'dart:io';
 
 import 'package:dillia/core/config/app_config.dart';
+import 'package:dillia/core/database/database_providers.dart';
 import 'package:dillia/core/database/user_database.dart';
+import 'package:dillia/core/entitlements/entitlements.dart';
+import 'package:dillia/core/entitlements/entitlements_provider.dart';
 import 'package:dillia/core/quota/daily_quota_calculator.dart';
-import 'package:dillia/core/quota/debug_premium_override.dart';
 import 'package:dillia/core/quota/local_day.dart';
 import 'package:dillia/core/quota/quota_repository.dart';
 import 'package:dillia/core/repositories/review_repository.dart';
@@ -51,7 +53,7 @@ void main() {
       deviceLocalDay: day1,
       maxSeenDay: null,
       events: events,
-      isPremium: false,
+      entitlements: Entitlements.free,
     );
     expect(s1.remaining, 2);
     expect(s1.canWatchAd, isTrue);
@@ -66,7 +68,7 @@ void main() {
       deviceLocalDay: day1,
       maxSeenDay: day1,
       events: withAds,
-      isPremium: false,
+      entitlements: Entitlements.free,
     );
     expect(sAd.totalAllowance, 10);
     expect(sAd.remaining, 7);
@@ -77,7 +79,7 @@ void main() {
       deviceLocalDay: day2,
       maxSeenDay: day1,
       events: withAds,
-      isPremium: false,
+      entitlements: Entitlements.free,
     );
     expect(sNextDay.totalAllowance, 5);
     expect(sNextDay.remaining, 5);
@@ -94,7 +96,7 @@ void main() {
       deviceLocalDay: yesterday,
       maxSeenDay: today,
       events: events,
-      isPremium: false,
+      entitlements: Entitlements.free,
     );
     expect(status.effectiveDay, today);
     expect(status.remaining, 0);
@@ -112,7 +114,7 @@ void main() {
       deviceLocalDay: futureDay,
       maxSeenDay: today,
       events: futureEvents,
-      isPremium: false,
+      entitlements: Entitlements.free,
     );
     expect(atFuture.updatedMaxSeenDay, futureDay);
     expect(atFuture.remaining, 0);
@@ -122,7 +124,7 @@ void main() {
       deviceLocalDay: today,
       maxSeenDay: atFuture.updatedMaxSeenDay,
       events: futureEvents,
-      isPremium: false,
+      entitlements: Entitlements.free,
     );
     expect(backToToday.effectiveDay, futureDay);
     expect(backToToday.remaining, 0);
@@ -138,7 +140,7 @@ void main() {
       deviceLocalDay: newYorkPrevDay,
       maxSeenDay: istanbulDay,
       events: events,
-      isPremium: false,
+      entitlements: Entitlements.free,
     );
     expect(status.effectiveDay, istanbulDay);
     expect(status.remaining, 4);
@@ -152,7 +154,7 @@ void main() {
       deviceLocalDay: day11,
       maxSeenDay: day1,
       events: [for (var i = 1; i <= 5; i++) learnEvent('e$i', day1.iso)],
-      isPremium: false,
+      entitlements: Entitlements.free,
     );
     expect(status.totalAllowance, 5);
     expect(status.remaining, 5);
@@ -167,7 +169,7 @@ void main() {
       maxSeenDay: spoofedFuture,
       serverLocalDay: realServerDay,
       events: [learnEvent('s1', realServerDay.iso)],
-      isPremium: false,
+      entitlements: Entitlements.free,
     );
     expect(status.effectiveDay, realServerDay);
     expect(status.updatedMaxSeenDay, realServerDay);
@@ -190,18 +192,36 @@ void main() {
       deviceLocalDay: today,
       maxSeenDay: today,
       events: mergedEvents,
-      isPremium: false,
+      entitlements: Entitlements.free,
     );
     expect(status.usedToday, 4);
     expect(status.remaining, 1);
   });
 
-  test('premium acilip kapaninca ucretsiz kural dogru isler', () {
-    final container = ProviderContainer.test();
-    expect(container.read(isPremiumProvider), isFalse);
+  test('premium acilip kapaninca ucretsiz kural dogru isler', () async {
+    final userDb = UserDatabase(NativeDatabase.memory());
+    addTearDown(userDb.close);
+    final container = ProviderContainer.test(
+      overrides: [
+        dbProvider.overrideWithValue(userDb),
+      ],
+    );
+    final sub = container.listen(subscriptionActiveStreamProvider, (_, _) {});
+    addTearDown(sub.close);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(
+      container.read(entitlementsProvider).hasUnlimitedDailyNewWords,
+      isFalse,
+    );
 
-    container.read(isPremiumProvider.notifier).setDebugPremium(true);
-    expect(container.read(isPremiumProvider), isTrue);
+    await container
+        .read(entitlementStatusSourceProvider)
+        .setSubscriptionActive(true);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(
+      container.read(entitlementsProvider).hasUnlimitedDailyNewWords,
+      isTrue,
+    );
 
     const today = LocalDay(2026, 12, 16);
     final events = [for (var i = 1; i <= 7; i++) learnEvent('p$i', today.iso)];
@@ -210,19 +230,22 @@ void main() {
       deviceLocalDay: today,
       maxSeenDay: today,
       events: events,
-      isPremium: container.read(isPremiumProvider),
+      entitlements: container.read(entitlementsProvider),
     );
-    expect(whilePremium.isPremium, isTrue);
+    expect(whilePremium.hasUnlimitedNewWords, isTrue);
 
     // Premium biterse o gunun hakki ucretsiz kurala gore hesaplanir (7 >= 5 -> 0).
-    container.read(isPremiumProvider.notifier).setDebugPremium(false);
+    await container
+        .read(entitlementStatusSourceProvider)
+        .setSubscriptionActive(false);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
     final afterPremium = calc.calculate(
       deviceLocalDay: today,
       maxSeenDay: today,
       events: events,
-      isPremium: container.read(isPremiumProvider),
+      entitlements: container.read(entitlementsProvider),
     );
-    expect(afterPremium.isPremium, isFalse);
+    expect(afterPremium.hasUnlimitedNewWords, isFalse);
     expect(afterPremium.remaining, 0);
   });
 
@@ -240,7 +263,10 @@ void main() {
     final reviewRepo1 = ReviewRepository(db1);
     final quotaRepo1 = QuotaRepository(db1, config);
 
-    await quotaRepo1.loadTodayStatus(nowLocal: now, isPremium: false);
+    await quotaRepo1.loadTodayStatus(
+      nowLocal: now,
+      entitlements: Entitlements.free,
+    );
     for (var i = 1; i <= 2; i++) {
       await reviewRepo1.recordAnswer(
         AnswerRecordInput(
@@ -270,7 +296,7 @@ void main() {
 
     final status = await quotaRepo2.loadTodayStatus(
       nowLocal: now,
-      isPremium: false,
+      entitlements: Entitlements.free,
     );
     expect(status.usedToday, 2);
     expect(status.remaining, 3);
@@ -278,7 +304,7 @@ void main() {
     // Saat geri alinsa bile kalici en_buyuk_yerel_gun sayesinde hak yenilenmez.
     final rolledBack = await quotaRepo2.loadTodayStatus(
       nowLocal: DateTime(2026, 12, 15, 14),
-      isPremium: false,
+      entitlements: Entitlements.free,
     );
     expect(rolledBack.effectiveDay, const LocalDay(2026, 12, 16));
     expect(rolledBack.remaining, 3);

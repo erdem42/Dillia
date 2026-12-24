@@ -1,10 +1,12 @@
 import 'package:flutter/widgets.dart';
 
-/// Uygulamada seçilebilen 5 tema: Koyu, Gece, Bordo, Krem, Açık.
+/// Uygulamada seçilebilen 7 tema: Sistem, Koyu, Gece, Bordo, Bej, Krem, Açık.
 enum AppThemePreset {
+  sistem('sistem', isDark: true),
   koyu('koyu', isDark: true),
   gece('gece', isDark: true),
   bordo('bordo', isDark: true),
+  bej('bej', isDark: false),
   krem('krem', isDark: false),
   acik('acik', isDark: false);
 
@@ -12,6 +14,13 @@ enum AppThemePreset {
 
   final String id;
   final bool isDark;
+
+  AppThemePreset resolveForBrightness(Brightness platformBrightness) {
+    if (this != AppThemePreset.sistem) return this;
+    return platformBrightness == Brightness.dark
+        ? AppThemePreset.koyu
+        : AppThemePreset.acik;
+  }
 
   static AppThemePreset fromId(String? raw) {
     if (raw == 'orman') return AppThemePreset.bordo;
@@ -141,10 +150,32 @@ class AppPalette {
     newWordsSurface: Color(0xFFECFDF5),
   );
 
-  static AppPalette forPreset(AppThemePreset preset) => switch (preset) {
-        AppThemePreset.koyu => koyu,
+  /// Doğal ve yumuşak Bej tema.
+  static const AppPalette bej = AppPalette(
+    background: Color(0xFFEFE6D5),
+    card: Color(0xFFFBF6EC),
+    accent: Color(0xFF9A5B25),
+    accentLight: Color(0xFF7C4619),
+    textSecondary: Color(0xFF6E5D4F),
+    textPrimary: Color(0xFF2B2118),
+    onAccent: Color(0xFFFFFFFF),
+    divider: Color(0xFFDCCDB4),
+    correct: Color(0xFF15803D),
+    wrong: Color(0xFFDC2626),
+    reviewAccent: Color(0xFFB45309),
+    reviewSurface: Color(0xFFFDF3E1),
+    newWordsSurface: Color(0xFFF5EBDC),
+  );
+
+  static AppPalette forPreset(
+    AppThemePreset preset, {
+    Brightness platformBrightness = Brightness.dark,
+  }) =>
+      switch (preset.resolveForBrightness(platformBrightness)) {
+        AppThemePreset.sistem || AppThemePreset.koyu => koyu,
         AppThemePreset.gece => gece,
         AppThemePreset.bordo => bordo,
+        AppThemePreset.bej => bej,
         AppThemePreset.krem => krem,
         AppThemePreset.acik => acik,
       };
@@ -158,9 +189,17 @@ abstract final class AppColors {
   static AppThemePreset get currentPreset => _preset;
   static AppPalette get palette => _palette;
 
-  static void applyPreset(AppThemePreset preset) {
+  static void applyPreset(
+    AppThemePreset preset, {
+    Brightness? platformBrightness,
+  }) {
     _preset = preset;
-    _palette = AppPalette.forPreset(preset);
+    final brightness = platformBrightness ??
+        WidgetsBinding.instance.platformDispatcher.platformBrightness;
+    _palette = AppPalette.forPreset(
+      preset,
+      platformBrightness: brightness,
+    );
   }
 
   /// Zemin

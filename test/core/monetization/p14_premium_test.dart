@@ -11,7 +11,7 @@ class _FakeRevenueCat implements RevenueCatGateway {
   String? loggedInUid;
 
   @override
-  Future<bool> fetchIsPremium() async {
+  Future<bool> fetchHasActiveEntitlement() async {
     if (shouldThrowOnFetch) throw StateError('offline');
     return active;
   }

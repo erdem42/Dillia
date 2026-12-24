@@ -12,7 +12,7 @@ enum PurchaseOutcome { purchased, cancelled, failed }
 ///   `logIn(firebaseUid)` ile eşlenir (P15).
 /// - Çevrimdışı kalınırsa son bilinen yerel durum (`app_settings`) kullanılır.
 abstract interface class RevenueCatGateway {
-  Future<bool> fetchIsPremium();
+  Future<bool> fetchHasActiveEntitlement();
   Future<PurchaseOutcome> purchasePlan({required bool annual});
   Future<bool> restorePurchases();
   Future<void> logIn(String firebaseUid);
@@ -25,7 +25,7 @@ class LiveRevenueCatGateway implements RevenueCatGateway {
   final String entitlementId;
 
   @override
-  Future<bool> fetchIsPremium() async {
+  Future<bool> fetchHasActiveEntitlement() async {
     final info = await Purchases.getCustomerInfo();
     return info.entitlements.active.containsKey(entitlementId);
   }
@@ -87,11 +87,16 @@ class PremiumService {
     return row?.deger == '1';
   }
 
-  Future<void> _saveLastKnownPremium(bool isPremium) async {
+  Stream<bool> watchLastKnownPremium() => (_db.select(_db.appSettings)
+        ..where((t) => t.anahtar.equals(lastKnownPremiumKey)))
+      .watchSingleOrNull()
+      .map((row) => row?.deger == '1');
+
+  Future<void> _saveLastKnownPremium(bool active) async {
     await _db.into(_db.appSettings).insertOnConflictUpdate(
           AppSettingsCompanion.insert(
             anahtar: lastKnownPremiumKey,
-            deger: isPremium ? '1' : '0',
+            deger: active ? '1' : '0',
             guncellemeZamani: DateTime.now().toUtc().millisecondsSinceEpoch,
           ),
         );
@@ -101,7 +106,7 @@ class PremiumService {
   /// (spec bölüm 19: "Premium durumu alınamıyor → Son bilinen durum kullanılır").
   Future<bool> refreshStatus() async {
     try {
-      final active = await _rcGateway.fetchIsPremium();
+      final active = await _rcGateway.fetchHasActiveEntitlement();
       await _saveLastKnownPremium(active);
       return active;
     } catch (_) {

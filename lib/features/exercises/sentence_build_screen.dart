@@ -139,7 +139,17 @@ class _SentenceBuildExerciseState extends ConsumerState<SentenceBuildExercise> {
                         for (var i = 0; i < _selectedIndices.length; i++)
                           ActionChip(
                             key: Key('sentence_placed_$i'),
-                            label: Text(_bank[_selectedIndices[i]]),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 8,
+                            ),
+                            label: Text(
+                              _bank[_selectedIndices[i]],
+                              style: const TextStyle(
+                                fontSize: 17.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
                             backgroundColor: AppColors.background,
                             side: BorderSide(color: AppColors.accentLight),
                             onPressed: answered ? null : () => _remove(i),
@@ -209,14 +219,14 @@ class _WordChip extends StatelessWidget {
     if (used) {
       return DashedRoundedBox(
         borderColor: AppColors.divider.withValues(alpha: 0.55),
-        radius: 14,
+        radius: 16,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 15),
           child: Text(
             word,
             style: const TextStyle(
               color: Colors.transparent,
-              fontSize: 16,
+              fontSize: 18,
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -227,19 +237,19 @@ class _WordChip extends StatelessWidget {
     return Material(
       color: AppColors.card,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: BorderSide(color: AppColors.divider),
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: AppColors.divider, width: 1.3),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 15),
           child: Text(
             word,
             style: TextStyle(
               color: AppColors.textPrimary,
-              fontSize: 16,
+              fontSize: 18,
               fontWeight: FontWeight.w700,
             ),
           ),

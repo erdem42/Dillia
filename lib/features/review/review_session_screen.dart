@@ -176,9 +176,6 @@ class _ReviewSessionScreenState extends ConsumerState<ReviewSessionScreen> {
 
     _saving = false;
     _failedSubmission = null;
-    ref
-      ..invalidate(allWordProgressMapProvider)
-      ..invalidate(homeDashboardStatsProvider);
 
     // Doğru cevaplanan puanlı sorudan sonra puansız ek egzersiz var mı kontrol et.
     final answeredWord = _wordMap[wordId];
@@ -292,7 +289,6 @@ class _ReviewSessionScreenState extends ConsumerState<ReviewSessionScreen> {
           key: const Key('review_close_button'),
           onPressed: () async {
             await _persistSession();
-            ref.invalidate(homeDashboardStatsProvider);
             if (context.mounted) Navigator.of(context).pop();
           },
           icon: const Icon(Icons.close),

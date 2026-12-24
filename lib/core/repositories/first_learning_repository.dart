@@ -50,6 +50,16 @@ class FirstLearningRepository {
     final row = await (_db.select(_db.appSettings)
           ..where((t) => t.anahtar.equals(activeSessionKey)))
         .getSingleOrNull();
+    return _parseProgressRow(row);
+  }
+
+  Stream<FirstLearningProgress?> watchInProgress() =>
+      (_db.select(_db.appSettings)
+            ..where((t) => t.anahtar.equals(activeSessionKey)))
+          .watchSingleOrNull()
+          .map(_parseProgressRow);
+
+  static FirstLearningProgress? _parseProgressRow(AppSettingRow? row) {
     if (row == null || row.deger.isEmpty) return null;
     try {
       final parsed = FirstLearningProgress.fromJsonString(row.deger);

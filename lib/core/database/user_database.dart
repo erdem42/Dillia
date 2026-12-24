@@ -226,17 +226,33 @@ class UserDatabase extends _$UserDatabase {
       await customStatement(
         'DROP TRIGGER IF EXISTS prevent_tekrar_olaylari_delete;',
       );
-      await customStatement('DELETE FROM tekrar_olaylari;');
-      await customStatement('DELETE FROM word_progress;');
-      await customStatement('DELETE FROM sync_queue;');
-      await customStatement('''
+      await customUpdate(
+        'DELETE FROM tekrar_olaylari;',
+        updates: {tekrarOlaylari},
+        updateKind: UpdateKind.delete,
+      );
+      await customUpdate(
+        'DELETE FROM word_progress;',
+        updates: {wordProgress},
+        updateKind: UpdateKind.delete,
+      );
+      await customUpdate(
+        'DELETE FROM sync_queue;',
+        updates: {syncQueue},
+        updateKind: UpdateKind.delete,
+      );
+      await customUpdate(
+        '''
         DELETE FROM app_settings
         WHERE anahtar IN (
           'bilinen_sistem_kelimeleri',
           'aktif_ilk_ogrenme_oturumu',
           'aktif_tekrar_oturumu'
         );
-      ''');
+        ''',
+        updates: {appSettings},
+        updateKind: UpdateKind.delete,
+      );
       await _ensureTriggersAndIndexes();
     });
   }

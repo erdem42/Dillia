@@ -7,6 +7,19 @@ import '../error/app_failure.dart';
 import '../sync/firestore_cloud_sync_store.dart';
 import '../sync/sync_service.dart';
 
+/// Giriş yapmış kullanıcının profil özeti.
+class AuthUserProfile {
+  const AuthUserProfile({
+    required this.uid,
+    this.displayName,
+    this.email,
+  });
+
+  final String uid;
+  final String? displayName;
+  final String? email;
+}
+
 /// Sadece Google ile giriş (spec bölüm 2, 11, 22).
 /// Firebase anonim hesap ve e-posta/parola girişi yoktur.
 class GoogleAuthService {
@@ -20,6 +33,16 @@ class GoogleAuthService {
 
   User? get currentUser =>
       isFirebaseConfigured ? FirebaseAuth.instance.currentUser : null;
+
+  AuthUserProfile? get currentUserProfile {
+    final u = currentUser;
+    if (u == null) return null;
+    return AuthUserProfile(
+      uid: u.uid,
+      displayName: u.displayName,
+      email: u.email,
+    );
+  }
 
   Future<UserCredential> _authenticateWithGoogle() async {
     if (!isFirebaseConfigured) {

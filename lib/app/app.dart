@@ -19,15 +19,25 @@ class DilliaApp extends ConsumerWidget {
     final requireGate = ref.watch(requireOnboardingGateProvider);
     final preset =
         ref.watch(themePresetProvider).asData?.value ?? AppThemePreset.koyu;
-    AppColors.applyPreset(preset);
-    final themeData = AppTheme.forPreset(preset);
+    final platformBrightness = MediaQuery.platformBrightnessOf(context);
+    AppColors.applyPreset(preset, platformBrightness: platformBrightness);
+
+    final lightTheme = preset == AppThemePreset.sistem
+        ? AppTheme.forPreset(AppThemePreset.acik)
+        : AppTheme.forPreset(preset, platformBrightness: platformBrightness);
+    final darkTheme = preset == AppThemePreset.sistem
+        ? AppTheme.forPreset(AppThemePreset.koyu)
+        : AppTheme.forPreset(preset, platformBrightness: platformBrightness);
+    final themeMode = preset == AppThemePreset.sistem
+        ? ThemeMode.system
+        : (preset.isDark ? ThemeMode.dark : ThemeMode.light);
 
     return MaterialApp(
       onGenerateTitle: (context) => AppLocalizations.of(context).appTitle,
       debugShowCheckedModeBanner: false,
-      theme: themeData,
-      darkTheme: themeData,
-      themeMode: preset.isDark ? ThemeMode.dark : ThemeMode.light,
+      theme: lightTheme,
+      darkTheme: darkTheme,
+      themeMode: themeMode,
       // Şimdilik sadece Türkçe (bölüm 16, v1 hazırlığı).
       locale: const Locale('tr'),
       supportedLocales: AppLocalizations.supportedLocales,
@@ -37,7 +47,7 @@ class DilliaApp extends ConsumerWidget {
       ],
       navigatorKey: ref.watch(appNavigatorKeyProvider),
       builder: (context, child) => KeyedSubtree(
-        key: ValueKey<AppThemePreset>(preset),
+        key: ValueKey<String>('${preset.id}_${platformBrightness.name}'),
         child: AppErrorBoundary(child: child ?? const SizedBox.shrink()),
       ),
       home: requireGate ? const _OnboardingGate() : const AppShell(),
@@ -69,7 +79,7 @@ class _OnboardingGate extends ConsumerWidget {
               ref.read(accountSessionControllerProvider).signUpAndMerge(),
           onGoogleSignIn: () =>
               ref.read(accountSessionControllerProvider).signInExistingAndLoad(),
-          onComplete: () => ref.invalidate(onboardingCompletedProvider),
+          onComplete: () {},
         );
       },
     );

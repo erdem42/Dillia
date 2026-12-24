@@ -102,13 +102,13 @@ void main() {
     await tester.tap(find.byKey(const Key('open_selection_btn')));
     await tester.pumpAndSettle();
 
-    // Arama kutusu yok; dikey PageView tek kart merkezde, bir sonraki kartin kismi gorunur.
+    // Arama kutusu yok; dikey PageView tek kart merkezde, ucretsiz planda gunluk limit 5.
     expect(find.byType(TextField), findsNothing);
     final pager =
         tester.widget<PageView>(find.byKey(const Key('word_selection_list')));
     expect(pager.scrollDirection, Axis.vertical);
     expect(pager.controller!.viewportFraction, lessThan(0.85));
-    expect(find.text('Seçilen 0 / 10  •  Önerilen 5'), findsOneWidget);
+    expect(find.text('Seçilen 0 / 5  •  Önerilen 5'), findsOneWidget);
 
     // 1. kelime (w0001 coffee) -> Ogren basinca flash kart ACILMAZ, Ogren isaretli olur!
     await tester.tap(find.byKey(const Key('learn_btn_w0001')));
@@ -147,9 +147,9 @@ void main() {
     await tester.tap(find.byKey(const Key('word_selection_auto_button')));
     await tester.pumpAndSettle();
     expect(container.read(wordSelectionProvider).queuedCount, 2);
-    expect(find.text('Seçilen 2 / 10  •  Önerilen 5'), findsOneWidget);
+    expect(find.text('Seçilen 2 / 5  •  Önerilen 5'), findsOneWidget);
 
-    // Basla (2) artik aktif -> basinca flash kartlarla birlikte ilk ogrenme baslar!
+    // Basla (2) artik aktif -> basinca tek yuzlu Reels flash kartlarla birlikte ilk ogrenme baslar!
     await tester.tap(find.byKey(const Key('word_selection_done_button')));
     await tester.pumpAndSettle();
 
@@ -160,7 +160,10 @@ void main() {
     );
     expect(find.text('Kartlar · 1 / 2'), findsOneWidget);
 
-    // Flash kart gorsel ve kelime yarisi birebir ayni yukseklikte (1:1) ve arada bosluk (0px) yok!
+    // Flash kart sadece on yuz: hem kelime hem Turkce anlami hem ornek cumle dogrudan gorunur ve ses calar!
+    expect(find.text('kahve'), findsOneWidget);
+    expect(audio.spoken, isNotEmpty);
+
     final visualRect =
         tester.getRect(find.byKey(const Key('flashcard_visual_half')));
     final wordRect =
@@ -168,13 +171,17 @@ void main() {
     expect((visualRect.height - wordRect.height).abs(), lessThanOrEqualTo(2.0));
     expect((wordRect.top - visualRect.bottom).abs(), lessThanOrEqualTo(2.0));
 
-    // Karta dokununca 3B donus ile Turkce anlami gorunur.
+    // Reels gibi karta dokununca 2. karta gecer; tekrar dokununca sonsuz donguyle 1. karta doner!
     await tester.tap(find.byKey(const Key('flashcard_card')));
     await tester.pumpAndSettle();
-    expect(find.text('kahve'), findsOneWidget);
+    expect(find.text('Kartlar · 2 / 2'), findsOneWidget);
 
-    // 1. kartta Sonraki'ye bas -> Kartlar 2 / 2 olur; bu sirada cikinca kaldigi yer kaydedilir!
-    await tester.tap(find.byKey(const Key('flashcard_done_button')));
+    await tester.tap(find.byKey(const Key('flashcard_card')));
+    await tester.pumpAndSettle();
+    expect(find.text('Kartlar · 1 / 2'), findsOneWidget);
+
+    // Tekrar dokunup 2 / 2 iken cikinca kaldigi yer kaydedilir!
+    await tester.tap(find.byKey(const Key('flashcard_card')));
     await tester.pumpAndSettle();
     expect(find.text('Kartlar · 2 / 2'), findsOneWidget);
 
@@ -185,7 +192,7 @@ void main() {
         await container.read(firstLearningRepositoryProvider).loadInProgress();
     expect(savedProgress, isNotNull);
     expect(savedProgress!.round, FirstLearningRound.tur0Flashcards);
-    expect(savedProgress.roundQueue.length, 1);
+    expect(savedProgress.roundQueue.length, 2);
 
     // Oturum tamamlandiginda bilgi ekrani ile birlikte konfeti patlar!
     await tester.pumpWidget(

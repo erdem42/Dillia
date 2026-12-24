@@ -565,8 +565,7 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
-  String get ziplaHoldInstruction =>
-      'Sol ya da sağ yarıya basılı tut, bırak. Halka nereye ineceğini gösterir.';
+  String get ziplaHoldInstruction => 'Sol ya da sağ yarıya basılı tut, bırak.';
 
   @override
   String ziplaLevelComplete(int level) {
@@ -1099,4 +1098,235 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get playOwnWordsTab => 'Kendi kelimelerin';
+
+  @override
+  String get themeSystemName => 'Sistem';
+
+  @override
+  String get themeBeigeName => 'Bej';
+
+  @override
+  String get paywallTitle => 'Dillia Premium';
+
+  @override
+  String get paywallPlaceholderHeading => 'Bu özellik Premium ile açık';
+
+  @override
+  String get paywallPlaceholderBody =>
+      'Sınırsız günlük yeni kelime, fotoğraftan kelime çıkarma, dizi paketleri ve reklamsız deneyim için Premium\'u açabilirsin.';
+
+  @override
+  String paywallLockedFeatureLabel(String feature) {
+    return 'Kilitli özellik: $feature';
+  }
+
+  @override
+  String paywallDailyLimitReached(int limit) {
+    return 'Bugünlük $limit yeni kelime hakkın doldu';
+  }
+
+  @override
+  String get paywallMockUnlockButton => 'Geçici olarak Premium\'u Aç (Mock)';
+
+  @override
+  String get paywallCloseButton => 'Daha sonra';
+
+  @override
+  String get featureDailyNewWords => 'Sınırsız günlük yeni kelime';
+
+  @override
+  String get featurePhotoExtraction => 'Fotoğraftan kelime çıkarma';
+
+  @override
+  String get featureSeriesPacks => 'Dizi paketleri';
+
+  @override
+  String get featureAdsRemoved => 'Reklamsız kullanım';
+
+  @override
+  String get photoExtractionButton => 'Fotoğraftan kelime çıkar';
+
+  @override
+  String get photoExtractionReadyNotice =>
+      'Fotoğraftan kelime çıkarma hazır (Premium aktif).';
+
+  @override
+  String get seriesPacksTitle => 'Dizi paketleri';
+
+  @override
+  String get seriesPacksSubtitle =>
+      'Popüler dizilerden kelime ve kalıp paketleri';
+
+  @override
+  String get seriesPacksUnlockedBody =>
+      'Dizi paketleri erişimin açık! Yeni paketlerden istediğini seçip çalışabilirsin.';
+
+  @override
+  String get profileGuestName => 'Misafir Kullanıcı';
+
+  @override
+  String get profileGuestEmail => 'E-posta bağlı değil';
+
+  @override
+  String profileUserIdLabel(String id) {
+    return 'ID: $id';
+  }
+
+  @override
+  String get profileIdCopiedNotice => 'ID panoya kopyalandı.';
+
+  @override
+  String get profileSignOutAction => 'Oturumu kapat';
+
+  @override
+  String get profileSubscriptionSectionTitle => 'Abonelik';
+
+  @override
+  String get profileSubscriptionStatusLabel => 'Abonelik bilgisi';
+
+  @override
+  String profileSubscriptionFreeValue(int limit) {
+    return 'Ücretsiz Plan (Günde $limit yeni kelime)';
+  }
+
+  @override
+  String get profileSubscriptionPremiumValue => 'Premium Aktif (Sınırsız)';
+
+  @override
+  String get profileMockPremiumSwitchTitle => 'Premium aç/kapat';
+
+  @override
+  String get profileMockPremiumSwitchSubtitle =>
+      'Geçici sahte (mock) abonelik anahtarı';
+
+  @override
+  String get profileRestorePurchasesTitle => 'Satın alımları geri yükle';
+
+  @override
+  String get profileRestorePurchasesSuccess => 'Satın alımlar geri yüklendi.';
+
+  @override
+  String get profileRestorePurchasesEmpty => 'Aktif bir satın alım bulunamadı.';
+
+  @override
+  String get profileNotificationsTitle => 'Bildirimler';
+
+  @override
+  String get profileDailyWordGoalTitle => 'Günlük kelime sayısı';
+
+  @override
+  String get profilePreferredNewWordsTitle => 'Yeni kelime sayısı tercihi';
+
+  @override
+  String get profilePreferredReviewWordsTitle => 'Tekrar kelime sayısı tercihi';
+
+  @override
+  String get profileSupportDilliaTitle => '❤️ Dillia\'ya destek ol';
+
+  @override
+  String get profileSupportDilliaBody =>
+      'Dillia\'yı geliştirmemize destek olmak için Premium\'u inceleyebilir veya mağazada değerlendirebilirsin.';
+
+  @override
+  String get profileSuggestionTitle => 'İyileştirme önerisi';
+
+  @override
+  String get profileSuggestionHint =>
+      'Dillia\'yı nasıl daha iyi yapabiliriz? Önerini yaz...';
+
+  @override
+  String get profileSuggestionSentNotice =>
+      'Önerin kaydedildi, teşekkür ederiz!';
+
+  @override
+  String get profileInviteFriendTitle => 'Arkadaş daveti';
+
+  @override
+  String get profileInviteFriendShareText =>
+      'Dillia ile İngilizce kelimeleri kalıcı öğreniyorum! Sen de katıl: https://play.google.com/store/apps/details?id=com.dillia.app';
+
+  @override
+  String get profileInviteCopiedNotice => 'Davet mesajı panoya kopyalandı!';
+
+  @override
+  String get profileRatePlayStoreTitle => 'Play Store\'da değerlendir';
+
+  @override
+  String get profileRatePlayStoreNotice =>
+      'Play Store değerlendirme sayfası açıldı, teşekkürler!';
+
+  @override
+  String get profileOpenSourceLicensesTitle => 'Açık Kaynak Lisansları';
+
+  @override
+  String profileVersionLabel(String version) {
+    return 'Sürüm $version';
+  }
+
+  @override
+  String get actionSend => 'Gönder';
+
+  @override
+  String get actionCopy => 'Kopyala';
+
+  @override
+  String get homeNewWordsBigButton => 'Yeni kelimeler';
+
+  @override
+  String get homeReviewBigButton => 'Tekrar';
+
+  @override
+  String get homeOwnWordsBigButton => 'Kendi kelimelerim';
+
+  @override
+  String get homeLearnedWordsSectionTitle => 'Öğrenilen kelimeler';
+
+  @override
+  String get homeLearnedFilterToday => 'Bugün';
+
+  @override
+  String get homeLearnedFilterYesterday => 'Dün';
+
+  @override
+  String get homeLearnedFilterAll => 'Tümü';
+
+  @override
+  String get homeNoLearnedWordsInFilter => 'Bu dönemde öğrenilen kelime yok.';
+
+  @override
+  String dailyRemainingBadge(int remaining) {
+    return 'Günlük kalan yeni kelime: $remaining';
+  }
+
+  @override
+  String get dailyUnlimitedBadge => 'Günlük yeni kelime: Sınırsız';
+
+  @override
+  String get flashcardPresentationMode => 'Sunum';
+
+  @override
+  String get flashcardPresentationActive => 'Sunum açık';
+
+  @override
+  String get flashcardFinishLearning => 'Öğrenmeyi bitir';
+
+  @override
+  String get flashcardTapForNextHint => 'Diğer karta geçmek için dokun';
+
+  @override
+  String get gameReinforcedTitle => 'Kelimeler pekişti!';
+
+  @override
+  String gameReinforcedBody(int count) {
+    return '$count kelimenin tamamı bu turda pekişti. Devam etmek ister misin?';
+  }
+
+  @override
+  String get gameContinueButton => 'Devam et';
+
+  @override
+  String get gameFinishButton => 'Bitir';
+
+  @override
+  String get exampleSwipeHint => 'Örnekler arasında sağa veya sola kaydır';
 }

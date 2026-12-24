@@ -1,12 +1,13 @@
 import 'dart:io';
 
+import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../config/app_config_provider.dart';
+import '../entitlements/entitlements_provider.dart';
 import '../monetization/ad_service.dart';
 import '../monetization/premium_service.dart';
 import '../quota/daily_quota_calculator.dart';
-import '../quota/debug_premium_override.dart';
 import '../quota/quota_repository.dart';
 import '../repositories/content_repository.dart';
 import '../repositories/first_learning_repository.dart';
@@ -34,13 +35,25 @@ final userDatabaseManagerProvider = Provider<UserDatabaseManager?>(
   },
 );
 
-/// Salt okunur sistem içeriği (`content.db`). `main` içinde override edilir.
-/// Ekranlar doğrudan veritabanına erişmez; [contentRepositoryProvider] kullanılır.
-final contentDatabaseProvider = Provider<ContentDatabase>(
-  (ref) => throw StateError(
+/// Salt okunur sistem içeriği (`content.db`). `main` içinde dosya yoluyla
+/// veya doğrudan örnek ile sağlanır; `ref.onDispose` ile kapatılır.
+final contentDatabaseFileProvider = Provider<File?>((ref) => null);
+
+final contentDatabaseProvider = Provider<ContentDatabase>((ref) {
+  final file = ref.watch(contentDatabaseFileProvider);
+  if (file != null) {
+    final db = ContentDatabase.readOnlyFile(file);
+    ref.onDispose(() async {
+      try {
+        await db.close();
+      } catch (_) {}
+    });
+    return db;
+  }
+  throw StateError(
     'contentDatabaseProvider main içinde override edilmeli',
-  ),
-);
+  );
+});
 
 /// Çalışma zamanında hesap geçişi yapıldığında güncellenen aktif `UserDatabase`.
 class ActiveUserDbNotifier extends Notifier<UserDatabase?> {
@@ -55,23 +68,69 @@ final activeUserDbOverrideProvider =
   ActiveUserDbNotifier.new,
 );
 
-/// `main` içinde başlangıç kullanıcı veritabanını sağlar.
+/// `main` içinde başlangıç kullanıcı veritabanı dosyasını veya örneğini sağlar.
+final initialUserDatabaseFileProvider = Provider<File?>((ref) => null);
+
 final initialUserDatabaseProvider = Provider<UserDatabase?>(
   (ref) => null,
 );
 
-/// Aktif kullanıcının veritabanı (`user_local.db` veya `user_{uid}.db`).
-/// Testlerde `userDatabaseProvider.overrideWithValue(...)` ile doğrudan
-/// geçersiz kılınabilir; gerçek uygulamada hesap değişince reaktif güncellenir.
-final userDatabaseProvider = Provider<UserDatabase>((ref) {
+/// Tek kullanıcı veritabanı örneği (`dbProvider` / `userDatabaseProvider`).
+/// `ref.onDispose` ile bağlantıyı otomatik kapatır; hesap geçişinde yeni örnek
+/// bağlandığında eski örnek kapatılır.
+final dbProvider = Provider<UserDatabase>((ref) {
   final dynamicDb = ref.watch(activeUserDbOverrideProvider);
-  if (dynamicDb != null) return dynamicDb;
+  if (dynamicDb != null) {
+    ref.onDispose(() async {
+      try {
+        await dynamicDb.close();
+      } catch (_) {}
+    });
+    return dynamicDb;
+  }
   final initial = ref.watch(initialUserDatabaseProvider);
-  if (initial != null) return initial;
+  if (initial != null) {
+    ref.onDispose(() async {
+      try {
+        await initial.close();
+      } catch (_) {}
+    });
+    return initial;
+  }
+  final initialFile = ref.watch(initialUserDatabaseFileProvider);
+  if (initialFile != null) {
+    final db = UserDatabase(NativeDatabase(initialFile));
+    ref.onDispose(() async {
+      try {
+        await db.close();
+      } catch (_) {}
+    });
+    return db;
+  }
+  final manager = ref.watch(userDatabaseManagerProvider);
+  final uid = ref.watch(activeAccountUidProvider);
+  if (manager != null) {
+    final dbFile = manager.prepareHealthyFileForUid(uid);
+    final db = UserDatabase(NativeDatabase(dbFile));
+    ref.onDispose(() async {
+      try {
+        await db.close();
+      } catch (_) {}
+    });
+    return db;
+  }
   throw StateError(
     'userDatabaseProvider main içinde override edilmeli',
   );
 });
+
+/// Aktif kullanıcının veritabanı (`user_local.db` veya `user_{uid}.db`).
+/// Testlerde `userDatabaseProvider.overrideWithValue(...)` ile doğrudan
+/// geçersiz kılınabilir; gerçek uygulamada [dbProvider] üzerinden tek örnek
+/// olarak yönetilir ve hesap değişince reaktif güncellenir.
+final userDatabaseProvider = Provider<UserDatabase>(
+  (ref) => ref.watch(dbProvider),
+);
 
 /// Aktif giriş yapmış hesap kimliği (`null` = hesapsız).
 class ActiveAccountUidNotifier extends Notifier<String?> {
@@ -161,36 +220,53 @@ final syncServiceProvider = Provider<SyncService>(
 );
 
 final allWordProgressMapProvider =
-    FutureProvider<Map<String, WordProgressRow>>(
-  (ref) => ref.watch(reviewRepositoryProvider).getAllProgressMap(),
+    StreamProvider<Map<String, WordProgressRow>>(
+  (ref) => ref.watch(reviewRepositoryProvider).watchAllProgressMap(),
 );
 
-final soundEnabledProvider = FutureProvider<bool>(
-  (ref) => ref.watch(settingsRepositoryProvider).isSoundEnabled(),
+final soundEnabledProvider = StreamProvider<bool>(
+  (ref) => ref.watch(settingsRepositoryProvider).watchSoundEnabled(),
 );
 
-final reminderEnabledProvider = FutureProvider<bool>(
-  (ref) => ref.watch(settingsRepositoryProvider).isReminderEnabled(),
+final reminderEnabledProvider = StreamProvider<bool>(
+  (ref) => ref.watch(settingsRepositoryProvider).watchReminderEnabled(),
 );
 
-final reminderHourProvider = FutureProvider<String>(
-  (ref) => ref.watch(settingsRepositoryProvider).getReminderHour(),
+final reminderHourProvider = StreamProvider<String>(
+  (ref) => ref.watch(settingsRepositoryProvider).watchReminderHour(),
 );
 
-final themePresetProvider = FutureProvider<AppThemePreset>(
-  (ref) => ref.watch(settingsRepositoryProvider).getThemePreset(),
+final themePresetProvider = StreamProvider<AppThemePreset>(
+  (ref) => ref.watch(settingsRepositoryProvider).watchThemePreset(),
 );
 
-final preferredLevelProvider = FutureProvider<String?>(
-  (ref) => ref.watch(settingsRepositoryProvider).getPreferredLevel(),
+final preferredLevelProvider = StreamProvider<String?>(
+  (ref) => ref.watch(settingsRepositoryProvider).watchPreferredLevel(),
 );
 
-final appLanguageProvider = FutureProvider<String>(
-  (ref) => ref.watch(settingsRepositoryProvider).getAppLanguage(),
+final appLanguageProvider = StreamProvider<String>(
+  (ref) => ref.watch(settingsRepositoryProvider).watchAppLanguage(),
 );
 
-final onboardingCompletedProvider = FutureProvider<bool>(
-  (ref) => ref.watch(settingsRepositoryProvider).isOnboardingCompleted(),
+final onboardingCompletedProvider = StreamProvider<bool>(
+  (ref) => ref.watch(settingsRepositoryProvider).watchOnboardingCompleted(),
+);
+
+final knownSystemWordIdsProvider = StreamProvider<Set<String>>(
+  (ref) => ref.watch(settingsRepositoryProvider).watchKnownSystemWordIds(),
+);
+
+final dailyWordGoalProvider = StreamProvider<int>(
+  (ref) => ref.watch(settingsRepositoryProvider).watchDailyWordGoal(),
+);
+
+final preferredNewWordsCountProvider = StreamProvider<int>(
+  (ref) => ref.watch(settingsRepositoryProvider).watchPreferredNewWordsCount(),
+);
+
+final preferredReviewWordsCountProvider = StreamProvider<int>(
+  (ref) =>
+      ref.watch(settingsRepositoryProvider).watchPreferredReviewWordsCount(),
 );
 
 /// İlk açılış akışının gösterilip gösterilmeyeceğini belirleyen üst bayrak.
@@ -198,34 +274,33 @@ final onboardingCompletedProvider = FutureProvider<bool>(
 /// `main.dart` gerçek uygulamada `true` olarak verir.
 final requireOnboardingGateProvider = Provider<bool>((ref) => false);
 
-final homeDashboardStatsProvider = FutureProvider<HomeDashboardStats>(
-  (ref) => ref
-      .watch(reviewSessionRepositoryProvider)
-      .loadHomeStats(nowLocal: DateTime.now()),
+final homeDashboardStatsProvider = StreamProvider<HomeDashboardStats>(
+  (ref) => ref.watch(reviewSessionRepositoryProvider).watchHomeStats(),
 );
 
-final userListSummariesProvider = FutureProvider<List<UserListSummary>>(
-  (ref) => ref.watch(userWordsRepositoryProvider).getListSummaries(),
+final userListSummariesProvider = StreamProvider<List<UserListSummary>>(
+  (ref) => ref.watch(userWordsRepositoryProvider).watchListSummaries(),
 );
 
 /// Sistem kelimelerinin toplam sayısı (`content.db` üzerinden).
-final contentWordCountProvider = FutureProvider<int>(
-  (ref) => ref.watch(contentRepositoryProvider).countWords(),
+final contentWordCountProvider = StreamProvider<int>(
+  (ref) => ref.watch(contentRepositoryProvider).watchCountWords(),
 );
 
 /// Sistem kelimelerinin tamamı (`content.db` üzerinden).
-final contentWordsProvider = FutureProvider<List<ContentWord>>(
-  (ref) => ref.watch(contentRepositoryProvider).getAllWords(),
+final contentWordsProvider = StreamProvider<List<ContentWord>>(
+  (ref) => ref.watch(contentRepositoryProvider).watchAllWords(),
 );
 
-/// Bugünün günlük hak durumu (`user.db` olaylarından hesaplanır).
-final dailyQuotaProvider = FutureProvider<DailyQuotaStatus>((ref) async {
-  final debugOrStatePremium = ref.watch(isPremiumProvider);
-  final cachedRcPremium =
-      await ref.watch(premiumServiceProvider).getLastKnownPremium();
-  final effectivePremium = debugOrStatePremium || cachedRcPremium;
-  return ref.watch(quotaRepositoryProvider).loadTodayStatus(
-        nowLocal: DateTime.now(),
-        isPremium: effectivePremium,
-      );
+final lastKnownPremiumStreamProvider = StreamProvider<bool>(
+  (ref) => ref.watch(premiumServiceProvider).watchLastKnownPremium(),
+);
+
+/// Bugünün günlük ortak yeni kelime hak durumu (`user.db` olaylarından ve
+/// `entitlementsProvider` üzerinden reaktif hesaplanır).
+final dailyQuotaProvider = StreamProvider<DailyQuotaStatus>((ref) {
+  final entitlements = ref.watch(entitlementsProvider);
+  return ref
+      .watch(quotaRepositoryProvider)
+      .watchTodayStatus(entitlements: entitlements);
 });

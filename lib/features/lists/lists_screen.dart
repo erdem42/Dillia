@@ -19,13 +19,12 @@ import 'system_words_list_screen.dart';
 class ListsScreen extends ConsumerWidget {
   const ListsScreen({super.key});
 
-  Future<void> _openCreateListPage(BuildContext context, WidgetRef ref) async {
+  Future<void> _openCreateListPage(BuildContext context) async {
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
         builder: (_) => const CreateListScreen(),
       ),
     );
-    ref.invalidate(userListSummariesProvider);
   }
 
   @override
@@ -51,7 +50,7 @@ class ListsScreen extends ConsumerWidget {
                     ? null
                     : OutlinedButton(
                         key: const Key('new_list_button'),
-                        onPressed: () => _openCreateListPage(context, ref),
+                        onPressed: () => _openCreateListPage(context),
                         style: OutlinedButton.styleFrom(
                           shape: const StadiumBorder(),
                           padding: const EdgeInsets.symmetric(
@@ -161,8 +160,7 @@ class ListsScreen extends ConsumerWidget {
                               const SizedBox(height: 22),
                               FilledButton(
                                 key: const Key('create_first_list_button'),
-                                onPressed: () =>
-                                    _openCreateListPage(context, ref),
+                                onPressed: () => _openCreateListPage(context),
                                 child: Text(l10n.createFirstListButton),
                               ),
                             ],

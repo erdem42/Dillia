@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -5,9 +7,12 @@ import '../../core/config/app_config_provider.dart';
 import '../../core/content_update/content_updater.dart';
 import '../../core/database/content_database.dart';
 import '../../core/database/database_providers.dart';
+import '../../core/entitlements/entitlements_provider.dart';
 import '../../core/theme/app_colors.dart';
 import '../../l10n/app_localizations.dart';
 import '../first_learning/first_learning_session_screen.dart';
+import '../monetization/monetization_navigation.dart';
+import '../profile/profile_screen.dart';
 import 'word_selection_controller.dart';
 
 /// Tekli dikey kelime seçme ekranı:
@@ -36,15 +41,12 @@ class _WordSelectionScreenState extends ConsumerState<WordSelectionScreen> {
   late int _autoTargetCount;
 
   final List<ContentWord> _pagedWords = [];
-  List<String> _availableLevels = const [];
   String? _selectedLevel;
+  bool _levelInitialized = false;
   bool _initialLoading = true;
   bool _loadingMore = false;
   bool _hasMore = true;
   int _queryGeneration = 0;
-
-  /// Önceki oturumlardan öğrenilmiş veya "Biliyorum" denmiş kelimeler.
-  Set<String> _previouslyExcludedIds = const {};
 
   /// Çevrimdışıyken medya paketi indirilemeyen kelimeler (Öğren pasif + not).
   final Set<String> _offlineMissingPackageIds = {};
@@ -54,7 +56,9 @@ class _WordSelectionScreenState extends ConsumerState<WordSelectionScreen> {
     super.initState();
     _pageController = PageController(viewportFraction: 0.64);
     _autoTargetCount = ref.read(appConfigProvider).kelimeSecimOnerilen;
-    _initScreen();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _initializeFirstPage();
+    });
   }
 
   @override
@@ -63,34 +67,20 @@ class _WordSelectionScreenState extends ConsumerState<WordSelectionScreen> {
     super.dispose();
   }
 
-  Future<void> _initScreen() async {
-    final contentRepo = ref.read(contentRepositoryProvider);
-    final settingsRepo = ref.read(settingsRepositoryProvider);
-    final progressMap =
-        await ref.read(reviewRepositoryProvider).getAllProgressMap();
-    final knownIds = await settingsRepo.getKnownSystemWordIds();
-    final preferredLevel = await settingsRepo.getPreferredLevel();
-    final levels = await contentRepo.getAvailableLevels();
-
-    final learnedIds = {
-      for (final p in progressMap.values)
-        if (p.ilkOgrenmeBitti) p.kelimeId,
-    };
-    final currentChoices = ref.read(wordSelectionProvider);
-    final excluded = <String>{
-      ...learnedIds,
-      ...knownIds,
-    }..removeWhere((id) => currentChoices.choiceFor(id) != null);
-
+  Future<void> _initializeFirstPage() async {
+    final preferredLevel =
+        await ref.read(settingsRepositoryProvider).getPreferredLevel();
+    final preferredNewCount =
+        await ref.read(settingsRepositoryProvider).getPreferredNewWordsCount();
+    final levels =
+        await ref.read(contentRepositoryProvider).getAvailableLevels();
     if (!mounted) return;
-    setState(() {
-      _availableLevels = levels;
-      _selectedLevel =
-          (preferredLevel != null && levels.contains(preferredLevel))
-              ? preferredLevel
-              : null;
-      _previouslyExcludedIds = excluded;
-    });
+    _autoTargetCount = preferredNewCount;
+    _selectedLevel =
+        (preferredLevel != null && levels.contains(preferredLevel))
+            ? preferredLevel
+            : null;
+    _levelInitialized = true;
     await _resetAndLoadFirstPage();
   }
 
@@ -138,10 +128,13 @@ class _WordSelectionScreenState extends ConsumerState<WordSelectionScreen> {
     }
   }
 
-  Future<void> _handleStart() async {
-    final config = ref.read(appConfigProvider);
+  Future<void> _handleStart({
+    required int effectiveMinWords,
+    required int effectiveMaxWords,
+  }) async {
     final selection = ref.read(wordSelectionProvider);
     final settings = ref.read(settingsRepositoryProvider);
+    final entitlements = ref.read(entitlementsProvider);
 
     // "Biliyorum" işaretli kelimeleri kalıcı olarak kaydet.
     for (final knownId in selection.knownWordIds) {
@@ -153,13 +146,22 @@ class _WordSelectionScreenState extends ConsumerState<WordSelectionScreen> {
       return;
     }
 
-    if (selection.queuedCount < config.kelimeSecimMin ||
-        selection.queuedCount > config.kelimeSecimMax) {
+    if (effectiveMaxWords <= 0) {
+      if (!mounted) return;
+      await openPaywall(
+        context,
+        dailyLimitReached: entitlements.dailyNewWords,
+      );
+      return;
+    }
+
+    if (selection.queuedCount < effectiveMinWords ||
+        selection.queuedCount > effectiveMaxWords) {
       return;
     }
 
     final chosenIds =
-        selection.queuedWordIds.take(config.kelimeSecimMax).toList();
+        selection.queuedWordIds.take(effectiveMaxWords).toList();
     final contentRepo = ref.read(contentRepositoryProvider);
     final selectedWords = await contentRepo.getWordsByIds(chosenIds);
     final poolMap = <String, ContentWord>{
@@ -183,6 +185,17 @@ class _WordSelectionScreenState extends ConsumerState<WordSelectionScreen> {
     required int maxWords,
   }) async {
     final currentChoice = ref.read(wordSelectionProvider).choiceFor(word.id);
+    final entitlements = ref.read(entitlementsProvider);
+    if (currentChoice != WordChoice.learn &&
+        !entitlements.hasUnlimitedDailyNewWords &&
+        (maxWords <= 0 || ref.read(wordSelectionProvider).queuedCount >= maxWords)) {
+      await openPaywall(
+        context,
+        dailyLimitReached: entitlements.dailyNewWords,
+      );
+      return;
+    }
+
     if (currentChoice != WordChoice.learn) {
       final updater = ref.read(contentUpdaterProvider);
       if (updater != null && !updater.isWordMediaReady(word.id)) {
@@ -222,6 +235,14 @@ class _WordSelectionScreenState extends ConsumerState<WordSelectionScreen> {
     List<ContentWord> visibleWords, {
     required int maxWords,
   }) async {
+    final entitlements = ref.read(entitlementsProvider);
+    if (maxWords <= 0) {
+      await openPaywall(
+        context,
+        dailyLimitReached: entitlements.dailyNewWords,
+      );
+      return;
+    }
     final updater = ref.read(contentUpdaterProvider);
     final eligibleIds = <String>[];
     for (final w in visibleWords) {
@@ -239,7 +260,7 @@ class _WordSelectionScreenState extends ConsumerState<WordSelectionScreen> {
     if (!mounted) return;
     ref.read(wordSelectionProvider.notifier).autoSelect(
           eligibleIds,
-          targetCount: _autoTargetCount,
+          targetCount: math.min(_autoTargetCount, maxWords),
           maxWords: maxWords,
         );
   }
@@ -250,18 +271,58 @@ class _WordSelectionScreenState extends ConsumerState<WordSelectionScreen> {
     final config = ref.watch(appConfigProvider);
     final selection = ref.watch(wordSelectionProvider);
     final updater = ref.watch(contentUpdaterProvider);
+    final entitlements = ref.watch(entitlementsProvider);
+    final quota = ref.watch(dailyQuotaProvider).asData?.value;
+    final preferredNewCount =
+        ref.watch(preferredNewWordsCountProvider).asData?.value ??
+            config.kelimeSecimOnerilen;
+    final availableLevels =
+        ref.watch(availableLevelsProvider).asData?.value ?? const [];
+    final progressMap =
+        ref.watch(allWordProgressMapProvider).asData?.value ?? const {};
+    final knownIds =
+        ref.watch(knownSystemWordIdsProvider).asData?.value ?? const {};
 
-    final minWords = config.kelimeSecimMin;
-    final maxWords = config.kelimeSecimMax;
-    final recommended = config.kelimeSecimOnerilen;
+    ref.listen<AsyncValue<String?>>(preferredLevelProvider, (prev, next) {
+      if (!_levelInitialized || !next.hasValue) return;
+      final incoming = next.value;
+      final normalized =
+          (incoming != null && availableLevels.contains(incoming))
+              ? incoming
+              : null;
+      if (normalized != _selectedLevel) {
+        setState(() => _selectedLevel = normalized);
+        _resetAndLoadFirstPage();
+      }
+    });
+
+    final int maxWords = entitlements.hasUnlimitedDailyNewWords
+        ? config.kelimeSecimMax
+        : math.min(
+            config.kelimeSecimMax,
+            quota?.remaining ?? entitlements.dailyNewWords!,
+          );
+    final int minWords =
+        maxWords > 0 ? math.min(config.kelimeSecimMin, maxWords) : config.kelimeSecimMin;
+    final int recommended =
+        maxWords > 0 ? math.min(preferredNewCount, maxWords) : preferredNewCount;
+    final effectiveAutoTarget =
+        maxWords > 0 ? _autoTargetCount.clamp(minWords, maxWords) : minWords;
     final selectedCount = selection.queuedCount;
-    final maxReached = selectedCount >= maxWords;
-    final canStartLearning =
-        selectedCount >= minWords && selectedCount <= maxWords;
+    final maxReached =
+        entitlements.hasUnlimitedDailyNewWords && selectedCount >= maxWords;
+    final canStartLearning = maxWords > 0 &&
+        selectedCount >= minWords &&
+        selectedCount <= maxWords;
 
-    final visibleWords = _pagedWords
-        .where((w) => !_previouslyExcludedIds.contains(w.id))
-        .toList();
+    final excludedIds = <String>{
+      for (final p in progressMap.values)
+        if (p.ilkOgrenmeBitti) p.kelimeId,
+      ...knownIds,
+    }..removeWhere((id) => selection.choiceFor(id) != null);
+
+    final visibleWords =
+        _pagedWords.where((w) => !excludedIds.contains(w.id)).toList();
 
     if (!_initialLoading &&
         _hasMore &&
@@ -318,7 +379,12 @@ class _WordSelectionScreenState extends ConsumerState<WordSelectionScreen> {
                   if (selectedCount > 0)
                     FilledButton(
                       key: const Key('word_selection_done_button'),
-                      onPressed: canStartLearning ? _handleStart : null,
+                      onPressed: canStartLearning
+                          ? () => _handleStart(
+                                effectiveMinWords: minWords,
+                                effectiveMaxWords: maxWords,
+                              )
+                          : null,
                       style: FilledButton.styleFrom(
                         overlayColor: Colors.transparent,
                         splashFactory: NoSplash.splashFactory,
@@ -336,7 +402,10 @@ class _WordSelectionScreenState extends ConsumerState<WordSelectionScreen> {
                   else
                     OutlinedButton(
                       key: const Key('word_selection_done_button'),
-                      onPressed: _handleStart,
+                      onPressed: () => _handleStart(
+                        effectiveMinWords: minWords,
+                        effectiveMaxWords: maxWords,
+                      ),
                       style: OutlinedButton.styleFrom(
                         overlayColor: Colors.transparent,
                         splashFactory: NoSplash.splashFactory,
@@ -402,8 +471,11 @@ class _WordSelectionScreenState extends ConsumerState<WordSelectionScreen> {
                             GestureDetector(
                               key: const Key('word_selection_auto_minus'),
                               behavior: HitTestBehavior.opaque,
-                              onTap: _autoTargetCount > minWords
-                                  ? () => setState(() => _autoTargetCount--)
+                              onTap: effectiveAutoTarget > minWords
+                                  ? () => setState(
+                                        () => _autoTargetCount =
+                                            effectiveAutoTarget - 1,
+                                      )
                                   : null,
                               child: Padding(
                                 padding: const EdgeInsets.symmetric(
@@ -413,7 +485,7 @@ class _WordSelectionScreenState extends ConsumerState<WordSelectionScreen> {
                                 child: Icon(
                                   Icons.remove,
                                   size: 16,
-                                  color: _autoTargetCount > minWords
+                                  color: effectiveAutoTarget > minWords
                                       ? AppColors.textPrimary
                                       : AppColors.textSecondary
                                           .withValues(alpha: 0.35),
@@ -421,7 +493,7 @@ class _WordSelectionScreenState extends ConsumerState<WordSelectionScreen> {
                               ),
                             ),
                             Text(
-                              '$_autoTargetCount',
+                              '$effectiveAutoTarget',
                               key: const Key('word_selection_auto_count'),
                               style: TextStyle(
                                 fontWeight: FontWeight.w800,
@@ -435,9 +507,18 @@ class _WordSelectionScreenState extends ConsumerState<WordSelectionScreen> {
                             GestureDetector(
                               key: const Key('word_selection_auto_plus'),
                               behavior: HitTestBehavior.opaque,
-                              onTap: _autoTargetCount < maxWords
-                                  ? () => setState(() => _autoTargetCount++)
-                                  : null,
+                              onTap: effectiveAutoTarget < maxWords
+                                  ? () => setState(
+                                        () => _autoTargetCount =
+                                            effectiveAutoTarget + 1,
+                                      )
+                                  : (!entitlements.hasUnlimitedDailyNewWords
+                                      ? () => openPaywall(
+                                            context,
+                                            dailyLimitReached:
+                                                entitlements.dailyNewWords,
+                                          )
+                                      : null),
                               child: Padding(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 10,
@@ -446,7 +527,9 @@ class _WordSelectionScreenState extends ConsumerState<WordSelectionScreen> {
                                 child: Icon(
                                   Icons.add,
                                   size: 16,
-                                  color: _autoTargetCount < maxWords
+                                  color: (effectiveAutoTarget < maxWords ||
+                                          !entitlements
+                                              .hasUnlimitedDailyNewWords)
                                       ? AppColors.textPrimary
                                       : AppColors.textSecondary
                                           .withValues(alpha: 0.35),
@@ -488,7 +571,7 @@ class _WordSelectionScreenState extends ConsumerState<WordSelectionScreen> {
             ),
 
             // Seviye filtre şeridi
-            if (_availableLevels.length > 1) ...[
+            if (availableLevels.length > 1) ...[
               const SizedBox(height: 10),
               SizedBox(
                 height: 34,
@@ -506,11 +589,10 @@ class _WordSelectionScreenState extends ConsumerState<WordSelectionScreen> {
                         ref
                             .read(settingsRepositoryProvider)
                             .setPreferredLevel(null);
-                        ref.invalidate(preferredLevelProvider);
                         _resetAndLoadFirstPage();
                       },
                     ),
-                    for (final lvl in _availableLevels) ...[
+                    for (final lvl in availableLevels) ...[
                       const SizedBox(width: 8),
                       _LevelChip(
                         key: Key('level_filter_$lvl'),
@@ -522,7 +604,6 @@ class _WordSelectionScreenState extends ConsumerState<WordSelectionScreen> {
                           ref
                               .read(settingsRepositoryProvider)
                               .setPreferredLevel(lvl);
-                          ref.invalidate(preferredLevelProvider);
                           _resetAndLoadFirstPage();
                         },
                       ),

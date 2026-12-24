@@ -117,6 +117,9 @@ class _MatchingExerciseState extends ConsumerState<MatchingExercise> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final remaining = _leftWords.length - _matchedIds.length;
+    final ratio = _leftWords.isNotEmpty
+        ? (_matchedIds.length / _leftWords.length).clamp(0.0, 1.0)
+        : 1.0;
 
     return Padding(
       key: const Key('exercise_matching'),
@@ -124,6 +127,17 @@ class _MatchingExerciseState extends ConsumerState<MatchingExercise> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: LinearProgressIndicator(
+              key: const Key('matching_progress_bar'),
+              value: ratio,
+              minHeight: 5,
+              backgroundColor: AppColors.divider.withValues(alpha: 0.4),
+              color: AppColors.accent,
+            ),
+          ),
+          const SizedBox(height: 14),
           Text(
             l10n.exerciseMatchingRemaining(remaining),
             key: const Key('matching_remaining'),
@@ -227,44 +241,47 @@ class _MatchTile extends StatelessWidget {
     return Material(
       color: bg,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: border, width: isSelected ? 2 : 1),
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(color: border, width: isSelected ? 2 : 1.3),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: isMatched ? null : onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 18),
-          child: Row(
-            children: [
-              if (isMatched && !checkmarkTrailing) ...[
-                Icon(Icons.check, size: 18, color: AppColors.correct),
-                const SizedBox(width: 8),
-              ] else if (!isMatched && showSpeaker) ...[
-                Icon(
-                  Icons.volume_up_outlined,
-                  size: 18,
-                  color: isWrong ? AppColors.onAccent : AppColors.accentLight,
-                ),
-                const SizedBox(width: 8),
-              ],
-              Expanded(
-                child: Text(
-                  text,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: fg,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 70),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+            child: Row(
+              children: [
+                if (isMatched && !checkmarkTrailing) ...[
+                  Icon(Icons.check, size: 20, color: AppColors.correct),
+                  const SizedBox(width: 8),
+                ] else if (!isMatched && showSpeaker) ...[
+                  Icon(
+                    Icons.volume_up_outlined,
+                    size: 20,
+                    color: isWrong ? AppColors.onAccent : AppColors.accentLight,
+                  ),
+                  const SizedBox(width: 8),
+                ],
+                Expanded(
+                  child: Text(
+                    text,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: fg,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
-              ),
-              if (isMatched && checkmarkTrailing) ...[
-                const SizedBox(width: 8),
-                Icon(Icons.check, size: 18, color: AppColors.correct),
+                if (isMatched && checkmarkTrailing) ...[
+                  const SizedBox(width: 8),
+                  Icon(Icons.check, size: 20, color: AppColors.correct),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),

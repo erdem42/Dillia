@@ -311,7 +311,7 @@
       "best": { "type": "int" }
     }
   },
-  "ziplaHoldInstruction": "Sol ya da sağ yarıya basılı tut, bırak. Halka nereye ineceğini gösterir.",
+  "ziplaHoldInstruction": "Sol ya da sağ yarıya basılı tut, bırak.",
   "ziplaLevelComplete": "Seviye {level} tamam!",
   "@ziplaLevelComplete": {
     "placeholders": {
@@ -568,5 +568,116 @@
   "flashcardNextCard": "Sonraki",
   "flashcardStartExercises": "Egzersizlere geç",
   "sessionSummaryCelebrationNote": "Tebrikler! Kelimeler tekrar takvimine eklendi.",
-  "playOwnWordsTab": "Kendi kelimelerin"
+  "playOwnWordsTab": "Kendi kelimelerin",
+
+  "themeSystemName": "Sistem",
+  "themeBeigeName": "Bej",
+
+  "paywallTitle": "Dillia Premium",
+  "paywallPlaceholderHeading": "Bu özellik Premium ile açık",
+  "paywallPlaceholderBody": "Sınırsız günlük yeni kelime, fotoğraftan kelime çıkarma, dizi paketleri ve reklamsız deneyim için Premium'u açabilirsin.",
+  "paywallLockedFeatureLabel": "Kilitli özellik: {feature}",
+  "@paywallLockedFeatureLabel": {
+    "placeholders": {
+      "feature": { "type": "String" }
+    }
+  },
+  "paywallDailyLimitReached": "Bugünlük {limit} yeni kelime hakkın doldu",
+  "@paywallDailyLimitReached": {
+    "placeholders": {
+      "limit": { "type": "int" }
+    }
+  },
+  "paywallMockUnlockButton": "Geçici olarak Premium'u Aç (Mock)",
+  "paywallCloseButton": "Daha sonra",
+  "featureDailyNewWords": "Sınırsız günlük yeni kelime",
+  "featurePhotoExtraction": "Fotoğraftan kelime çıkarma",
+  "featureSeriesPacks": "Dizi paketleri",
+  "featureAdsRemoved": "Reklamsız kullanım",
+  "photoExtractionButton": "Fotoğraftan kelime çıkar",
+  "photoExtractionReadyNotice": "Fotoğraftan kelime çıkarma hazır (Premium aktif).",
+  "seriesPacksTitle": "Dizi paketleri",
+  "seriesPacksSubtitle": "Popüler dizilerden kelime ve kalıp paketleri",
+  "seriesPacksUnlockedBody": "Dizi paketleri erişimin açık! Yeni paketlerden istediğini seçip çalışabilirsin.",
+
+  "profileGuestName": "Misafir Kullanıcı",
+  "profileGuestEmail": "E-posta bağlı değil",
+  "profileUserIdLabel": "ID: {id}",
+  "@profileUserIdLabel": {
+    "placeholders": {
+      "id": { "type": "String" }
+    }
+  },
+  "profileIdCopiedNotice": "ID panoya kopyalandı.",
+  "profileSignOutAction": "Oturumu kapat",
+  "profileSubscriptionSectionTitle": "Abonelik",
+  "profileSubscriptionStatusLabel": "Abonelik bilgisi",
+  "profileSubscriptionFreeValue": "Ücretsiz Plan (Günde {limit} yeni kelime)",
+  "@profileSubscriptionFreeValue": {
+    "placeholders": {
+      "limit": { "type": "int" }
+    }
+  },
+  "profileSubscriptionPremiumValue": "Premium Aktif (Sınırsız)",
+  "profileMockPremiumSwitchTitle": "Premium aç/kapat",
+  "profileMockPremiumSwitchSubtitle": "Geçici sahte (mock) abonelik anahtarı",
+  "profileRestorePurchasesTitle": "Satın alımları geri yükle",
+  "profileRestorePurchasesSuccess": "Satın alımlar geri yüklendi.",
+  "profileRestorePurchasesEmpty": "Aktif bir satın alım bulunamadı.",
+  "profileNotificationsTitle": "Bildirimler",
+  "profileDailyWordGoalTitle": "Günlük kelime sayısı",
+  "profilePreferredNewWordsTitle": "Yeni kelime sayısı tercihi",
+  "profilePreferredReviewWordsTitle": "Tekrar kelime sayısı tercihi",
+  "profileSupportDilliaTitle": "❤️ Dillia'ya destek ol",
+  "profileSupportDilliaBody": "Dillia'yı geliştirmemize destek olmak için Premium'u inceleyebilir veya mağazada değerlendirebilirsin.",
+  "profileSuggestionTitle": "İyileştirme önerisi",
+  "profileSuggestionHint": "Dillia'yı nasıl daha iyi yapabiliriz? Önerini yaz...",
+  "profileSuggestionSentNotice": "Önerin kaydedildi, teşekkür ederiz!",
+  "profileInviteFriendTitle": "Arkadaş daveti",
+  "profileInviteFriendShareText": "Dillia ile İngilizce kelimeleri kalıcı öğreniyorum! Sen de katıl: https://play.google.com/store/apps/details?id=com.dillia.app",
+  "profileInviteCopiedNotice": "Davet mesajı panoya kopyalandı!",
+  "profileRatePlayStoreTitle": "Play Store'da değerlendir",
+  "profileRatePlayStoreNotice": "Play Store değerlendirme sayfası açıldı, teşekkürler!",
+  "profileOpenSourceLicensesTitle": "Açık Kaynak Lisansları",
+  "profileVersionLabel": "Sürüm {version}",
+  "@profileVersionLabel": {
+    "placeholders": {
+      "version": { "type": "String" }
+    }
+  },
+  "actionSend": "Gönder",
+  "actionCopy": "Kopyala",
+
+  "homeNewWordsBigButton": "Yeni kelimeler",
+  "homeReviewBigButton": "Tekrar",
+  "homeOwnWordsBigButton": "Kendi kelimelerim",
+  "homeLearnedWordsSectionTitle": "Öğrenilen kelimeler",
+  "homeLearnedFilterToday": "Bugün",
+  "homeLearnedFilterYesterday": "Dün",
+  "homeLearnedFilterAll": "Tümü",
+  "homeNoLearnedWordsInFilter": "Bu dönemde öğrenilen kelime yok.",
+  "dailyRemainingBadge": "Günlük kalan yeni kelime: {remaining}",
+  "@dailyRemainingBadge": {
+    "placeholders": {
+      "remaining": { "type": "int" }
+    }
+  },
+  "dailyUnlimitedBadge": "Günlük yeni kelime: Sınırsız",
+
+  "flashcardPresentationMode": "Sunum",
+  "flashcardPresentationActive": "Sunum açık",
+  "flashcardFinishLearning": "Öğrenmeyi bitir",
+  "flashcardTapForNextHint": "Diğer karta geçmek için dokun",
+
+  "gameReinforcedTitle": "Kelimeler pekişti!",
+  "gameReinforcedBody": "{count} kelimenin tamamı bu turda pekişti. Devam etmek ister misin?",
+  "@gameReinforcedBody": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "gameContinueButton": "Devam et",
+  "gameFinishButton": "Bitir",
+
+  "exampleSwipeHint": "Örnekler arasında sağa veya sola kaydır"
 }

@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../config/app_config.dart';
+import '../entitlements/entitlements.dart';
 import '../repositories/review_repository.dart';
 
 /// İlk öğrenme sabit tur sırası (spec bölüm 5 + flash kart açılış turu).
@@ -27,17 +28,19 @@ enum FirstLearningRound {
   completed,
 }
 
-/// Kelime listesini grup kurallarına göre böler.
+/// Kelime listesini `Entitlements.dailyNewWords` ve grup kurallarına göre böler.
 List<List<T>> splitIntoLearningGroups<T>(
   List<T> words, {
-  required bool isPremium,
-  required int freeQuota,
+  required Entitlements entitlements,
+  int? freeQuotaOverride,
   required AppConfig config,
 }) {
   if (words.isEmpty) return const [];
 
-  if (!isPremium) {
-    final limit = freeQuota.clamp(0, words.length);
+  final dailyLimit = entitlements.dailyNewWords;
+  if (dailyLimit != null) {
+    final effectiveCap = freeQuotaOverride ?? dailyLimit;
+    final limit = effectiveCap.clamp(0, words.length);
     if (limit == 0) return const [];
     return [words.sublist(0, limit)];
   }

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/config/app_config_provider.dart';
 import '../../core/database/database_providers.dart';
+import '../../core/entitlements/entitlements_provider.dart';
 import '../../core/error/app_failure.dart';
 import '../../core/media/local_media_service.dart';
 import '../../core/navigation/navigation_providers.dart';
@@ -16,6 +17,7 @@ import '../../core/widgets/dashed_rounded_box.dart';
 import '../../core/widgets/screen_title.dart';
 import '../../l10n/app_localizations.dart';
 import '../lists/create_list_screen.dart';
+import '../monetization/monetization_navigation.dart';
 import '../word_selection/pronunciation_player.dart';
 
 /// Kelime ekle sekmesi:
@@ -281,7 +283,6 @@ class _AddWordScreenState extends ConsumerState<AddWordScreen> {
       ),
     );
     if (created != null && mounted) {
-      ref.invalidate(userListSummariesProvider);
       ref.read(preselectedAddWordListIdProvider.notifier).selectList(null);
       setState(() => _selectedListId = created.id as String);
     }
@@ -321,9 +322,7 @@ class _AddWordScreenState extends ConsumerState<AddWordScreen> {
       _enCtrl.clear();
       _trCtrl.clear();
       _exampleCtrl.clear();
-      ref
-        ..invalidate(userListSummariesProvider)
-        ..invalidate(homeDashboardStatsProvider);
+      FocusManager.instance.primaryFocus?.unfocus();
       if (mounted) {
         setState(() {
           _draftImagePath = null;
@@ -354,10 +353,28 @@ class _AddWordScreenState extends ConsumerState<AddWordScreen> {
     }
   }
 
+  Future<void> _handlePhotoExtractionTap() async {
+    final l10n = AppLocalizations.of(context);
+    final entitlements = ref.read(entitlementsProvider);
+    if (!entitlements.photoExtraction) {
+      final unlocked = await openPaywall(
+        context,
+        lockedFeatureName: l10n.featurePhotoExtraction,
+      );
+      if (!unlocked || !mounted) return;
+    }
+    if (!mounted) return;
+    setState(() {
+      _isError = false;
+      _feedback = l10n.photoExtractionReadyNotice;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final config = ref.watch(appConfigProvider);
+    final entitlements = ref.watch(entitlementsProvider);
     final lists = ref.watch(userListSummariesProvider).asData?.value ?? const [];
     final preselectedId = ref.watch(preselectedAddWordListIdProvider);
     final effectiveSelectedId = preselectedId ?? _selectedListId;
@@ -458,82 +475,116 @@ class _AddWordScreenState extends ConsumerState<AddWordScreen> {
                   ),
                   const SizedBox(height: 18),
 
-                  // "Gelişmiş" düğmesi: Görsel ve ses ekleme bölümünü açar/kapatır
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: OutlinedButton.icon(
-                      key: const Key('add_word_advanced_toggle'),
-                      onPressed: () {
-                        final opening = !_showAdvancedMedia;
-                        setState(() => _showAdvancedMedia = opening);
-                        if (opening) {
-                          WidgetsBinding.instance.addPostFrameCallback((_) {
-                            if (!_scrollCtrl.hasClients) return;
-                            _scrollCtrl.animateTo(
-                              _scrollCtrl.position.maxScrollExtent,
-                              duration: const Duration(milliseconds: 240),
-                              curve: Curves.easeOutCubic,
-                            );
-                          });
-                        }
-                      },
-                      style: OutlinedButton.styleFrom(
-                        overlayColor: Colors.transparent,
-                        splashFactory: NoSplash.splashFactory,
-                        foregroundColor: (_showAdvancedMedia ||
-                                hasDraftImage ||
-                                hasDraftAudio)
-                            ? AppColors.accentLight
-                            : AppColors.textSecondary,
-                        side: BorderSide(
-                          color: (_showAdvancedMedia ||
+                  // "Gelişmiş" ve "Fotoğraftan kelime çıkar" düğmeleri
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 10,
+                    children: [
+                      OutlinedButton.icon(
+                        key: const Key('add_word_advanced_toggle'),
+                        onPressed: () {
+                          final opening = !_showAdvancedMedia;
+                          setState(() => _showAdvancedMedia = opening);
+                          if (opening) {
+                            WidgetsBinding.instance.addPostFrameCallback((_) {
+                              if (!_scrollCtrl.hasClients) return;
+                              _scrollCtrl.animateTo(
+                                _scrollCtrl.position.maxScrollExtent,
+                                duration: const Duration(milliseconds: 240),
+                                curve: Curves.easeOutCubic,
+                              );
+                            });
+                          }
+                        },
+                        style: OutlinedButton.styleFrom(
+                          overlayColor: Colors.transparent,
+                          splashFactory: NoSplash.splashFactory,
+                          foregroundColor: (_showAdvancedMedia ||
                                   hasDraftImage ||
                                   hasDraftAudio)
-                              ? AppColors.accent
-                              : AppColors.divider,
+                              ? AppColors.accentLight
+                              : AppColors.textSecondary,
+                          side: BorderSide(
+                            color: (_showAdvancedMedia ||
+                                    hasDraftImage ||
+                                    hasDraftAudio)
+                                ? AppColors.accent
+                                : AppColors.divider,
+                          ),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 10,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
                         ),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 10,
+                        icon: Icon(
+                          _showAdvancedMedia
+                              ? Icons.expand_less_rounded
+                              : Icons.tune_rounded,
+                          size: 18,
                         ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
-                      icon: Icon(
-                        _showAdvancedMedia
-                            ? Icons.expand_less_rounded
-                            : Icons.tune_rounded,
-                        size: 18,
-                      ),
-                      label: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(l10n.addWordAdvancedButton),
-                          if (hasDraftImage || hasDraftAudio) ...[
-                            const SizedBox(width: 8),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 2,
-                              ),
-                              decoration: BoxDecoration(
-                                color: AppColors.accent.withValues(alpha: 0.18),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Text(
-                                l10n.addWordAdvancedAttachedBadge,
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                  color: AppColors.accentLight,
+                        label: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(l10n.addWordAdvancedButton),
+                            if (hasDraftImage || hasDraftAudio) ...[
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color:
+                                      AppColors.accent.withValues(alpha: 0.18),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Text(
+                                  l10n.addWordAdvancedAttachedBadge,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.accentLight,
+                                  ),
                                 ),
                               ),
-                            ),
+                            ],
                           ],
-                        ],
+                        ),
                       ),
-                    ),
+                      OutlinedButton.icon(
+                        key: const Key('add_word_photo_extraction_button'),
+                        onPressed: _handlePhotoExtractionTap,
+                        style: OutlinedButton.styleFrom(
+                          overlayColor: Colors.transparent,
+                          splashFactory: NoSplash.splashFactory,
+                          foregroundColor: entitlements.photoExtraction
+                              ? AppColors.accentLight
+                              : AppColors.textSecondary,
+                          side: BorderSide(
+                            color: entitlements.photoExtraction
+                                ? AppColors.accent
+                                : AppColors.divider,
+                          ),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 10,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        icon: Icon(
+                          entitlements.photoExtraction
+                              ? Icons.document_scanner_outlined
+                              : Icons.lock_outline_rounded,
+                          size: 18,
+                        ),
+                        label: Text(l10n.photoExtractionButton),
+                      ),
+                    ],
                   ),
 
                   if (_showAdvancedMedia) ...[
@@ -1062,6 +1113,7 @@ class _LabeledInput extends StatelessWidget {
           controller: controller,
           maxLength: maxLength,
           autocorrect: autocorrect,
+          onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
           buildCounter: (
             _, {
             required int currentLength,

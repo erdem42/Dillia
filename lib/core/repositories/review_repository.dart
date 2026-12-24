@@ -227,6 +227,11 @@ class ReviewRepository {
     return {for (final r in rows) r.kelimeId: r};
   }
 
+  Stream<Map<String, WordProgressRow>> watchAllProgressMap() =>
+      _db.select(_db.wordProgress).watch().map(
+            (rows) => {for (final r in rows) r.kelimeId: r},
+          );
+
   Future<List<TekrarOlayiRow>> getEventsForWord(String kelimeId) =>
       (_db.select(_db.tekrarOlaylari)
             ..where((t) => t.kelimeId.equals(kelimeId))
@@ -245,6 +250,27 @@ class ReviewRepository {
               (t) => OrderingTerm.asc(t.olayId),
             ]))
           .get();
+
+  Stream<List<TekrarOlayiRow>> watchAllEvents() =>
+      (_db.select(_db.tekrarOlaylari)
+            ..orderBy([
+              (t) => OrderingTerm.asc(t.cihazZamani),
+              (t) => OrderingTerm.asc(t.cihazSira),
+              (t) => OrderingTerm.asc(t.olayId),
+            ]))
+          .watch();
+
+  Stream<List<TekrarOlayiRow>> watchLearnedEvents() =>
+      (_db.select(_db.tekrarOlaylari)
+            ..where(
+              (t) => t.tur.equals(ReviewEventType.ilkOgrenmeTamam.value),
+            )
+            ..orderBy([
+              (t) => OrderingTerm.asc(t.cihazZamani),
+              (t) => OrderingTerm.asc(t.cihazSira),
+              (t) => OrderingTerm.asc(t.olayId),
+            ]))
+          .watch();
 
   Future<List<SyncQueueRow>> getPendingSyncQueue() =>
       (_db.select(_db.syncQueue)..where((t) => t.durum.equals('bekliyor')))

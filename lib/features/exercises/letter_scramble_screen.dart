@@ -170,12 +170,12 @@ class _LetterScrambleExerciseState
                           key: Key('scramble_slot_$i'),
                           onTap: () => _removeFromSlot(i),
                           child: Container(
-                            width: 44,
-                            height: 52,
+                            width: 48,
+                            height: 58,
                             alignment: Alignment.center,
                             decoration: BoxDecoration(
                               color: AppColors.card,
-                              borderRadius: BorderRadius.circular(12),
+                              borderRadius: BorderRadius.circular(14),
                               border: Border.all(
                                 color: answered
                                     ? (_isCorrect!
@@ -186,7 +186,7 @@ class _LetterScrambleExerciseState
                                         : AppColors.divider),
                                 width: i == _selectedIndices.length || answered
                                     ? 2
-                                    : 1,
+                                    : 1.2,
                               ),
                             ),
                             child: Text(
@@ -194,7 +194,7 @@ class _LetterScrambleExerciseState
                                   ? _bank[_selectedIndices[i]]
                                   : '',
                               style: const TextStyle(
-                                fontSize: 22,
+                                fontSize: 24,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
@@ -264,27 +264,27 @@ class _BankTile extends StatelessWidget {
     if (used) {
       return DashedRoundedBox(
         borderColor: AppColors.divider.withValues(alpha: 0.55),
-        radius: 14,
-        child: const SizedBox(width: 52, height: 52),
+        radius: 16,
+        child: const SizedBox(width: 58, height: 58),
       );
     }
 
     return Material(
       color: AppColors.card,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: BorderSide(color: AppColors.divider),
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: AppColors.divider, width: 1.3),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         child: SizedBox(
-          width: 52,
-          height: 52,
+          width: 58,
+          height: 58,
           child: Center(
             child: Text(
               letter,
-              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
+              style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
             ),
           ),
         ),

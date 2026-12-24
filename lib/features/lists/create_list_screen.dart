@@ -51,13 +51,11 @@ class _CreateListScreenState extends ConsumerState<CreateListScreen> {
         await ref
             .read(userWordsRepositoryProvider)
             .renameList(widget.editingListId!, _controller.text);
-        ref.invalidate(userListSummariesProvider);
         if (mounted) Navigator.of(context).pop<bool>(true);
       } else {
         final created = await ref
             .read(userWordsRepositoryProvider)
             .createList(_controller.text);
-        ref.invalidate(userListSummariesProvider);
         if (mounted) Navigator.of(context).pop<UserListRow>(created);
       }
     } on WordValidationException catch (e) {

@@ -67,3 +67,11 @@ r2_credentials*
 
 # Word kilit dosyalari
 ~$*
+
+# --- Dillia Admin Paneli (Python, yedekler ve yerel durum) ---
+__pycache__/
+*.py[cod]
+.venv/
+admin/.venv/
+admin/data/
+content_src/backups/

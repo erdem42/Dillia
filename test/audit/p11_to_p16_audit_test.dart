@@ -1000,7 +1000,7 @@ void main() {
         ],
       );
 
-      final summaries = await container.read(userListSummariesProvider.future);
+      final summaries = await repo.getListSummaries();
       final seyahatSummary =
           summaries.firstWhere((s) => s.list.id == seyahat.id);
 
@@ -1153,8 +1153,9 @@ void main() {
         await container.read(reviewRepositoryProvider).getAllEvents(),
         isEmpty,
       );
+      await tester.pump();
       expect(
-        (await container.read(userListSummariesProvider.future)).length,
+        (await repo.getListSummaries()).length,
         2,
       );
     });

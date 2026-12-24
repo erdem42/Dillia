@@ -121,5 +121,25 @@ void main() {
     await tester.pumpAndSettle();
     expect(container.read(selectedTabProvider), AppTab.play);
     expect(shellPager().controller?.page?.round(), AppTab.play.index);
+
+    // Kelime ekle sekmesinde metin kutusuna odaklanip Ana sayfaya donulunce
+    // ve ardindan baska bir sayfa (Profil) acilip kapatilinca klavye odagi asla geri gelmez.
+    await tester.tap(find.byKey(const Key('nav_tab_add_word')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('add_word_en_input')));
+    await tester.pumpAndSettle();
+    expect(tester.testTextInput.hasAnyClients, isTrue);
+
+    await tester.tap(find.byKey(const Key('nav_tab_home')));
+    await tester.pumpAndSettle();
+    expect(container.read(selectedTabProvider), AppTab.home);
+    expect(tester.testTextInput.hasAnyClients, isFalse);
+
+    // Ana sayfadayken Profil ekranini acip kapatinca da klavye acilmaz.
+    await tester.tap(find.byKey(const Key('profile_button')));
+    await tester.pumpAndSettle();
+    tester.state<NavigatorState>(find.byType(Navigator)).pop();
+    await tester.pumpAndSettle();
+    expect(tester.testTextInput.hasAnyClients, isFalse);
   });
 }
