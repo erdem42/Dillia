@@ -15,7 +15,7 @@ ADMIN_DATA_DIR = ADMIN_DIR / "data"
 ADMIN_STATE_PATH = ADMIN_DATA_DIR / "admin_state.json"
 RELEASES_BUILD_DIR = ADMIN_DATA_DIR / "releases"
 
-ENV_PATH = PROJECT_ROOT / ".env"
+ENV_PATH = ADMIN_DIR / ".env"
 
 # words.csv standart sütun sırası (15 sütun; son sütun aktif=1/0)
 CSV_HEADERS: list[str] = [

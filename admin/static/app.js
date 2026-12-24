@@ -1433,7 +1433,7 @@ async function loadPublishPlan() {
       r2TextEl.innerHTML = `<span class="badge badge-warn">Henüz Ayarlanmadı</span> R2 anahtarları eksik olduğu için şu an sadece yerel paket kontrolü yapılabilir.`;
       r2WarnBanner.classList.remove("hidden");
       r2WarnBanner.innerHTML =
-        `<strong>Cloudflare R2 bağlantısı için:</strong> Proje klasöründeki <code>.env.example</code> dosyasını kopyalayıp adını <code>.env</code> yapın ve eksik alanları doldurun: ` +
+        `<strong>Cloudflare R2 bağlantısı için:</strong> <code>admin/.env.example</code> dosyasını kopyalayıp adını <code>admin/.env</code> yapın ve eksik alanları doldurun: ` +
         `<code>${escapeHtml((r2.missing_keys || []).join(", "))}</code>. (<code>.env</code> dosyası Git'e yüklenmez.)`;
     }
 

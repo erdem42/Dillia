@@ -1,13 +1,15 @@
 @echo off
 chcp 65001 >nul
 setlocal
-cd /d "%~dp0"
+
+set "ADMIN_DIR=%~dp0"
+cd /d "%ADMIN_DIR%.."
 
 echo ===================================================
 echo   Dillia Admin Paneli Baslatiliyor (localhost)
 echo ===================================================
 
-set "VENV_DIR=%~dp0admin\.venv"
+set "VENV_DIR=%ADMIN_DIR%.venv"
 set "VENV_PY=%VENV_DIR%\Scripts\python.exe"
 
 if not exist "%VENV_PY%" (
@@ -24,7 +26,7 @@ if not exist "%VENV_PY%" (
 if errorlevel 1 (
     echo [2/2] Gerekli Python paketleri yukleniyor...
     "%VENV_PY%" -m pip install --upgrade pip >nul
-    "%VENV_PY%" -m pip install -r "%~dp0admin\requirements.txt"
+    "%VENV_PY%" -m pip install -r "%ADMIN_DIR%requirements.txt"
     if errorlevel 1 (
         echo HATA: Paketler yuklenemedi. Internet baglantinizi kontrol edin.
         pause
