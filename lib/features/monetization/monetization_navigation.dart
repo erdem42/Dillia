@@ -10,8 +10,8 @@ import 'premium_screen.dart';
 import 'quota_exhausted_screen.dart';
 
 /// Kilitli bir özellik veya günlük yeni kelime sınırı dolduğunda
-/// yer tutucu [PaywallScreen] ekranını açar.
-/// Kullanıcı mock abonelik açarsa `true` döner.
+/// [PaywallScreen] ekranını açar.
+/// Satın alma veya geri yükleme tamamlanırsa `true` döner.
 Future<bool> openPaywall(
   BuildContext context, {
   String? lockedFeatureName,
@@ -30,20 +30,28 @@ Future<bool> openPaywall(
 
 /// RevenueCat üzerinden gerçek satın alma ve geri yükleme akışlı [PremiumScreen] açar.
 Future<void> openPremiumFlow(BuildContext context, WidgetRef ref) async {
+  final pricing =
+      await ref.read(premiumServiceProvider).fetchOfferingsPricing();
+  if (!context.mounted) return;
+
   await Navigator.of(context).push(
     MaterialPageRoute<void>(
       builder: (ctx) => PremiumScreen(
+        monthlyPriceOverride: pricing?.monthlyPrice,
+        annualPriceOverride: pricing?.annualPrice,
         onPurchase: ({required annual}) async {
-          await ref
-              .read(entitlementStatusSourceProvider)
-              .setSubscriptionActive(true);
-          if (ctx.mounted) Navigator.of(ctx).pop();
+          final purchased = await ref
+              .read(premiumServiceProvider)
+              .purchase(annual: annual);
+          if (purchased && ctx.mounted) {
+            Navigator.of(ctx).pop();
+          }
         },
         onRestore: () async {
-          final restored = await ref
-              .read(entitlementStatusSourceProvider)
-              .restorePurchases();
-          if (restored && ctx.mounted) Navigator.of(ctx).pop();
+          final restored = await ref.read(premiumServiceProvider).restore();
+          if (restored && ctx.mounted) {
+            Navigator.of(ctx).pop();
+          }
         },
       ),
     ),

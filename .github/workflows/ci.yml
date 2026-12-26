@@ -1,0 +1,52 @@
+name: Dillia CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+  flutter-quality:
+    name: Flutter Statik Analiz ve Testler
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Bağımlılıkları kur
+        run: flutter pub get
+
+      - name: Gizli anahtar sızıntı kontrolü
+        run: |
+          if git ls-files | grep -E '(^|/)\.env$|key\.properties$|\.jks$|\.keystore$|service-account.*\.json$'; then
+            echo "HATA: Gizli anahtar veya imza dosyasi git deposuna eklenmis!"
+            exit 1
+          fi
+
+      - name: Statik analiz (flutter analyze)
+        run: flutter analyze --fatal-infos --fatal-warnings
+
+      - name: Birim, widget ve kural testleri (flutter test)
+        run: flutter test
+
+  admin-tests:
+    name: Admin Paneli Python Testleri
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+
+      - name: Python bağımlılıklarını kur
+        run: pip install -r admin/requirements.txt
+
+      - name: Admin birim testlerini çalıştır
+        run: python -m unittest discover -s admin/tests -p "test_*.py"

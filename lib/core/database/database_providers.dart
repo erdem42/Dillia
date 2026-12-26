@@ -4,11 +4,13 @@ import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../config/app_config_provider.dart';
+import '../config/app_environment.dart';
 import '../entitlements/entitlements_provider.dart';
 import '../monetization/ad_service.dart';
 import '../monetization/premium_service.dart';
 import '../quota/daily_quota_calculator.dart';
 import '../quota/quota_repository.dart';
+import '../quota/server_clock_tracker.dart';
 import '../repositories/content_repository.dart';
 import '../repositories/first_learning_repository.dart';
 import '../repositories/review_repository.dart';
@@ -35,12 +37,27 @@ final userDatabaseManagerProvider = Provider<UserDatabaseManager?>(
   },
 );
 
+/// Çalışma zamanında yeni R2 içerik sürümü indiğinde aktif `content.db`
+/// dosyasını reaktif olarak değiştiren sağlayıcı.
+class ActiveContentDbFileNotifier extends Notifier<File?> {
+  @override
+  File? build() => null;
+
+  void switchFile(File? file) => state = file;
+}
+
+final activeContentDbFileOverrideProvider =
+    NotifierProvider<ActiveContentDbFileNotifier, File?>(
+  ActiveContentDbFileNotifier.new,
+);
+
 /// Salt okunur sistem içeriği (`content.db`). `main` içinde dosya yoluyla
 /// veya doğrudan örnek ile sağlanır; `ref.onDispose` ile kapatılır.
 final contentDatabaseFileProvider = Provider<File?>((ref) => null);
 
 final contentDatabaseProvider = Provider<ContentDatabase>((ref) {
-  final file = ref.watch(contentDatabaseFileProvider);
+  final dynamicFile = ref.watch(activeContentDbFileOverrideProvider);
+  final file = dynamicFile ?? ref.watch(contentDatabaseFileProvider);
   if (file != null) {
     final db = ContentDatabase.readOnlyFile(file);
     ref.onDispose(() async {
@@ -169,6 +186,7 @@ final quotaRepositoryProvider = Provider<QuotaRepository>(
   (ref) => QuotaRepository(
     ref.watch(userDatabaseProvider),
     ref.watch(appConfigProvider),
+    serverClockTracker: ref.watch(serverClockTrackerProvider),
   ),
 );
 
@@ -194,7 +212,7 @@ final userWordsRepositoryProvider = Provider<UserWordsRepository>(
 );
 
 final revenueCatGatewayProvider = Provider<RevenueCatGateway>(
-  (ref) => const LiveRevenueCatGateway(),
+  (ref) => LiveRevenueCatGateway(),
 );
 
 final premiumServiceProvider = Provider<PremiumService>(
@@ -205,7 +223,9 @@ final premiumServiceProvider = Provider<PremiumService>(
 );
 
 final rewardedAdServiceProvider = Provider<RewardedAdService>(
-  (ref) => AdMobRewardedAdService(),
+  (ref) => AdMobRewardedAdService(
+    environment: ref.watch(appEnvironmentProvider),
+  ),
 );
 
 final cloudSyncStoreProvider = Provider<CloudSyncStore>(
@@ -216,6 +236,7 @@ final syncServiceProvider = Provider<SyncService>(
   (ref) => SyncService(
     cloud: ref.watch(cloudSyncStoreProvider),
     config: ref.watch(appConfigProvider),
+    serverClockTracker: ref.watch(serverClockTrackerProvider),
   ),
 );
 
@@ -273,6 +294,10 @@ final preferredReviewWordsCountProvider = StreamProvider<int>(
 /// Testlerde `requireOnboardingGateProvider.overrideWithValue(true)` ile açılır;
 /// `main.dart` gerçek uygulamada `true` olarak verir.
 final requireOnboardingGateProvider = Provider<bool>((ref) => false);
+
+/// Uygulama başlangıcında animasyonlu Splash ekranının gösterilip gösterilmeyeceği.
+/// `main.dart` gerçek uygulamada `true` olarak verir.
+final showSplashOnLaunchProvider = Provider<bool>((ref) => false);
 
 final homeDashboardStatsProvider = StreamProvider<HomeDashboardStats>(
   (ref) => ref.watch(reviewSessionRepositoryProvider).watchHomeStats(),

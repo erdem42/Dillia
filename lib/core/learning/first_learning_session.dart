@@ -82,6 +82,7 @@ class FirstLearningProgress {
     required this.retriedInRound,
     required this.speechAvailable,
     required this.exampleWordIds,
+    this.speakWordIds,
     this.kaynak = WordSource.sistem,
   });
 
@@ -89,6 +90,7 @@ class FirstLearningProgress {
     required List<String> groupWordIds,
     required bool speechAvailable,
     required List<String> exampleWordIds,
+    List<String>? speakWordIds,
     WordSource kaynak = WordSource.sistem,
     bool includeFlashcards = false,
   }) {
@@ -100,6 +102,7 @@ class FirstLearningProgress {
         retriedInRound: const {},
         speechAvailable: speechAvailable,
         exampleWordIds: const [],
+        speakWordIds: const [],
         kaynak: kaynak,
       );
     }
@@ -112,6 +115,8 @@ class FirstLearningProgress {
       retriedInRound: const {},
       speechAvailable: speechAvailable,
       exampleWordIds: List<String>.unmodifiable(exampleWordIds),
+      speakWordIds:
+          speakWordIds != null ? List<String>.unmodifiable(speakWordIds) : null,
       kaynak: kaynak,
     );
   }
@@ -122,7 +127,10 @@ class FirstLearningProgress {
   final Set<String> retriedInRound;
   final bool speechAvailable;
   final List<String> exampleWordIds;
+  final List<String>? speakWordIds;
   final WordSource kaynak;
+
+  List<String> get effectiveSpeakWordIds => speakWordIds ?? groupWordIds;
 
   bool get isCompleted => round == FirstLearningRound.completed;
 
@@ -133,10 +141,10 @@ class FirstLearningProgress {
 
   int get totalStepsInRound => switch (round) {
         FirstLearningRound.tur0Flashcards => groupWordIds.length,
-        FirstLearningRound.tur1Choice2 ||
-        FirstLearningRound.tur2Choice3 ||
-        FirstLearningRound.tur4Speak =>
-          groupWordIds.length + retriedInRound.length,
+      FirstLearningRound.tur1Choice2 || FirstLearningRound.tur2Choice3 =>
+        groupWordIds.length + retriedInRound.length,
+      FirstLearningRound.tur4Speak =>
+        effectiveSpeakWordIds.length + retriedInRound.length,
         FirstLearningRound.tur3Matching => 1,
         FirstLearningRound.finalExamples => exampleWordIds.length,
         FirstLearningRound.completed => 0,
@@ -177,6 +185,7 @@ class FirstLearningProgress {
       retriedInRound: Set<String>.unmodifiable(nextRetried),
       speechAvailable: speechAvailable,
       exampleWordIds: exampleWordIds,
+      speakWordIds: speakWordIds,
       kaynak: kaynak,
     );
   }
@@ -191,6 +200,7 @@ class FirstLearningProgress {
           retriedInRound: const {},
           speechAvailable: speechAvailable,
           exampleWordIds: exampleWordIds,
+          speakWordIds: speakWordIds,
           kaynak: kaynak,
         );
       case FirstLearningRound.tur1Choice2:
@@ -201,6 +211,7 @@ class FirstLearningProgress {
           retriedInRound: const {},
           speechAvailable: speechAvailable,
           exampleWordIds: exampleWordIds,
+          speakWordIds: speakWordIds,
           kaynak: kaynak,
         );
       case FirstLearningRound.tur2Choice3:
@@ -211,17 +222,20 @@ class FirstLearningProgress {
           retriedInRound: const {},
           speechAvailable: speechAvailable,
           exampleWordIds: exampleWordIds,
+          speakWordIds: speakWordIds,
           kaynak: kaynak,
         );
       case FirstLearningRound.tur3Matching:
-        if (speechAvailable) {
+        final speakTargets = effectiveSpeakWordIds;
+        if (speechAvailable && speakTargets.isNotEmpty) {
           return FirstLearningProgress(
             groupWordIds: groupWordIds,
             round: FirstLearningRound.tur4Speak,
-            roundQueue: groupWordIds,
+            roundQueue: speakTargets,
             retriedInRound: const {},
             speechAvailable: speechAvailable,
             exampleWordIds: exampleWordIds,
+            speakWordIds: speakWordIds,
             kaynak: kaynak,
           );
         }
@@ -237,6 +251,7 @@ class FirstLearningProgress {
           retriedInRound: const {},
           speechAvailable: speechAvailable,
           exampleWordIds: exampleWordIds,
+          speakWordIds: speakWordIds,
           kaynak: kaynak,
         );
     }
@@ -251,6 +266,7 @@ class FirstLearningProgress {
         retriedInRound: const {},
         speechAvailable: speechAvailable,
         exampleWordIds: exampleWordIds,
+        speakWordIds: speakWordIds,
         kaynak: kaynak,
       );
     }
@@ -261,6 +277,7 @@ class FirstLearningProgress {
       retriedInRound: const {},
       speechAvailable: speechAvailable,
       exampleWordIds: exampleWordIds,
+      speakWordIds: speakWordIds,
       kaynak: kaynak,
     );
   }
@@ -272,6 +289,7 @@ class FirstLearningProgress {
         'retriedInRound': retriedInRound.toList(),
         'speechAvailable': speechAvailable,
         'exampleWordIds': exampleWordIds,
+        if (speakWordIds != null) 'speakWordIds': speakWordIds,
         'kaynak': kaynak.value,
       };
 
@@ -284,6 +302,7 @@ class FirstLearningProgress {
       orElse: () => FirstLearningRound.tur1Choice2,
     );
     final kaynakRaw = json['kaynak'] as String?;
+    final rawSpeakIds = json['speakWordIds'];
     return FirstLearningProgress(
       groupWordIds: List<String>.from(json['groupWordIds'] as List<dynamic>),
       round: round,
@@ -293,6 +312,9 @@ class FirstLearningProgress {
       speechAvailable: json['speechAvailable'] as bool? ?? false,
       exampleWordIds:
           List<String>.from(json['exampleWordIds'] as List<dynamic>),
+      speakWordIds: rawSpeakIds is List<dynamic>
+          ? List<String>.from(rawSpeakIds)
+          : null,
       kaynak: kaynakRaw == WordSource.kendi.value
           ? WordSource.kendi
           : WordSource.sistem,

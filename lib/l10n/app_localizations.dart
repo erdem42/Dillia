@@ -2448,6 +2448,324 @@ abstract class AppLocalizations {
   /// In tr, this message translates to:
   /// **'Örnekler arasında sağa veya sola kaydır'**
   String get exampleSwipeHint;
+
+  /// No description provided for @legalSectionTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Yasal ve Gizlilik'**
+  String get legalSectionTitle;
+
+  /// No description provided for @legalPrivacyPolicyTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Gizlilik Politikası'**
+  String get legalPrivacyPolicyTitle;
+
+  /// No description provided for @legalTermsOfUseTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Kullanım Koşulları'**
+  String get legalTermsOfUseTitle;
+
+  /// No description provided for @legalKvkkTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'KVKK Aydınlatma Metni'**
+  String get legalKvkkTitle;
+
+  /// No description provided for @legalOpenWebVersion.
+  ///
+  /// In tr, this message translates to:
+  /// **'Web sayfasında aç'**
+  String get legalOpenWebVersion;
+
+  /// No description provided for @subscriptionAutoRenewNote.
+  ///
+  /// In tr, this message translates to:
+  /// **'Abonelik, dönem bitiminden en az 24 saat önce iptal edilmediği sürece seçilen plan üzerinden otomatik yenilenir. Mağaza hesap ayarlarından istediğin zaman iptal edebilirsin.'**
+  String get subscriptionAutoRenewNote;
+
+  /// No description provided for @paywallSubscribeButton.
+  ///
+  /// In tr, this message translates to:
+  /// **'Premium\'a Geç'**
+  String get paywallSubscribeButton;
+
+  /// No description provided for @paywallPriceUnavailableNote.
+  ///
+  /// In tr, this message translates to:
+  /// **'Mağaza bağlantısı kurulamadı. Lütfen daha sonra tekrar dene.'**
+  String get paywallPriceUnavailableNote;
+
+  /// No description provided for @errorAccountDeleteFailed.
+  ///
+  /// In tr, this message translates to:
+  /// **'Hesap silinemedi. İnternet bağlantını kontrol edip tekrar dene.'**
+  String get errorAccountDeleteFailed;
+
+  /// No description provided for @errorResetProgressFailed.
+  ///
+  /// In tr, this message translates to:
+  /// **'İlerleme sıfırlanamadı. Tekrar dene.'**
+  String get errorResetProgressFailed;
+
+  /// No description provided for @reminderNotificationTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Dillia'**
+  String get reminderNotificationTitle;
+
+  /// No description provided for @reminderNotificationBody.
+  ///
+  /// In tr, this message translates to:
+  /// **'Bugünkü kelimelerin ve tekrarların seni bekliyor.'**
+  String get reminderNotificationBody;
+
+  /// No description provided for @profileReminderToggleLabel.
+  ///
+  /// In tr, this message translates to:
+  /// **'Günlük hatırlatma bildirimi'**
+  String get profileReminderToggleLabel;
+
+  /// No description provided for @accountActionInProgress.
+  ///
+  /// In tr, this message translates to:
+  /// **'İşlem yapılıyor...'**
+  String get accountActionInProgress;
+
+  /// No description provided for @onboardingUnlimitedInfo.
+  ///
+  /// In tr, this message translates to:
+  /// **'Kendi hızında, sınırsız öğren.\nİnternetsiz, telefonunda.'**
+  String get onboardingUnlimitedInfo;
+
+  /// No description provided for @reminderPermissionDeniedBanner.
+  ///
+  /// In tr, this message translates to:
+  /// **'Bildirim izni kapalı. Hatırlatmaların gelmesi için uygulama ayarlarından bildirimlere izin ver.'**
+  String get reminderPermissionDeniedBanner;
+
+  /// No description provided for @reminderScheduledNotice.
+  ///
+  /// In tr, this message translates to:
+  /// **'Günlük hatırlatma {time} için kuruldu.'**
+  String reminderScheduledNotice(String time);
+
+  /// No description provided for @reminderTestButton.
+  ///
+  /// In tr, this message translates to:
+  /// **'Bildirimi test et'**
+  String get reminderTestButton;
+
+  /// No description provided for @reminderTestSentNotice.
+  ///
+  /// In tr, this message translates to:
+  /// **'Test bildirimi gönderildi.'**
+  String get reminderTestSentNotice;
+
+  /// No description provided for @supportDilliaFreeBody.
+  ///
+  /// In tr, this message translates to:
+  /// **'Dillia\'yı beğendiysen mağazada değerlendirerek veya arkadaşlarınla paylaşarak bize destek olabilirsin.'**
+  String get supportDilliaFreeBody;
+
+  /// No description provided for @onboardingStepCounter.
+  ///
+  /// In tr, this message translates to:
+  /// **'Adım {current} / {total}'**
+  String onboardingStepCounter(int current, int total);
+
+  /// No description provided for @onboardingLevelTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'İngilizce seviyen nedir?'**
+  String get onboardingLevelTitle;
+
+  /// No description provided for @onboardingLevelBody.
+  ///
+  /// In tr, this message translates to:
+  /// **'Kelime önerilerini seviyene uygun hazırlayalım. İstediğin zaman ayarlardan değiştirebilirsin.'**
+  String get onboardingLevelBody;
+
+  /// No description provided for @onboardingLevelA1Title.
+  ///
+  /// In tr, this message translates to:
+  /// **'A1 · Başlangıç'**
+  String get onboardingLevelA1Title;
+
+  /// No description provided for @onboardingLevelA1Desc.
+  ///
+  /// In tr, this message translates to:
+  /// **'Temel günlük kelimelerle sıfırdan veya en baştan başla.'**
+  String get onboardingLevelA1Desc;
+
+  /// No description provided for @onboardingLevelA2Title.
+  ///
+  /// In tr, this message translates to:
+  /// **'A2 · Temel'**
+  String get onboardingLevelA2Title;
+
+  /// No description provided for @onboardingLevelA2Desc.
+  ///
+  /// In tr, this message translates to:
+  /// **'Basit ifadeleri biliyorum, günlük kelime haznemi büyütmek istiyorum.'**
+  String get onboardingLevelA2Desc;
+
+  /// No description provided for @onboardingLevelB1Title.
+  ///
+  /// In tr, this message translates to:
+  /// **'B1 · Orta'**
+  String get onboardingLevelB1Title;
+
+  /// No description provided for @onboardingLevelB1Desc.
+  ///
+  /// In tr, this message translates to:
+  /// **'Günlük konuşmaları anlıyorum, daha akıcı ifade kurmak istiyorum.'**
+  String get onboardingLevelB1Desc;
+
+  /// No description provided for @onboardingLevelB2Title.
+  ///
+  /// In tr, this message translates to:
+  /// **'B2 · İyi (Üst Orta)'**
+  String get onboardingLevelB2Title;
+
+  /// No description provided for @onboardingLevelB2Desc.
+  ///
+  /// In tr, this message translates to:
+  /// **'İleri düzey, akademik ve iş hayatı kelimelerinde ustalaşmak istiyorum.'**
+  String get onboardingLevelB2Desc;
+
+  /// No description provided for @onboardingLevelAllTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Tümü · Karışık'**
+  String get onboardingLevelAllTitle;
+
+  /// No description provided for @onboardingLevelAllDesc.
+  ///
+  /// In tr, this message translates to:
+  /// **'Seviye sınırı olmadan tüm kelimeleri sırayla gör.'**
+  String get onboardingLevelAllDesc;
+
+  /// No description provided for @onboardingGoalTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Günlük hedefin kaç kelime?'**
+  String get onboardingGoalTitle;
+
+  /// No description provided for @onboardingGoalBody.
+  ///
+  /// In tr, this message translates to:
+  /// **'Düzenli bir tempo belirle. Seçimin ayarlara kaydedilir ve istediğin an güncellenebilir.'**
+  String get onboardingGoalBody;
+
+  /// No description provided for @onboardingGoalPreset5Title.
+  ///
+  /// In tr, this message translates to:
+  /// **'5 kelime / gün'**
+  String get onboardingGoalPreset5Title;
+
+  /// No description provided for @onboardingGoalPreset5Desc.
+  ///
+  /// In tr, this message translates to:
+  /// **'Hafif tempo · Günde ~3 dk'**
+  String get onboardingGoalPreset5Desc;
+
+  /// No description provided for @onboardingGoalPreset10Title.
+  ///
+  /// In tr, this message translates to:
+  /// **'10 kelime / gün'**
+  String get onboardingGoalPreset10Title;
+
+  /// No description provided for @onboardingGoalPreset10Desc.
+  ///
+  /// In tr, this message translates to:
+  /// **'Düzenli tempo · Günde ~5 dk'**
+  String get onboardingGoalPreset10Desc;
+
+  /// No description provided for @onboardingGoalPreset15Title.
+  ///
+  /// In tr, this message translates to:
+  /// **'15 kelime / gün'**
+  String get onboardingGoalPreset15Title;
+
+  /// No description provided for @onboardingGoalPreset15Desc.
+  ///
+  /// In tr, this message translates to:
+  /// **'Kararlı tempo · Günde ~8 dk'**
+  String get onboardingGoalPreset15Desc;
+
+  /// No description provided for @onboardingGoalPreset20Title.
+  ///
+  /// In tr, this message translates to:
+  /// **'20 kelime / gün'**
+  String get onboardingGoalPreset20Title;
+
+  /// No description provided for @onboardingGoalPreset20Desc.
+  ///
+  /// In tr, this message translates to:
+  /// **'Yoğun tempo · Günde ~10 dk'**
+  String get onboardingGoalPreset20Desc;
+
+  /// No description provided for @onboardingGoalPreset30Title.
+  ///
+  /// In tr, this message translates to:
+  /// **'30 kelime / gün'**
+  String get onboardingGoalPreset30Title;
+
+  /// No description provided for @onboardingGoalPreset30Desc.
+  ///
+  /// In tr, this message translates to:
+  /// **'Hızlı ilerleme · Günde ~15 dk'**
+  String get onboardingGoalPreset30Desc;
+
+  /// No description provided for @onboardingGoalRecommendedBadge.
+  ///
+  /// In tr, this message translates to:
+  /// **'Önerilen'**
+  String get onboardingGoalRecommendedBadge;
+
+  /// No description provided for @onboardingGoalCustomLabel.
+  ///
+  /// In tr, this message translates to:
+  /// **'Özel günlük kelime sayısı'**
+  String get onboardingGoalCustomLabel;
+
+  /// No description provided for @onboardingPrefsTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Çalışma tercihlerin'**
+  String get onboardingPrefsTitle;
+
+  /// No description provided for @onboardingPrefsBody.
+  ///
+  /// In tr, this message translates to:
+  /// **'Oturum kelime sayısını, ses ve görünüm tercihlerini kendine göre belirle.'**
+  String get onboardingPrefsBody;
+
+  /// No description provided for @onboardingPrefsSoundSubtitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Telaffuz seslendirmesi ve geri bildirim sesleri'**
+  String get onboardingPrefsSoundSubtitle;
+
+  /// No description provided for @onboardingPrefsSavedHint.
+  ///
+  /// In tr, this message translates to:
+  /// **'Seçtiğin tüm bilgiler Profil ve Ayarlar bölümüne kaydedilir.'**
+  String get onboardingPrefsSavedHint;
+
+  /// No description provided for @onboardingStartWithoutAccount.
+  ///
+  /// In tr, this message translates to:
+  /// **'Şimdi değil, hemen başla'**
+  String get onboardingStartWithoutAccount;
+
+  /// No description provided for @profileRerunOnboardingTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Başlangıç tercihleri (Onboarding)'**
+  String get profileRerunOnboardingTitle;
 }
 
 class _AppLocalizationsDelegate

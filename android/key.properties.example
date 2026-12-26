@@ -1,0 +1,11 @@
+# Dillia Android Yayın İmzalama Şablonu
+# Bu dosyayı `android/key.properties` adıyla kopyalayıp kendi keystore bilgilerinizi girin.
+# `android/key.properties` ve `*.jks` dosyaları `.gitignore` içindedir, Git'e girmez.
+#
+# Keystore üretmek için:
+# keytool -genkey -v -keystore upload-keystore.jks -keyalg RSA -keysize 2048 -validity 10000 -alias upload
+
+storePassword=BURAYA_KEYSTORE_PAROLASI
+keyPassword=BURAYA_ANAHTAR_PAROLASI
+keyAlias=upload
+storeFile=../upload-keystore.jks

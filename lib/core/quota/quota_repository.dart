@@ -8,17 +8,23 @@ import '../entitlements/entitlements.dart';
 import '../repositories/review_repository.dart';
 import 'daily_quota_calculator.dart';
 import 'local_day.dart';
+import 'server_clock_tracker.dart';
 
 /// Günlük hak durumunu `user.db` (`tekrar_olaylari` + `app_settings`)
-/// üzerinden okur ve `en_buyuk_yerel_gun` kaydını güncel tutar.
+/// üzerinden okur, sunucu zamanı farkını doğrular, gece yarısı geçişinde
+/// otomatik yeniler ve `en_buyuk_yerel_gun` kaydını güncel tutar.
 class QuotaRepository {
-  QuotaRepository(this._db, AppConfig config)
-      : _calculator = DailyQuotaCalculator(config);
+  QuotaRepository(
+    this._db,
+    AppConfig config, {
+    this.serverClockTracker,
+  }) : _calculator = DailyQuotaCalculator(config);
 
   static const String maxSeenDayKey = 'en_buyuk_yerel_gun';
 
   final UserDatabase _db;
   final DailyQuotaCalculator _calculator;
+  final ServerClockTracker? serverClockTracker;
 
   Future<LocalDay?> getMaxSeenDay() async {
     final row = await (_db.select(_db.appSettings)
@@ -39,14 +45,19 @@ class QuotaRepository {
   }
 
   /// Bugünün hak durumunu olaylardan hesaplar ve gördüğü en büyük günü saklar.
+  /// [serverNowLocal] açıkça verilmemişse varsa monotonik doğrulanmış sunucu
+  /// zamanını (`ServerClockTracker`) kullanır.
   Future<DailyQuotaStatus> loadTodayStatus({
     required DateTime nowLocal,
     DateTime? serverNowLocal,
     required Entitlements entitlements,
   }) async {
+    final resolvedServerNow =
+        serverNowLocal ?? serverClockTracker?.estimatedServerNowLocal();
     final deviceDay = LocalDay.fromDateTime(nowLocal);
-    final serverDay =
-        serverNowLocal != null ? LocalDay.fromDateTime(serverNowLocal) : null;
+    final serverDay = resolvedServerNow != null
+        ? LocalDay.fromDateTime(resolvedServerNow)
+        : null;
     final maxSeen = await getMaxSeenDay();
 
     final dayResolved = _calculator.resolveEffectiveDay(
@@ -84,8 +95,8 @@ class QuotaRepository {
     );
   }
 
-  /// Bugünün hak durumunu `tekrar_olaylari` ve `app_settings` değişimlerini
-  /// dinleyerek reaktif yayar.
+  /// Bugünün hak durumunu `tekrar_olaylari`, `app_settings` değişimlerini VE
+  /// yerel gece yarısı (`00:00`) geçişini dinleyerek reaktif yayar (Y7 düzeltmesi).
   Stream<DailyQuotaStatus> watchTodayStatus({
     DateTime Function()? nowProvider,
     DateTime? serverNowLocal,
@@ -93,8 +104,11 @@ class QuotaRepository {
   }) {
     late StreamController<DailyQuotaStatus> controller;
     StreamSubscription<Set<TableUpdate>>? sub;
+    Timer? midnightTimer;
     var emitting = false;
     var needsAnother = false;
+
+    DateTime currentNow() => nowProvider != null ? nowProvider() : DateTime.now();
 
     Future<void> emitLatest() async {
       if (emitting) {
@@ -106,7 +120,7 @@ class QuotaRepository {
         do {
           needsAnother = false;
           final status = await loadTodayStatus(
-            nowLocal: nowProvider != null ? nowProvider() : DateTime.now(),
+            nowLocal: currentNow(),
             serverNowLocal: serverNowLocal,
             entitlements: entitlements,
           );
@@ -123,6 +137,21 @@ class QuotaRepository {
       }
     }
 
+    void scheduleNextMidnightTick() {
+      midnightTimer?.cancel();
+      final now = currentNow();
+      final nextMidnight = DateTime(now.year, now.month, now.day + 1);
+      final wait = nextMidnight.difference(now) + const Duration(seconds: 1);
+      midnightTimer = Timer(
+        wait.isNegative ? const Duration(seconds: 5) : wait,
+        () {
+          if (controller.isClosed) return;
+          emitLatest();
+          scheduleNextMidnightTick();
+        },
+      );
+    }
+
     controller = StreamController<DailyQuotaStatus>(
       onListen: () {
         sub = _db
@@ -133,9 +162,12 @@ class QuotaRepository {
               ]),
             )
             .listen((_) => emitLatest());
+        scheduleNextMidnightTick();
         emitLatest();
       },
       onCancel: () async {
+        midnightTimer?.cancel();
+        midnightTimer = null;
         await sub?.cancel();
       },
     );

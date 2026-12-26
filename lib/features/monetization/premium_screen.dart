@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../l10n/app_localizations.dart';
+import '../legal/legal_documents_screen.dart';
 
 /// Dillia Premium ekranı (çizim: sayfa 21).
 class PremiumScreen extends StatefulWidget {
@@ -9,10 +10,14 @@ class PremiumScreen extends StatefulWidget {
     super.key,
     required this.onPurchase,
     required this.onRestore,
+    this.monthlyPriceOverride,
+    this.annualPriceOverride,
   });
 
   final Future<void> Function({required bool annual}) onPurchase;
   final Future<void> Function() onRestore;
+  final String? monthlyPriceOverride;
+  final String? annualPriceOverride;
 
   @override
   State<PremiumScreen> createState() => _PremiumScreenState();
@@ -56,12 +61,15 @@ class _PremiumScreenState extends State<PremiumScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final hasLivePrice =
+        (widget.monthlyPriceOverride?.isNotEmpty ?? false) ||
+        (widget.annualPriceOverride?.isNotEmpty ?? false);
 
     return Scaffold(
       key: const Key('screen_premium'),
       appBar: AppBar(
         leading: IconButton(
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: _busy ? null : () => Navigator.of(context).pop(),
           icon: const Icon(Icons.close),
         ),
         title: Text(l10n.premiumTitle),
@@ -101,7 +109,8 @@ class _PremiumScreenState extends State<PremiumScreen> {
                           Expanded(
                             child: _PlanCard(
                               title: l10n.premiumPlanMonthly,
-                              price: l10n.premiumPlanMonthlyPrice,
+                              price: widget.monthlyPriceOverride ??
+                                  l10n.premiumPlanMonthlyPrice,
                               selected: !_annual,
                               onTap: () => setState(() => _annual = false),
                             ),
@@ -110,7 +119,8 @@ class _PremiumScreenState extends State<PremiumScreen> {
                           Expanded(
                             child: _PlanCard(
                               title: l10n.premiumPlanAnnual,
-                              price: l10n.premiumPlanAnnualPrice,
+                              price: widget.annualPriceOverride ??
+                                  l10n.premiumPlanAnnualPrice,
                               badge: l10n.premiumPlanBestBadge,
                               selected: _annual,
                               onTap: () => setState(() => _annual = true),
@@ -118,15 +128,17 @@ class _PremiumScreenState extends State<PremiumScreen> {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 12),
-                      Text(
-                        l10n.premiumSamplePricesNote,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: AppColors.textSecondary,
-                          fontSize: 13,
+                      if (!hasLivePrice) ...[
+                        const SizedBox(height: 10),
+                        Text(
+                          l10n.premiumSamplePricesNote,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: AppColors.textSecondary,
+                            fontSize: 12.5,
+                          ),
                         ),
-                      ),
+                      ],
                       if (_errorText != null) ...[
                         const SizedBox(height: 14),
                         Text(
@@ -142,7 +154,7 @@ class _PremiumScreenState extends State<PremiumScreen> {
                         onPressed: _busy ? null : _handlePurchase,
                         child: Text(l10n.premiumContinueButton),
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 10),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                         children: [
@@ -156,11 +168,55 @@ class _PremiumScreenState extends State<PremiumScreen> {
                             ),
                           ),
                           TextButton(
-                            onPressed: () => Navigator.of(context).pop(),
+                            onPressed: _busy
+                                ? null
+                                : () => Navigator.of(context).pop(),
                             child: Text(
                               l10n.actionNotNow,
                               style:
                                   TextStyle(color: AppColors.textSecondary),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        l10n.subscriptionAutoRenewNote,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: AppColors.textSecondary,
+                          fontSize: 11.5,
+                          height: 1.35,
+                        ),
+                      ),
+                      Wrap(
+                        alignment: WrapAlignment.center,
+                        spacing: 12,
+                        children: [
+                          TextButton(
+                            onPressed: () => openLegalDocument(
+                              context,
+                              LegalDocumentType.privacyPolicy,
+                            ),
+                            child: Text(
+                              l10n.legalPrivacyPolicyTitle,
+                              style: TextStyle(
+                                color: AppColors.accentLight,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: () => openLegalDocument(
+                              context,
+                              LegalDocumentType.termsOfUse,
+                            ),
+                            child: Text(
+                              l10n.legalTermsOfUseTitle,
+                              style: TextStyle(
+                                color: AppColors.accentLight,
+                                fontSize: 12,
+                              ),
                             ),
                           ),
                         ],

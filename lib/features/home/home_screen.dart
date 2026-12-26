@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/auth/account_session_controller.dart';
+import '../../core/config/app_config_provider.dart';
 import '../../core/database/content_database.dart';
 import '../../core/database/database_providers.dart';
 import '../../core/database/user_database.dart';
@@ -242,6 +243,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final monetizationEnabled = ref.watch(monetizationEnabledProvider);
     final wordCountAsync = ref.watch(contentWordCountProvider);
     final statsAsync = ref.watch(homeDashboardStatsProvider);
     final entitlements = ref.watch(entitlementsProvider);
@@ -312,18 +314,31 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final systemRatio = totalSystemWords > 0
         ? (learnedSystem / totalSystemWords).clamp(0.0, 1.0)
         : 0.0;
+    final systemPercent = (systemRatio * 100).round();
+    final isLightSurface = AppColors.background.computeLuminance() > 0.45;
+    final cardShadows = isLightSurface
+        ? <BoxShadow>[
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.045),
+              blurRadius: 18,
+              offset: const Offset(0, 6),
+            ),
+          ]
+        : const <BoxShadow>[];
     final visibleLearnedCount = _learnedExpanded
-        ? filteredLearnedWords.length.clamp(0, 25)
+        ? filteredLearnedWords.length
         : filteredLearnedWords.length.clamp(0, _kCollapsedLearnedLimit);
 
     return SafeArea(
       key: const Key('screen_home'),
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 14, 20, 32),
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 36),
         children: [
-          // ÜST BAR: Marka + Kompakt Günlük Hak Kapsülü + Profil
+          // ÜST BAR: Marka Logosu & Başlık + (Aktifse Günlük Hak) + Profil
           Row(
             children: [
+              const DilliaLogoMark(size: 32),
+              const SizedBox(width: 10),
               Text(
                 l10n.appTitle,
                 style: Theme.of(context).textTheme.headlineMedium?.copyWith(
@@ -333,7 +348,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     ),
               ),
               const Spacer(),
-              if (quota != null) ...[
+              if (monetizationEnabled && quota != null) ...[
                 _DailyQuotaPill(
                   isUnlimited: entitlements.hasUnlimitedDailyNewWords,
                   remaining: quota.remaining,
@@ -356,7 +371,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 22),
 
           // YARIDA KALAN OTURUM BANNER'I (yalnızca aktif oturum varsa)
           if (resumeFirstLearning != null || resumeReview != null) ...[
@@ -542,13 +557,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             const SizedBox(height: 14),
           ],
 
-          // 1. BİRLEŞİK ANA ÖĞRENME (HERO) KARTI — Sistem Kelimeleri + Ana Aksiyonlar
+          // 1. SİSTEM KELİMELERİ KARTI — Sade, Modern Ana Öğrenme Kartı
           DecoratedBox(
             decoration: BoxDecoration(
               color: AppColors.card,
               borderRadius: BorderRadius.circular(24),
+              boxShadow: cardShadows,
               border: Border.all(
-                color: AppColors.divider.withValues(alpha: 0.75),
+                color: AppColors.divider.withValues(alpha: 0.72),
               ),
             ),
             child: ClipRRect(
@@ -570,20 +586,20 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             Row(
                               children: [
                                 Container(
-                                  width: 40,
-                                  height: 40,
+                                  width: 42,
+                                  height: 42,
                                   decoration: BoxDecoration(
                                     color: AppColors.accent
                                         .withValues(alpha: 0.14),
-                                    borderRadius: BorderRadius.circular(12),
+                                    borderRadius: BorderRadius.circular(13),
                                   ),
                                   child: Icon(
                                     Icons.auto_stories_rounded,
-                                    size: 20,
+                                    size: 21,
                                     color: AppColors.accentLight,
                                   ),
                                 ),
-                                const SizedBox(width: 12),
+                                const SizedBox(width: 13),
                                 Expanded(
                                   child: Column(
                                     crossAxisAlignment:
@@ -592,12 +608,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                       Text(
                                         l10n.systemWordsTitle,
                                         style: const TextStyle(
-                                          fontSize: 17,
+                                          fontSize: 17.5,
                                           fontWeight: FontWeight.w800,
-                                          letterSpacing: -0.2,
+                                          letterSpacing: -0.25,
                                         ),
                                       ),
-                                      const SizedBox(height: 2),
+                                      const SizedBox(height: 3),
                                       Text(
                                         key: const Key('content_word_count'),
                                         wordCountAsync.when(
@@ -618,6 +634,31 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                     ],
                                   ),
                                 ),
+                                if (totalSystemWords > 0) ...[
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 9,
+                                      vertical: 4,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.accent
+                                          .withValues(alpha: 0.12),
+                                      borderRadius: BorderRadius.circular(9),
+                                    ),
+                                    child: Text(
+                                      '%$systemPercent',
+                                      style: TextStyle(
+                                        color: AppColors.accentLight,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w800,
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                ],
                                 Icon(
                                   Icons.chevron_right_rounded,
                                   size: 22,
@@ -642,27 +683,27 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     ),
                   ),
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 2, 20, 20),
+                    padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         SizedBox(
-                          height: 54,
+                          height: 52,
                           child: FilledButton.icon(
                             key: const Key('home_start_selection_button'),
                             onPressed: _handleSystemNewWordsTap,
                             style: FilledButton.styleFrom(
                               shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(16),
+                                borderRadius: BorderRadius.circular(15),
                               ),
                               textStyle: const TextStyle(
-                                fontSize: 16.5,
+                                fontSize: 16,
                                 fontWeight: FontWeight.w800,
                               ),
                             ),
                             icon: const Icon(
                               Icons.auto_awesome_rounded,
-                              size: 20,
+                              size: 19,
                             ),
                             label: Text(l10n.homeNewWordsBigButton),
                           ),
@@ -686,19 +727,22 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               ),
             ),
           ),
-          const SizedBox(height: 14),
 
-          // 2. KOMPAKT KİŞİSEL LİSTELER KARTI (Kendi Kelimelerim — tek bütünleşik kart)
+          // Sistem kelimeleri ile Kendi kelimelerim arasında belirgin, ferah ticari boşluk
+          const SizedBox(height: 26),
+
+          // 2. KENDİ KELİMELERİM KARTI — Dengeli, Ferah Kişisel Çalışma Kartı
           DecoratedBox(
             decoration: BoxDecoration(
               color: AppColors.card,
-              borderRadius: BorderRadius.circular(22),
+              borderRadius: BorderRadius.circular(24),
+              boxShadow: cardShadows,
               border: Border.all(
-                color: AppColors.divider.withValues(alpha: 0.65),
+                color: AppColors.divider.withValues(alpha: 0.72),
               ),
             ),
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(22),
+              borderRadius: BorderRadius.circular(24),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -708,26 +752,27 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       key: const Key('home_own_words_card'),
                       onTap: _handleOwnWordsCardTap,
                       child: Padding(
-                        padding: const EdgeInsets.fromLTRB(18, 16, 16, 14),
+                        padding: const EdgeInsets.fromLTRB(20, 20, 18, 16),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             Row(
                               children: [
                                 Container(
-                                  width: 36,
-                                  height: 36,
+                                  width: 42,
+                                  height: 42,
                                   decoration: BoxDecoration(
-                                    color: AppColors.background,
-                                    borderRadius: BorderRadius.circular(11),
+                                    color: AppColors.accent
+                                        .withValues(alpha: 0.11),
+                                    borderRadius: BorderRadius.circular(13),
                                   ),
                                   child: Icon(
-                                    Icons.bookmarks_outlined,
-                                    size: 18,
+                                    Icons.bookmarks_rounded,
+                                    size: 20,
                                     color: AppColors.accentLight,
                                   ),
                                 ),
-                                const SizedBox(width: 12),
+                                const SizedBox(width: 13),
                                 Expanded(
                                   child: Column(
                                     crossAxisAlignment:
@@ -736,11 +781,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                       Text(
                                         l10n.ownWordsSectionTitle,
                                         style: const TextStyle(
-                                          fontSize: 15.5,
-                                          fontWeight: FontWeight.w700,
+                                          fontSize: 17,
+                                          fontWeight: FontWeight.w800,
+                                          letterSpacing: -0.2,
                                         ),
                                       ),
-                                      const SizedBox(height: 2),
+                                      const SizedBox(height: 3),
                                       Text(
                                         pendingOwnNew > 0
                                             ? l10n.ownWordsPendingCount(
@@ -756,7 +802,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                           color: pendingOwnNew > 0
                                               ? AppColors.accentLight
                                               : AppColors.textSecondary,
-                                          fontSize: 12.5,
+                                          fontSize: 13,
                                           fontWeight: FontWeight.w600,
                                         ),
                                       ),
@@ -765,19 +811,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                 ),
                                 Icon(
                                   Icons.chevron_right_rounded,
-                                  size: 20,
+                                  size: 22,
                                   color: AppColors.textSecondary,
                                 ),
                               ],
                             ),
                             if (totalOwn > 0) ...[
-                              const SizedBox(height: 12),
+                              const SizedBox(height: 15),
                               ClipRRect(
-                                borderRadius: BorderRadius.circular(4),
+                                borderRadius: BorderRadius.circular(6),
                                 child: LinearProgressIndicator(
                                   value:
                                       (learnedOwn / totalOwn).clamp(0.0, 1.0),
-                                  minHeight: 5,
+                                  minHeight: 6,
                                   backgroundColor:
                                       AppColors.divider.withValues(alpha: 0.45),
                                   color: AppColors.accent,
@@ -789,17 +835,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       ),
                     ),
                   ),
-                  Divider(
-                    height: 1,
-                    color: AppColors.divider.withValues(alpha: 0.45),
-                  ),
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+                    padding: const EdgeInsets.fromLTRB(20, 2, 20, 20),
                     child: Row(
                       children: [
                         Expanded(
                           child: SizedBox(
-                            height: 42,
+                            height: 46,
                             child: FilledButton.icon(
                               key: const Key('home_own_words_action_button'),
                               onPressed: () =>
@@ -811,14 +853,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                 foregroundColor: pendingOwnNew > 0
                                     ? AppColors.onAccent
                                     : AppColors.accentLight,
-                                minimumSize: const Size(0, 42),
+                                minimumSize: const Size(0, 46),
                                 padding:
-                                    const EdgeInsets.symmetric(horizontal: 12),
+                                    const EdgeInsets.symmetric(horizontal: 14),
                                 shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(13),
+                                  borderRadius: BorderRadius.circular(14),
                                 ),
                                 textStyle: const TextStyle(
-                                  fontSize: 13.5,
+                                  fontSize: 14,
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
@@ -826,7 +868,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                 pendingOwnNew > 0
                                     ? Icons.play_arrow_rounded
                                     : Icons.add_rounded,
-                                size: 18,
+                                size: 19,
                               ),
                               label: Text(
                                 pendingOwnNew > 0
@@ -838,7 +880,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             ),
                           ),
                         ),
-                        const SizedBox(width: 10),
+                        const SizedBox(width: 12),
                         Expanded(
                           child: _SmartReviewButton(
                             buttonKey: const Key('home_review_own_button'),
@@ -846,7 +888,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                 ? '${l10n.homeReviewBigButton} · $dueOwn'
                                 : l10n.homeReviewBigButton,
                             dueCount: dueOwn,
-                            height: 42,
+                            height: 46,
                             compact: true,
                             onPressed: dueOwn > 0
                                 ? () => _handleStartReview(WordSource.kendi)
@@ -860,115 +902,118 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               ),
             ),
           ),
-          const SizedBox(height: 12),
 
-          // 3. DİZİ PAKETLERİ — Ticari Koleksiyon Satırı
-          DecoratedBox(
-            decoration: BoxDecoration(
-              color: AppColors.card,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(
-                color: AppColors.divider.withValues(alpha: 0.65),
+          // 3. DİZİ PAKETLERİ — Yalnızca ücretlendirme aktif sürümlerde gösterilir
+          if (monetizationEnabled) ...[
+            const SizedBox(height: 18),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: AppColors.card,
+                borderRadius: BorderRadius.circular(20),
+                boxShadow: cardShadows,
+                border: Border.all(
+                  color: AppColors.divider.withValues(alpha: 0.65),
+                ),
               ),
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(20),
-              child: Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  key: const Key('home_series_packs_card'),
-                  onTap: _handleSeriesPacksTap,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 14,
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 36,
-                          height: 36,
-                          decoration: BoxDecoration(
-                            color: AppColors.accent.withValues(alpha: 0.13),
-                            borderRadius: BorderRadius.circular(11),
-                          ),
-                          child: Icon(
-                            Icons.movie_filter_outlined,
-                            size: 19,
-                            color: AppColors.accentLight,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                l10n.seriesPacksTitle,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 15,
-                                ),
-                              ),
-                              const SizedBox(height: 1),
-                              Text(
-                                l10n.seriesPacksSubtitle,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: AppColors.textSecondary,
-                                  fontSize: 12.5,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        if (!entitlements.seriesPacks)
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(20),
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    key: const Key('home_series_packs_card'),
+                    onTap: _handleSeriesPacksTap,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 14,
+                      ),
+                      child: Row(
+                        children: [
                           Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 4,
-                            ),
+                            width: 36,
+                            height: 36,
                             decoration: BoxDecoration(
-                              color: AppColors.accent.withValues(alpha: 0.14),
-                              borderRadius: BorderRadius.circular(8),
+                              color: AppColors.accent.withValues(alpha: 0.13),
+                              borderRadius: BorderRadius.circular(11),
                             ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
+                            child: Icon(
+                              Icons.movie_filter_outlined,
+                              size: 19,
+                              color: AppColors.accentLight,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Icon(
-                                  Icons.lock_outline_rounded,
-                                  size: 13,
-                                  color: AppColors.accentLight,
-                                ),
-                                const SizedBox(width: 4),
                                 Text(
-                                  'PRO',
+                                  l10n.seriesPacksTitle,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 15,
+                                  ),
+                                ),
+                                const SizedBox(height: 1),
+                                Text(
+                                  l10n.seriesPacksSubtitle,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                    color: AppColors.accentLight,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: 0.3,
+                                    color: AppColors.textSecondary,
+                                    fontSize: 12.5,
                                   ),
                                 ),
                               ],
                             ),
                           ),
-                        const SizedBox(width: 4),
-                        Icon(
-                          Icons.chevron_right_rounded,
-                          size: 20,
-                          color: AppColors.textSecondary,
-                        ),
-                      ],
+                          const SizedBox(width: 8),
+                          if (!entitlements.seriesPacks)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.accent.withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.lock_outline_rounded,
+                                    size: 13,
+                                    color: AppColors.accentLight,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    'PRO',
+                                    style: TextStyle(
+                                      color: AppColors.accentLight,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w800,
+                                      letterSpacing: 0.3,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          const SizedBox(width: 4),
+                          Icon(
+                            Icons.chevron_right_rounded,
+                            size: 20,
+                            color: AppColors.textSecondary,
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
-          ),
-          const SizedBox(height: 24),
+          ],
+          const SizedBox(height: 28),
 
           // 4. ÖĞRENİLEN KELİMELER — Segment Kontrollü Sade Özet
           Column(
@@ -1168,8 +1213,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                         _learnedExpanded
                                             ? l10n.playShowFewerWords
                                             : l10n.playShowAllWords(
-                                                filteredLearnedWords.length
-                                                    .clamp(0, 25),
+                                                filteredLearnedWords.length,
                                               ),
                                         style: TextStyle(
                                           color: AppColors.accentLight,

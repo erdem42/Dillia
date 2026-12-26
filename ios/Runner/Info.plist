@@ -5,7 +5,7 @@
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
-	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<string>tr</string>
 	<key>CFBundleDisplayName</key>
 	<string>Dillia</string>
 	<key>CFBundleExecutable</key>
@@ -26,6 +26,45 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+
+	<!-- İzin açıklamaları (App Store zorunluluğu — eksik olursa ilgili özellik açılışta çöker) -->
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Telaffuz alıştırmalarında ve kendi kelimelerine ses kaydı eklerken mikrofon kullanılır.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Söylediğin İngilizce kelime ve cümlelerin anlaşılırlığını kontrol etmek için konuşma tanıma kullanılır.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Kendi kelimelerine fotoğraf ekleyebilmen için kamera kullanılır. Fotoğraflar yalnızca cihazında saklanır.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Kendi kelimelerine galeriden görsel seçebilmen için fotoğraf arşivine erişilir.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Kelime görsellerini kaydedebilmek için fotoğraf arşivi izni kullanılır.</string>
+	<key>NSUserTrackingUsageDescription</key>
+	<string>Ücretsiz planda sana daha uygun ödüllü reklamlar sunabilmek için izleme izni istenir.</string>
+
+	<!-- Google Mobile Ads (AdMob). Yayından önce xcconfig veya ortam değişkeniyle gerçek kimlik verilir. -->
+	<key>GADApplicationIdentifier</key>
+	<string>ca-app-pub-3940256099942544~1458002511</string>
+	<key>SKAdNetworkItems</key>
+	<array>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>cstr6suwn9.skadnetwork</string>
+		</dict>
+	</array>
+
+	<!-- Google Sign-In geri dönüş şeması (GoogleService-Info.plist eklendiğinde REVERSED_CLIENT_ID ile eşleşir) -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>com.dillia.dillia</string>
+			</array>
+		</dict>
+	</array>
+
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
@@ -53,11 +92,10 @@
 	<string>LaunchScreen</string>
 	<key>UIMainStoryboardFile</key>
 	<string>Main</string>
+	<!-- Telefon düzeni dikey (portrait) kilitlidir -->
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
-		<string>UIInterfaceOrientationLandscapeLeft</string>
-		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
 	<key>UISupportedInterfaceOrientations~ipad</key>
 	<array>

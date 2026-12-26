@@ -308,10 +308,20 @@ void main() {
       ),
     );
 
-    // Ogren -> Dil -> Hesap olustur -> "Bu hesapla kayit var"
+    // Ogren -> Dil -> Seviye -> Gunluk hedef -> Tercihler -> Hatirlatma -> Nasil calisir -> Hesap olustur -> "Bu hesapla kayit var"
     await tester.tap(find.byKey(const Key('onboarding_learn_button')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('onboarding_lang_continue')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('onboarding_level_continue')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('onboarding_goal_continue')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('onboarding_prefs_continue')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('onboarding_remind_skip')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('onboarding_how_next')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('onboarding_google_signup')));
     await tester.pumpAndSettle();

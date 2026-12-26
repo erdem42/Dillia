@@ -34,7 +34,7 @@ AppConfig _loadTestConfig() =>
 
 void main() {
   testWidgets(
-      'alt cubukta 4 sekme (Ana sayfa, Kelime ekle, Listeler, Oyunlar) kayarak gecis ve profil dugmesi calisir',
+      'alt cubukta 4 sekme (Ana sayfa, Kelime ekle, Listeler, Oyunlar) kaymadan aninda gecis ve profil dugmesi calisir',
       (tester) async {
     final contentDb =
         ContentDatabase.readOnlyFile(File('assets/content/content.db'));
@@ -98,29 +98,36 @@ void main() {
     expect(theme.textTheme.bodyMedium?.fontFamily, 'Inter');
     expect(theme.textTheme.bodyMedium?.fontFamilyFallback, isNull);
 
-    PageView shellPager() =>
-        tester.widget<PageView>(find.byKey(const Key('shell_page_view')));
+    IndexedStack shellStack() => tester.widget<IndexedStack>(
+          find.byKey(const Key('shell_indexed_stack')),
+        );
+    expect(find.byType(PageView), findsNothing);
 
-    // Kelime ekle sekmesine kayarak gec (ikon tiklama).
+    // Kelime ekle sekmesine kaymadan aninda gec (tek pump yeterli).
     await tester.tap(find.byKey(const Key('nav_tab_add_word')));
-    await tester.pumpAndSettle();
+    await tester.pump();
     expect(container.read(selectedTabProvider), AppTab.addWord);
-    expect(shellPager().controller?.page?.round(), AppTab.addWord.index);
+    expect(shellStack().index, AppTab.addWord.index);
 
-    // Listeler sekmesine kayarak gec.
+    // Listeler sekmesine kaymadan aninda gec.
     await tester.tap(find.byKey(const Key('nav_tab_lists')));
-    await tester.pumpAndSettle();
+    await tester.pump();
     expect(container.read(selectedTabProvider), AppTab.lists);
-    expect(shellPager().controller?.page?.round(), AppTab.lists.index);
+    expect(shellStack().index, AppTab.lists.index);
 
-    // Parmakla sola kaydirinca Oyunlar sekmesine kayar.
+    // Parmakla sola surukleyince sekme kayarak degismez.
     await tester.drag(
-      find.byKey(const Key('shell_page_view')),
+      find.byKey(const Key('shell_indexed_stack')),
       const Offset(-500, 0),
     );
     await tester.pumpAndSettle();
+    expect(container.read(selectedTabProvider), AppTab.lists);
+
+    // Oyunlar sekmesine alt cubuktan aninda gec.
+    await tester.tap(find.byKey(const Key('nav_tab_play')));
+    await tester.pump();
     expect(container.read(selectedTabProvider), AppTab.play);
-    expect(shellPager().controller?.page?.round(), AppTab.play.index);
+    expect(shellStack().index, AppTab.play.index);
 
     // Kelime ekle sekmesinde metin kutusuna odaklanip Ana sayfaya donulunce
     // ve ardindan baska bir sayfa (Profil) acilip kapatilinca klavye odagi asla geri gelmez.

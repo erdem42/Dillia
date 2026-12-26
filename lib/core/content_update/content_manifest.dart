@@ -10,19 +10,46 @@ class ContentManifest {
     required this.packages,
   });
 
+  static final RegExp _prefixedWordIdPattern = RegExp(r'^([A-Za-z]+)(\d+)$');
+
   final int version;
   final ManifestArtifact contentDb;
   final List<MediaPackageEntry> packages;
 
-  /// Verilen `kelimeId` (`w0001` gibi) hangi medya paketinde yer alıyor?
+  /// Verilen `kelimeId` (`w0001`, `w10000` gibi) hangi medya paketinde yer alıyor?
+  ///
+  /// Aynı harf önekine sahip sayısal kimliklerde (`w0099` vs `w10000`) sözlük
+  /// sırası yerine tam sayı karşılaştırması yapar; böylece 5+ haneli kimliklerde
+  /// yanlış aralık seçilmez (Y11 düzeltmesi).
   MediaPackageEntry? packageForWordId(String kelimeId) {
+    final targetParsed = _parseWordId(kelimeId);
     for (final pkg in packages) {
-      if (kelimeId.compareTo(pkg.fromWordId) >= 0 &&
+      final fromParsed = _parseWordId(pkg.fromWordId);
+      final toParsed = _parseWordId(pkg.toWordId);
+
+      if (targetParsed != null &&
+          fromParsed != null &&
+          toParsed != null &&
+          targetParsed.$1 == fromParsed.$1 &&
+          targetParsed.$1 == toParsed.$1) {
+        if (targetParsed.$2 >= fromParsed.$2 &&
+            targetParsed.$2 <= toParsed.$2) {
+          return pkg;
+        }
+      } else if (kelimeId.compareTo(pkg.fromWordId) >= 0 &&
           kelimeId.compareTo(pkg.toWordId) <= 0) {
         return pkg;
       }
     }
     return null;
+  }
+
+  static (String, int)? _parseWordId(String raw) {
+    final match = _prefixedWordIdPattern.firstMatch(raw.trim());
+    if (match == null) return null;
+    final numPart = int.tryParse(match.group(2)!);
+    if (numPart == null) return null;
+    return (match.group(1)!, numPart);
   }
 
   Map<String, dynamic> toJson() => {

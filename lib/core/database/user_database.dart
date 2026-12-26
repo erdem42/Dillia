@@ -218,10 +218,15 @@ class UserDatabase extends _$UserDatabase {
     ''');
   }
 
+  static const String progressResetAtSettingKey = 'ilerleme_sifirlama_zamani';
+  static const String pendingCloudResetAtSettingKey =
+      'bekleyen_bulut_sifirlama_zamani';
+
   /// Kullanıcının "İlerlemeyi sil" onayıyla tüm öğrenme ilerlemesini, tekrar
   /// olaylarını ve bekleyen eşitleme kuyruğunu tek transaction'da sıfırlar;
   /// kendi kelime listeleri ile tema/ses/dil/seviye ayarlarını korur.
-  Future<void> resetLearningProgress() async {
+  Future<void> resetLearningProgress({int? resetAtMs}) async {
+    final nowMs = resetAtMs ?? DateTime.now().toUtc().millisecondsSinceEpoch;
     await transaction(() async {
       await customStatement(
         'DROP TRIGGER IF EXISTS prevent_tekrar_olaylari_delete;',
@@ -247,11 +252,19 @@ class UserDatabase extends _$UserDatabase {
         WHERE anahtar IN (
           'bilinen_sistem_kelimeleri',
           'aktif_ilk_ogrenme_oturumu',
-          'aktif_tekrar_oturumu'
+          'aktif_tekrar_oturumu',
+          'son_esitleme_olay_sunucu_zamani'
         );
         ''',
         updates: {appSettings},
         updateKind: UpdateKind.delete,
+      );
+      await into(appSettings).insertOnConflictUpdate(
+        AppSettingsCompanion.insert(
+          anahtar: progressResetAtSettingKey,
+          deger: '$nowMs',
+          guncellemeZamani: nowMs,
+        ),
       );
       await _ensureTriggersAndIndexes();
     });

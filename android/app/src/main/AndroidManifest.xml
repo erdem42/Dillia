@@ -1,36 +1,34 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- İzinler paketlerin README'lerinden çıkarıldı (Aralık 2026). -->
-
-    <!-- İnternet: içerik paketi indirme, Firebase, RevenueCat, AdMob,
-         speech_to_text (README: "speech recognition may use remote services") -->
+    <!-- İnternet: içerik paketi indirme, Firebase, RevenueCat, AdMob, speech_to_text -->
     <uses-permission android:name="android.permission.INTERNET"/>
 
     <!-- Mikrofon: speech_to_text (Söyle, cümle telaffuz) ve kendi ses kaydı (bölüm 13) -->
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
-    <!-- record_android README: ses yönlendirme / mikrofon kaydı için -->
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
 
-    <!-- speech_to_text README: Bluetooth kulaklıkla konuşma tanıma için -->
-    <uses-permission android:name="android.permission.BLUETOOTH"/>
-    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN"/>
+    <!-- speech_to_text: Bluetooth kulaklıkla konuşma tanıma için (eski izinler API 30 ile sınırlı) -->
+    <uses-permission
+        android:name="android.permission.BLUETOOTH"
+        android:maxSdkVersion="30"/>
+    <uses-permission
+        android:name="android.permission.BLUETOOTH_ADMIN"
+        android:maxSdkVersion="30"/>
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
 
-    <!-- Bildirim: günlük hatırlatma (Android 13+ çalışma zamanı izni) -->
+    <!-- Bildirim: günlük hatırlatma (Android 13+ çalışma zamanı izni, tam saat alarmı ve yeniden başlatma kaydı) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
-
-    <!-- Kamera ve galeri için izin EKLENMEDİ: image_picker README'sine göre
-         Android'de yapılandırma gerekmez (sistem seçici ve kamera intent'i).
-         CAMERA izni bildirilirse ve verilmezse kamera intent'i hata verir. -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
 
     <application
-        android:label="Dillia"
+        android:label="${appName}"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:allowBackup="false"
+        android:fullBackupContent="false">
 
-        <!-- AdMob uygulama kimliği. google_mobile_ads bu satır olmadan açılışta
-             çöker. Değer build.gradle.kts içinden gelir; şu an Google'ın
-             herkese açık TEST kimliği. Yayından önce gerçek kimlik konur. -->
+        <!-- AdMob uygulama kimliği (build.gradle.kts üzerinden ortam bazlı gelir) -->
         <meta-data
             android:name="com.google.android.gms.ads.APPLICATION_ID"
             android:value="${admobAppId}"/>
@@ -39,15 +37,12 @@
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTop"
+            android:screenOrientation="portrait"
             android:taskAffinity=""
             android:theme="@style/LaunchTheme"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
             android:hardwareAccelerated="true"
             android:windowSoftInputMode="adjustResize">
-            <!-- Specifies an Android theme to apply to this Activity as soon as
-                 the Android process has started. This theme is visible to the user
-                 while the Flutter UI initializes. After that, this theme continues
-                 to determine the Window background behind the Flutter UI. -->
             <meta-data
               android:name="io.flutter.embedding.android.NormalTheme"
               android:resource="@style/NormalTheme"
@@ -57,6 +52,23 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+
+        <receiver
+            android:name=".ReminderAlarmReceiver"
+            android:exported="false"/>
+
+        <receiver
+            android:name=".ReminderBootReceiver"
+            android:enabled="true"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+                <action android:name="android.intent.action.TIMEZONE_CHANGED"/>
+                <action android:name="android.intent.action.TIME_SET"/>
+            </intent-filter>
+        </receiver>
+
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data
@@ -65,16 +77,21 @@
     </application>
 
     <queries>
-        <!-- Flutter metin işleme -->
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
         </intent>
-        <!-- speech_to_text README: targetSdk 30+ için -->
+        <intent>
+            <action android:name="android.intent.action.VIEW"/>
+            <data android:scheme="https"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SENDTO"/>
+            <data android:scheme="mailto"/>
+        </intent>
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>
-        <!-- flutter_tts README: Android 11+ için -->
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>

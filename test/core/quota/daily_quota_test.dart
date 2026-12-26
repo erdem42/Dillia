@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:dillia/core/config/app_config.dart';
+import 'package:dillia/core/config/app_config_provider.dart';
 import 'package:dillia/core/database/database_providers.dart';
 import 'package:dillia/core/database/user_database.dart';
 import 'package:dillia/core/entitlements/entitlements.dart';
@@ -203,6 +204,7 @@ void main() {
     addTearDown(userDb.close);
     final container = ProviderContainer.test(
       overrides: [
+        monetizationEnabledProvider.overrideWithValue(true),
         dbProvider.overrideWithValue(userDb),
       ],
     );

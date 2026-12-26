@@ -65,7 +65,7 @@ void main() {
       expect(Entitlements.premium.seriesPacks, isTrue);
       expect(Entitlements.premium.adsRemoved, isTrue);
 
-      final config = _loadConfig();
+      final config = _loadConfig().copyWith(monetizationEnabled: true);
       final userDb = UserDatabase(NativeDatabase.memory());
       addTearDown(userDb.close);
 
@@ -122,7 +122,7 @@ void main() {
     testWidgets(
         'Kilitli özellikler (photoExtraction, seriesPacks, günlük 5 limit) Paywall ekranına yönlendirir ve Mock açılınca arayüz anında güncellenir',
         (tester) async {
-      final config = _loadConfig();
+      final config = _loadConfig().copyWith(monetizationEnabled: true);
       final contentDb =
           ContentDatabase.readOnlyFile(File('assets/content/content.db'));
       final userDb = UserDatabase(NativeDatabase.memory());
@@ -257,13 +257,17 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(ProfileScreen), findsOneWidget);
 
-      // Kullanıcı adı, e-posta, ID ve Mock Premium anahtarı
+      // Kullanıcı adı, e-posta ve ID görünür; v1 varsayılan modunda (monetizationAktif=false) abonelik ve mock anahtarı gizlidir
       expect(find.byKey(const Key('profile_user_name_text')), findsOneWidget);
       expect(find.byKey(const Key('profile_user_email_text')), findsOneWidget);
       expect(find.textContaining('dev-prof-99'), findsOneWidget);
       expect(
+        find.byKey(const Key('profile_subscription_info_tile')),
+        findsNothing,
+      );
+      expect(
         find.byKey(const Key('profile_mock_premium_switch')),
-        findsOneWidget,
+        findsNothing,
       );
 
       // Sistem ve Bej dolgulu daire temalar seçilebilir

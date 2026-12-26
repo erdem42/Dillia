@@ -1,15 +1,18 @@
 import 'dart:io';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
 
+import '../../core/content_update/content_updater.dart';
 import '../../core/database/content_database.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 
-/// Egzersiz ekranlarında ortak kelime görseli kutusu (emoji, renk, sayı veya
-/// kendi kelimelerinde yerel görsel dosyası).
+/// Egzersiz ekranlarında ortak kelime görseli kutusu (emoji, renk, sayı,
+/// R2'den çıkarılmış sistem görseli veya kendi kelimelerinde yerel görsel dosyası).
 /// Soyut kelimede (`gorsel == null`) veya silinmiş yerel dosyada hiçbir şey çizmez.
-class WordVisualCard extends StatelessWidget {
+class WordVisualCard extends ConsumerWidget {
   const WordVisualCard({
     super.key,
     required this.word,
@@ -20,13 +23,20 @@ class WordVisualCard extends StatelessWidget {
   final double height;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final tip = word.gorselTip;
     final gorsel = word.gorsel;
     if (tip == null || gorsel == null) return const SizedBox.shrink();
 
     if (tip == 'dosya') {
-      final file = File(gorsel);
+      final File? file;
+      if (p.isAbsolute(gorsel)) {
+        file = File(gorsel);
+      } else {
+        file =
+            ref.watch(contentUpdaterProvider)?.resolveVisualFile(gorsel) ??
+                File(gorsel);
+      }
       if (!file.existsSync() || file.lengthSync() == 0) {
         return const SizedBox.shrink();
       }

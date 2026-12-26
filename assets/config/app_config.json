@@ -1,5 +1,7 @@
 {
-  "_aciklama": "Spec'teki sayılar burada durur, koda gömülmez. Bölüm numaraları Master Spec'e göre.",
+  "_aciklama": "Spec'teki sayılar burada durur, koda gömülmez. İlk sürümde monetizationAktif=false ile her şey serbesttir; arka plan kodları sonraki sürümler için korunur.",
+
+  "monetizationAktif": false,
 
   "gunlukYeniKelimeHakki": 5,
   "reklamBonusKelime": 5,

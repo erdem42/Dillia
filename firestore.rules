@@ -1,8 +1,11 @@
 rules_version = '2';
 
-// Dillia Firestore Güvenlik Kuralları (Master Spec bölüm 16, 20, 22)
+// Dillia Firestore Güvenlik Kuralları (Master Spec bölüm 16, 18, 20, 22)
 // - Kullanıcı sadece kendi users/{uid} altını okuyabilir/yazabilir.
-// - Tekrar olayları sadece oluşturulur (güncelleme ve silme yasak).
+// - Tekrar olayları ASLA güncellenemez (update: false).
+// - Tekrar olayları normal kullanımda silinemez; YALNIZCA hesap silinirken
+//   (users/{uid} kök belgesi kaldırıldığında) veya kullanıcı açıkça
+//   "İlerlemeyi sil" sıfırlama modunu açtığında temizlenebilir.
 // - Premium veya rol alanı kesinlikle yoktur.
 // - Sistem içeriğine istemciden yazma yoktur.
 service cloud.firestore {
@@ -18,6 +21,27 @@ service cloud.firestore {
           && !('role' in data)
           && !('admin' in data)
           && !('kullanici_id' in data);
+    }
+
+    function isValidUserRoot(data) {
+      let allowed = [
+        'olusturma_zamani', 'destek_dili',
+        'sifirlama_aktif', 'sifirlama_zamani'
+      ];
+      return data.keys().hasOnly(allowed)
+          && hasNoForbiddenFields(data)
+          && (!('olusturma_zamani' in data) || data.olusturma_zamani is int)
+          && (!('destek_dili' in data) || (data.destek_dili is string && data.destek_dili.size() <= 16))
+          && (!('sifirlama_aktif' in data) || data.sifirlama_aktif is bool)
+          && (!('sifirlama_zamani' in data) || data.sifirlama_zamani is int);
+    }
+
+    // Olay silmeye yalnızca hesap kalıcı olarak silinirken (kök belge yokken)
+    // veya kullanıcının açık "İlerlemeyi sil" işlemi süresince izin verilir.
+    function isAuthorizedEventPurge(uid) {
+      let userPath = /databases/$(database)/documents/users/$(uid);
+      return !exists(userPath)
+          || (get(userPath).data.get('sifirlama_aktif', false) == true);
     }
 
     function isValidEvent(data, olayId) {
@@ -68,15 +92,15 @@ service cloud.firestore {
 
     match /users/{uid} {
       allow read, delete: if isOwner(uid);
-      allow create, update: if isOwner(uid)
-          && request.resource.data.keys().hasOnly(['olusturma_zamani', 'destek_dili'])
-          && hasNoForbiddenFields(request.resource.data);
+      allow create, update: if isOwner(uid) && isValidUserRoot(request.resource.data);
 
-      // Tekrar olayları: SADECE oluşturma. Güncelleme ve silme yasak.
+      // Tekrar olayları: oluşturma serbest, güncelleme kesinlikle yasak,
+      // silme yalnızca hesap silme / açık ilerleme sıfırlama sırasında açık.
       match /olaylar/{olayId} {
         allow read: if isOwner(uid);
         allow create: if isOwner(uid) && isValidEvent(request.resource.data, olayId);
-        allow update, delete: if false;
+        allow update: if false;
+        allow delete: if isOwner(uid) && isAuthorizedEventPurge(uid);
       }
 
       // Kendi kelimeleri (sadece metin; yerel ses/görsel yolları yok)

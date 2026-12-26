@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../database/database_providers.dart';
 import '../error/app_failure.dart';
+import '../error/error_reporter.dart';
 import '../sync/sync_service.dart';
 import 'google_auth_service.dart';
 
@@ -11,6 +12,8 @@ class AccountSessionController {
   AccountSessionController(this._ref);
 
   final Ref _ref;
+
+  ErrorReporter get _reporter => _ref.read(errorReporterProvider);
 
   /// "Öğren" akışındaki Google ile hesap oluşturma:
   /// - `true`: yeni hesap açıldı, yerel ilerleme buluta ve `user_{uid}.db`'ye
@@ -31,7 +34,7 @@ class AccountSessionController {
   /// "Zaten hesabım var" akışı:
   /// - `true`: hesap bulundu, bulut verisi ve varsa yerel veri birleştirildi,
   ///   Firestore onayı alındıktan sonra `user_{uid}.db`'ye geçildi.
-  /// - `false`: kayıt bulunamadı (boş Firebase hesabı silindi).
+  /// - `false`: kayıt bulunamadı (yeni oluşan boş Firebase hesabı temizlendi).
   Future<bool> signInExistingAndLoad() async {
     final auth = _ref.read(googleAuthServiceProvider);
     final found = await auth.signInExistingWithGoogle();
@@ -78,7 +81,9 @@ class AccountSessionController {
         await currentDb.close();
         final localFile = manager.fileForUid(null);
         if (localFile.existsSync()) localFile.deleteSync();
-      } catch (_) {}
+      } catch (e, st) {
+        _reporter.record(e, st);
+      }
     } else {
       // Bellek içi test modu: mevcut DB üzerinde eşitle.
       await sync.syncAccount(uid: uid, db: currentDb);
@@ -88,7 +93,9 @@ class AccountSessionController {
     // RevenueCat'i Firebase uid ile eşle (spec bölüm 22, P15).
     try {
       await _ref.read(premiumServiceProvider).bindFirebaseUser(uid);
-    } catch (_) {}
+    } catch (e, st) {
+      _reporter.record(e, st);
+    }
   }
 
   /// Çıkış yap: önce kuyruk eşitlenir. Eşitlenmemiş olay kalırsa ve
@@ -128,13 +135,17 @@ class AccountSessionController {
 
     await _ref.read(googleAuthServiceProvider).signOut();
     try {
-      await _ref.read(revenueCatGatewayProvider).logOut();
-    } catch (_) {}
+      await _ref.read(premiumServiceProvider).unbindUser();
+    } catch (e, st) {
+      _reporter.record(e, st);
+    }
     _ref.read(activeAccountUidProvider.notifier).setUid(null);
     return SignOutOutcome.signedOut;
   }
 
-  /// Hesabı kalıcı olarak sil (Firestore + Firebase Auth + yerel `user_{uid}.db`).
+  /// Hesabı kalıcı olarak sil (yeniden doğrulama + Firestore + Firebase Auth +
+  /// yerel `user_{uid}.db`). Bulut veya Auth silme başarısız olursa yerel veri
+  /// yarım silinmez, `AppFailure` fırlatılır.
   Future<void> deleteAccount() async {
     final uid = _ref.read(activeAccountUidProvider);
     if (uid == null) return;
@@ -144,42 +155,50 @@ class AccountSessionController {
     final auth = _ref.read(googleAuthServiceProvider);
     final currentDb = _ref.read(userDatabaseProvider);
 
-    if (manager != null) {
-      final dbFile = manager.fileForUid(uid);
-      await sync.deleteAccount(
-        uid: uid,
-        db: currentDb,
-        dbFile: dbFile,
-        deleteFirebaseUser: () async {
-          await auth.currentUser?.delete();
-        },
-      );
-      final freshLocal = await manager.openForUid(null);
-      _ref
-          .read(activeUserDbOverrideProvider.notifier)
-          .switchDatabase(freshLocal.database);
-    } else {
-      await sync.cloud.deleteUserTree(uid);
+    try {
+      if (manager != null) {
+        final dbFile = manager.fileForUid(uid);
+        await sync.deleteAccount(
+          uid: uid,
+          db: currentDb,
+          dbFile: dbFile,
+          prepareAuthDeletion: auth.ensureFreshAuthForDeletion,
+          deleteFirebaseUser: auth.deleteCurrentFirebaseUser,
+        );
+        final freshLocal = await manager.openForUid(null);
+        _ref
+            .read(activeUserDbOverrideProvider.notifier)
+            .switchDatabase(freshLocal.database);
+      } else {
+        await auth.ensureFreshAuthForDeletion();
+        await sync.cloud.deleteUserTree(uid);
+        await auth.deleteCurrentFirebaseUser();
+      }
+    } on AppFailure {
+      rethrow;
+    } catch (e, st) {
+      _reporter.record(e, st);
+      throw AppFailure(AppErrorKind.signInFailed, cause: e, stackTrace: st);
     }
 
     await auth.signOut();
     try {
-      await _ref.read(revenueCatGatewayProvider).logOut();
-    } catch (_) {}
+      await _ref.read(premiumServiceProvider).unbindUser();
+    } catch (e, st) {
+      _reporter.record(e, st);
+    }
     _ref.read(activeAccountUidProvider.notifier).setUid(null);
   }
 
   /// Öğrenilen kelime ilerlemesini ve tekrar geçmişini sıfırlar ("İlerlemeyi sil").
-  /// Kendi eklenen kelime listeleri ve uygulama ayarları korunur.
+  /// Kendi eklenen kelime listeleri, uygulama ayarları ve kullanıcı hesabı korunur.
   Future<void> resetProgress() async {
     final uid = _ref.read(activeAccountUidProvider);
     final currentDb = _ref.read(userDatabaseProvider);
-    await currentDb.resetLearningProgress();
-    if (uid != null) {
-      try {
-        await _ref.read(syncServiceProvider).cloud.deleteUserTree(uid);
-      } catch (_) {}
-    }
+    await _ref.read(syncServiceProvider).resetProgress(
+          db: currentDb,
+          uid: uid,
+        );
   }
 }
 

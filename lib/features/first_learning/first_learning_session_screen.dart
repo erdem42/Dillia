@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/config/app_config_provider.dart';
 import '../../core/database/content_database.dart';
 import '../../core/database/database_providers.dart';
 import '../../core/learning/distractor_picker.dart';
@@ -381,13 +382,37 @@ class _FirstLearningSessionScreenState
         );
 
       case FirstLearningRound.tur3Matching:
-        final groupWords = _progress.groupWordIds
+        final maxPairs = ref.read(appConfigProvider).eslestirmeMaxCift;
+        final groupSet = _progress.groupWordIds.toSet();
+        final matchingWords = _progress.groupWordIds
             .map((id) => _wordMap[id])
             .whereType<ContentWord>()
             .toList();
+
+        // Spec bölüm 3 & 13: Grup 5'ten küçükse eşleştirme daha önce öğrenilmiş
+        // kelimelerle tamamlanır (bu kelimeler yalnızca çift olur, puan vermez).
+        if (matchingWords.length < maxPairs) {
+          final progressMap =
+              ref.read(allWordProgressMapProvider).asData?.value ?? const {};
+          for (final entry in progressMap.entries) {
+            if (matchingWords.length >= maxPairs) break;
+            if (!entry.value.ilkOgrenmeBitti) continue;
+            if (entry.value.kaynak != widget.kaynak.value) continue;
+            if (groupSet.contains(entry.key)) continue;
+            final extraWord = _wordMap[entry.key];
+            if (extraWord != null) {
+              matchingWords.add(extraWord);
+            }
+          }
+        }
+
+        // Spec bölüm 13: Eşleştirmenin sesli hâli sadece kelimelerin hepsinde ses varsa açılır.
+        final allHaveAudio = widget.kaynak == WordSource.sistem ||
+            matchingWords.every((w) => w.sesKelime.isNotEmpty);
+
         return MatchingExercise(
-          words: groupWords,
-          audioEnabled: soundEnabled,
+          words: matchingWords,
+          audioEnabled: soundEnabled && allHaveAudio,
           onCompleted: () => _advance(wasCorrect: true),
         );
 
@@ -647,10 +672,20 @@ Future<void> launchFirstLearningSession({
     for (final id in groupWordIds)
       if (wordMap[id]?.ornekEn != null && wordMap[id]!.ornekEn!.isNotEmpty) id,
   ];
+  // Spec bölüm 13: Kendi kelimelerinde Söyle yalnızca ses eklenmiş kelimelerde çıkar.
+  final speakIds = kaynak == WordSource.kendi
+      ? [
+          for (final id in groupWordIds)
+            if (wordMap[id]?.sesKelime.isNotEmpty ?? false) id,
+        ]
+      : groupWordIds;
   final progress = FirstLearningProgress.start(
     groupWordIds: groupWordIds,
-    speechAvailable: soundEnabled && speechStatus == SpeechStatus.ready,
+    speechAvailable: soundEnabled &&
+        speechStatus == SpeechStatus.ready &&
+        speakIds.isNotEmpty,
     exampleWordIds: exampleIds,
+    speakWordIds: speakIds,
     kaynak: kaynak,
     includeFlashcards: includeFlashcards,
   );

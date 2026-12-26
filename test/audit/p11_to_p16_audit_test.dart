@@ -1277,7 +1277,8 @@ void main() {
           'match /olaylar/{olayId} {\n'
           '        allow read: if isOwner(uid);\n'
           '        allow create: if isOwner(uid) && isValidEvent(request.resource.data, olayId);\n'
-          '        allow update, delete: if false;',
+          '        allow update: if false;\n'
+          '        allow delete: if isOwner(uid) && isAuthorizedEventPurge(uid);',
         ),
       );
       expect(rulesText, contains("!('premium' in data)"));

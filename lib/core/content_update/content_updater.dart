@@ -1,12 +1,18 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
+import 'package:sqlite3/sqlite3.dart' as sqlite;
 
+import '../config/app_environment.dart';
 import '../database/database_providers.dart';
 import 'content_manifest.dart';
+import 'zip_extractor.dart';
 
 /// Uzak R2 indirme soyutlaması (gerçek HTTP veya test sahtesi).
 abstract interface class ContentRemoteClient {
@@ -14,48 +20,71 @@ abstract interface class ContentRemoteClient {
   Future<Uint8List> downloadArtifact(String fileName);
 }
 
-/// R2 adresi henüz yapılandırılmamışken çevrimdışı davranan istemci.
+/// R2 adresi henüz yapılandırılmamışken çevrimdışı davranan, UTF-8 ve
+/// zaman aşımı korumalı HTTP istemcisi.
 class HttpContentRemoteClient implements ContentRemoteClient {
-  HttpContentRemoteClient({this.baseUrl});
+  HttpContentRemoteClient({
+    this.baseUrl,
+    this.connectionTimeout = const Duration(seconds: 15),
+    this.transferTimeout = const Duration(seconds: 45),
+  });
+
+  static const int maxManifestBytes = 5 * 1024 * 1024; // 5 MB
+  static const int maxArtifactBytes = 120 * 1024 * 1024; // 120 MB
 
   final String? baseUrl;
+  final Duration connectionTimeout;
+  final Duration transferTimeout;
 
-  @override
-  Future<String> fetchManifestJson() async {
-    final base = baseUrl;
+  String _normalizedBase() {
+    final base = baseUrl?.trim();
     if (base == null || base.isEmpty) {
       throw const SocketException('R2 adresi tanımlı değil');
     }
-    final client = HttpClient();
-    try {
-      final req = await client.getUrl(Uri.parse('$base/manifest.json'));
-      final res = await req.close();
-      if (res.statusCode != 200) {
-        throw HttpException('Manifest HTTP ${res.statusCode}');
-      }
-      final bytes = await consolidateHttpClientResponseBytes(res);
-      return String.fromCharCodes(bytes);
-    } finally {
-      client.close();
-    }
+    return base.endsWith('/') ? base.substring(0, base.length - 1) : base;
+  }
+
+  @override
+  Future<String> fetchManifestJson() async {
+    final bytes = await _getBytes(
+      '${_normalizedBase()}/manifest.json',
+      maxBytes: maxManifestBytes,
+    );
+    return utf8.decode(bytes);
   }
 
   @override
   Future<Uint8List> downloadArtifact(String fileName) async {
-    final base = baseUrl;
-    if (base == null || base.isEmpty) {
-      throw const SocketException('R2 adresi tanımlı değil');
+    if (fileName.contains('..') || fileName.startsWith('/')) {
+      throw ArgumentError.value(fileName, 'fileName', 'Geçersiz paket dosya adı');
     }
-    final client = HttpClient();
+    return _getBytes(
+      '${_normalizedBase()}/$fileName',
+      maxBytes: maxArtifactBytes,
+    );
+  }
+
+  Future<Uint8List> _getBytes(String url, {required int maxBytes}) async {
+    final client = HttpClient()..connectionTimeout = connectionTimeout;
     try {
-      final req = await client.getUrl(Uri.parse('$base/$fileName'));
-      final res = await req.close();
+      final req = await client.getUrl(Uri.parse(url)).timeout(connectionTimeout);
+      final res = await req.close().timeout(connectionTimeout);
       if (res.statusCode != 200) {
-        throw HttpException('Paket HTTP ${res.statusCode}');
+        throw HttpException('HTTP ${res.statusCode}: $url');
       }
-      return await consolidateHttpClientResponseBytes(res);
+      if (res.contentLength > maxBytes) {
+        throw HttpException('İçerik boyutu sınırı aşıldı: ${res.contentLength}');
+      }
+      final builder = BytesBuilder(copy: false);
+      await for (final chunk in res.timeout(transferTimeout)) {
+        if (builder.length + chunk.length > maxBytes) {
+          throw const HttpException('İndirilen veri boyut sınırını aştı');
+        }
+        builder.add(chunk);
+      }
+      return builder.takeBytes();
     } finally {
-      client.close();
+      client.close(force: true);
     }
   }
 }
@@ -68,12 +97,13 @@ enum ContentUpdateStatus {
   networkFailed,
 }
 
-/// Atomik içerik güncelleyici (spec bölüm 18, 23, P16).
+/// Atomik içerik güncelleyici ve medya çözümleyici (spec bölüm 18, 23, P16).
 ///
 /// - İndirmeler geçici klasöre yapılır, boyut ve SHA-256 doğrulanır.
+/// - ZIP arşivleri (`ses/*`, `gorsel/*`) güvenli `ZipExtractor` ile
+///   `v{version}/media/` klasörüne çıkarılır.
 /// - Aktif sürüm geçişi atomiktir: tüm zorunlu dosyalar doğrulanınca
-///   `aktif_surum` tek yazımla yeni sürüme çevrilir.
-/// - Bozuk manifest veya bozuk SHA-256 mevcut sürümü hiç etkilemez.
+///   `aktif_surum.txt` tek yazımla yeni sürüme çevrilir.
 /// - `user.db`'ye kesinlikle dokunmaz.
 class ContentUpdater {
   ContentUpdater({
@@ -92,11 +122,32 @@ class ContentUpdater {
     return int.tryParse(f.readAsStringSync().trim());
   }
 
+  /// Aktif R2 sürümünün sağlıklı `content.db` dosyasını döner; yoksa veya
+  /// bozuksa `null` döner (uygulama gömülü `content.db`'ye düşer).
   File? getActiveContentDbFile() {
     final v = getActiveVersion();
     if (v == null) return null;
     final f = File(p.join(contentRootDir.path, 'v$v', 'content.db'));
-    return f.existsSync() ? f : null;
+    if (!f.existsSync() || !isHealthyContentDb(f)) return null;
+    return f;
+  }
+
+  static bool isHealthyContentDb(File file) {
+    if (!file.existsSync() || file.lengthSync() == 0) return false;
+    sqlite.Database? raw;
+    try {
+      raw = sqlite.sqlite3.open(file.path, mode: sqlite.OpenMode.readOnly);
+      final check = raw.select('PRAGMA quick_check;');
+      if (check.isEmpty || check.first.columnAt(0) != 'ok') return false;
+      final tables = raw.select(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'words';",
+      );
+      return tables.isNotEmpty;
+    } catch (_) {
+      return false;
+    } finally {
+      raw?.close();
+    }
   }
 
   ContentManifest? getActiveManifest() {
@@ -109,6 +160,56 @@ class ContentUpdater {
     } catch (_) {
       return null;
     }
+  }
+
+  /// Sistem kelimesinin ses dosyasını (`coffee.mp3`) veya kendi kelimesinin
+  /// tam dosya yolunu çözümler.
+  File? resolveAudioFile(String? pathOrName) {
+    if (pathOrName == null || pathOrName.trim().isEmpty) return null;
+    final trimmed = pathOrName.trim();
+    if (p.isAbsolute(trimmed)) {
+      final f = File(trimmed);
+      return (f.existsSync() && f.lengthSync() > 0) ? f : null;
+    }
+
+    final safeName = p.basename(trimmed);
+    if (safeName != trimmed || safeName.contains('..')) return null;
+
+    final v = getActiveVersion();
+    if (v != null) {
+      final extracted = File(
+        p.join(contentRootDir.path, 'v$v', 'media', 'ses', safeName),
+      );
+      if (extracted.existsSync() && extracted.lengthSync() > 0) {
+        return extracted;
+      }
+    }
+    return null;
+  }
+
+  /// Sistem kelimesinin `dosya` tipli görselini (`coffee.webp`) veya kendi
+  /// kelimesinin tam görsel yolunu çözümler.
+  File? resolveVisualFile(String? pathOrName) {
+    if (pathOrName == null || pathOrName.trim().isEmpty) return null;
+    final trimmed = pathOrName.trim();
+    if (p.isAbsolute(trimmed)) {
+      final f = File(trimmed);
+      return (f.existsSync() && f.lengthSync() > 0) ? f : null;
+    }
+
+    final safeName = p.basename(trimmed);
+    if (safeName != trimmed || safeName.contains('..')) return null;
+
+    final v = getActiveVersion();
+    if (v != null) {
+      final extracted = File(
+        p.join(contentRootDir.path, 'v$v', 'media', 'gorsel', safeName),
+      );
+      if (extracted.existsSync() && extracted.lengthSync() > 0) {
+        return extracted;
+      }
+    }
+    return null;
   }
 
   /// Verilen kelimenin medya paketi cihazda inmiş mi?
@@ -139,7 +240,7 @@ class ContentUpdater {
   }
 
   /// Eksik veya bozuk medya tespit edildiğinde veya kullanıcı Öğren dediğinde
-  /// ilgili paketi tek başına indirip SHA-256 doğrulamasıyla kaydeder (P16).
+  /// ilgili paketi tek başına indirip SHA-256 doğrulamasıyla kaydeder ve açar (P16).
   Future<bool> ensureWordPackageDownloaded(
     String wordId, {
     bool forceRedownload = false,
@@ -158,8 +259,7 @@ class ContentUpdater {
     return _downloadSinglePackage(version: version, pkg: pkg);
   }
 
-  /// Ayarlardaki "Tüm içeriği indir" seçeneği ve arka plan Wi-Fi indirmesi:
-  /// aktif sürümün eksik tüm medya paketlerini sırayla indirip doğrular (P16).
+  /// Aktif sürümün eksik tüm medya paketlerini sırayla indirip doğrular ve açar (P16).
   Future<bool> downloadAllRemainingPackages() async {
     var version = getActiveVersion();
     var manifest = getActiveManifest();
@@ -190,9 +290,10 @@ class ContentUpdater {
       final bytes = await remote.downloadArtifact(pkg.name);
       if (!_verify(bytes, pkg.size, pkg.sha256)) return false;
 
-      final pkgDir = Directory(
-        p.join(contentRootDir.path, 'v$version', 'packages'),
-      );
+      final versionDir = Directory(p.join(contentRootDir.path, 'v$version'));
+      _extractPackageIfZip(bytes, Directory(p.join(versionDir.path, 'media')));
+
+      final pkgDir = Directory(p.join(versionDir.path, 'packages'));
       if (!pkgDir.existsSync()) pkgDir.createSync(recursive: true);
 
       final tmp = File(p.join(pkgDir.path, '${pkg.id}.zip.tmp'));
@@ -207,7 +308,7 @@ class ContentUpdater {
   }
 
   /// Manifesti indirir, `content.db` ve ilk `initialPackageCount` paketi
-  /// doğrulayarak atomik olarak yeni sürüme geçer.
+  /// doğrulayıp ZIP'leri açarak atomik olarak yeni sürüme geçer.
   Future<ContentUpdateStatus> checkAndUpdate({
     int initialPackageCount = 1,
     @visibleForTesting void Function()? onBeforeSwitchActiveVersion,
@@ -242,27 +343,42 @@ class ContentUpdater {
     stagingDir.createSync(recursive: true);
 
     try {
-      // 1. content.db indir ve boyut + sha256 doğrula.
+      // 1. content.db indir, boyut + sha256 + SQLite sağlığını doğrula.
       final dbBytes = await remote.downloadArtifact(manifest.contentDb.name);
       if (!_verify(
         dbBytes,
         manifest.contentDb.size,
         manifest.contentDb.sha256,
       )) {
+        if (stagingDir.existsSync()) stagingDir.deleteSync(recursive: true);
         return ContentUpdateStatus.verificationFailed;
       }
       final stagedDb = File(p.join(stagingDir.path, 'content.db'));
       await stagedDb.writeAsBytes(dbBytes, flush: true);
+      if (!isHealthyContentDb(stagedDb)) {
+        if (stagingDir.existsSync()) stagingDir.deleteSync(recursive: true);
+        return ContentUpdateStatus.verificationFailed;
+      }
       await File(p.join(stagingDir.path, 'manifest.json'))
           .writeAsString(manifestRaw, flush: true);
 
-      // 2. İlk paket(ler)i indir ve doğrula (bölüm 23).
+      // 2. İlk paket(ler)i indir, doğrula ve gerçek ZIP ise media/ içine aç.
       final pkgDir = Directory(p.join(stagingDir.path, 'packages'))
         ..createSync(recursive: true);
+      final mediaDir = Directory(p.join(stagingDir.path, 'media'))
+        ..createSync(recursive: true);
+
       final toDownload = manifest.packages.take(initialPackageCount);
       for (final pkg in toDownload) {
         final bytes = await remote.downloadArtifact(pkg.name);
         if (!_verify(bytes, pkg.size, pkg.sha256)) {
+          if (stagingDir.existsSync()) stagingDir.deleteSync(recursive: true);
+          return ContentUpdateStatus.verificationFailed;
+        }
+        try {
+          _extractPackageIfZip(bytes, mediaDir);
+        } on ZipFormatException {
+          if (stagingDir.existsSync()) stagingDir.deleteSync(recursive: true);
           return ContentUpdateStatus.verificationFailed;
         }
         await File(p.join(pkgDir.path, '${pkg.id}.zip'))
@@ -292,6 +408,12 @@ class ContentUpdater {
     }
   }
 
+  static void _extractPackageIfZip(Uint8List bytes, Directory mediaDir) {
+    if (ZipExtractor.isZipBytes(bytes)) {
+      ZipExtractor.extractToDirectory(bytes, mediaDir);
+    }
+  }
+
   /// Yeni sürüm bir açılış boyunca sorunsuz çalıştıktan sonra eski sürümleri
   /// temizler (geri dönüş payı — spec bölüm 18).
   void cleanupOldVersions() {
@@ -301,7 +423,9 @@ class ContentUpdater {
       if (entity is Directory) {
         final name = p.basename(entity.path);
         if (name.startsWith('v') && name != 'v$active') {
-          entity.deleteSync(recursive: true);
+          try {
+            entity.deleteSync(recursive: true);
+          } catch (_) {}
         }
       }
     }
@@ -316,7 +440,7 @@ class ContentUpdater {
 
 final contentRemoteClientProvider = Provider<ContentRemoteClient>(
   (ref) => HttpContentRemoteClient(
-    baseUrl: const String.fromEnvironment('DILLIA_R2_BASE_URL'),
+    baseUrl: ref.watch(appEnvironmentProvider).r2BaseUrl,
   ),
 );
 

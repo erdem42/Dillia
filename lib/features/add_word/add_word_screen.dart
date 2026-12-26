@@ -374,6 +374,7 @@ class _AddWordScreenState extends ConsumerState<AddWordScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final config = ref.watch(appConfigProvider);
+    final monetizationEnabled = ref.watch(monetizationEnabledProvider);
     final entitlements = ref.watch(entitlementsProvider);
     final lists = ref.watch(userListSummariesProvider).asData?.value ?? const [];
     final preselectedId = ref.watch(preselectedAddWordListIdProvider);
@@ -554,36 +555,37 @@ class _AddWordScreenState extends ConsumerState<AddWordScreen> {
                           ],
                         ),
                       ),
-                      OutlinedButton.icon(
-                        key: const Key('add_word_photo_extraction_button'),
-                        onPressed: _handlePhotoExtractionTap,
-                        style: OutlinedButton.styleFrom(
-                          overlayColor: Colors.transparent,
-                          splashFactory: NoSplash.splashFactory,
-                          foregroundColor: entitlements.photoExtraction
-                              ? AppColors.accentLight
-                              : AppColors.textSecondary,
-                          side: BorderSide(
-                            color: entitlements.photoExtraction
-                                ? AppColors.accent
-                                : AppColors.divider,
+                      if (monetizationEnabled)
+                        OutlinedButton.icon(
+                          key: const Key('add_word_photo_extraction_button'),
+                          onPressed: _handlePhotoExtractionTap,
+                          style: OutlinedButton.styleFrom(
+                            overlayColor: Colors.transparent,
+                            splashFactory: NoSplash.splashFactory,
+                            foregroundColor: entitlements.photoExtraction
+                                ? AppColors.accentLight
+                                : AppColors.textSecondary,
+                            side: BorderSide(
+                              color: entitlements.photoExtraction
+                                  ? AppColors.accent
+                                  : AppColors.divider,
+                            ),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 10,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
                           ),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 10,
+                          icon: Icon(
+                            entitlements.photoExtraction
+                                ? Icons.document_scanner_outlined
+                                : Icons.lock_outline_rounded,
+                            size: 18,
                           ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
+                          label: Text(l10n.photoExtractionButton),
                         ),
-                        icon: Icon(
-                          entitlements.photoExtraction
-                              ? Icons.document_scanner_outlined
-                              : Icons.lock_outline_rounded,
-                          size: 18,
-                        ),
-                        label: Text(l10n.photoExtractionButton),
-                      ),
                     ],
                   ),
 

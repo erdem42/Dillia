@@ -679,5 +679,71 @@
   "gameContinueButton": "Devam et",
   "gameFinishButton": "Bitir",
 
-  "exampleSwipeHint": "Örnekler arasında sağa veya sola kaydır"
+  "exampleSwipeHint": "Örnekler arasında sağa veya sola kaydır",
+
+  "legalSectionTitle": "Yasal ve Gizlilik",
+  "legalPrivacyPolicyTitle": "Gizlilik Politikası",
+  "legalTermsOfUseTitle": "Kullanım Koşulları",
+  "legalKvkkTitle": "KVKK Aydınlatma Metni",
+  "legalOpenWebVersion": "Web sayfasında aç",
+  "subscriptionAutoRenewNote": "Abonelik, dönem bitiminden en az 24 saat önce iptal edilmediği sürece seçilen plan üzerinden otomatik yenilenir. Mağaza hesap ayarlarından istediğin zaman iptal edebilirsin.",
+  "paywallSubscribeButton": "Premium'a Geç",
+  "paywallPriceUnavailableNote": "Mağaza bağlantısı kurulamadı. Lütfen daha sonra tekrar dene.",
+  "errorAccountDeleteFailed": "Hesap silinemedi. İnternet bağlantını kontrol edip tekrar dene.",
+  "errorResetProgressFailed": "İlerleme sıfırlanamadı. Tekrar dene.",
+  "reminderNotificationTitle": "Dillia",
+  "reminderNotificationBody": "Bugünkü kelimelerin ve tekrarların seni bekliyor.",
+  "profileReminderToggleLabel": "Günlük hatırlatma bildirimi",
+  "accountActionInProgress": "İşlem yapılıyor...",
+  "onboardingUnlimitedInfo": "Kendi hızında, sınırsız öğren.\nİnternetsiz, telefonunda.",
+  "reminderPermissionDeniedBanner": "Bildirim izni kapalı. Hatırlatmaların gelmesi için uygulama ayarlarından bildirimlere izin ver.",
+  "reminderScheduledNotice": "Günlük hatırlatma {time} için kuruldu.",
+  "@reminderScheduledNotice": {
+    "placeholders": {
+      "time": { "type": "String" }
+    }
+  },
+  "reminderTestButton": "Bildirimi test et",
+  "reminderTestSentNotice": "Test bildirimi gönderildi.",
+  "supportDilliaFreeBody": "Dillia'yı beğendiysen mağazada değerlendirerek veya arkadaşlarınla paylaşarak bize destek olabilirsin.",
+
+  "onboardingStepCounter": "Adım {current} / {total}",
+  "@onboardingStepCounter": {
+    "placeholders": {
+      "current": { "type": "int" },
+      "total": { "type": "int" }
+    }
+  },
+  "onboardingLevelTitle": "İngilizce seviyen nedir?",
+  "onboardingLevelBody": "Kelime önerilerini seviyene uygun hazırlayalım. İstediğin zaman ayarlardan değiştirebilirsin.",
+  "onboardingLevelA1Title": "A1 · Başlangıç",
+  "onboardingLevelA1Desc": "Temel günlük kelimelerle sıfırdan veya en baştan başla.",
+  "onboardingLevelA2Title": "A2 · Temel",
+  "onboardingLevelA2Desc": "Basit ifadeleri biliyorum, günlük kelime haznemi büyütmek istiyorum.",
+  "onboardingLevelB1Title": "B1 · Orta",
+  "onboardingLevelB1Desc": "Günlük konuşmaları anlıyorum, daha akıcı ifade kurmak istiyorum.",
+  "onboardingLevelB2Title": "B2 · İyi (Üst Orta)",
+  "onboardingLevelB2Desc": "İleri düzey, akademik ve iş hayatı kelimelerinde ustalaşmak istiyorum.",
+  "onboardingLevelAllTitle": "Tümü · Karışık",
+  "onboardingLevelAllDesc": "Seviye sınırı olmadan tüm kelimeleri sırayla gör.",
+  "onboardingGoalTitle": "Günlük hedefin kaç kelime?",
+  "onboardingGoalBody": "Düzenli bir tempo belirle. Seçimin ayarlara kaydedilir ve istediğin an güncellenebilir.",
+  "onboardingGoalPreset5Title": "5 kelime / gün",
+  "onboardingGoalPreset5Desc": "Hafif tempo · Günde ~3 dk",
+  "onboardingGoalPreset10Title": "10 kelime / gün",
+  "onboardingGoalPreset10Desc": "Düzenli tempo · Günde ~5 dk",
+  "onboardingGoalPreset15Title": "15 kelime / gün",
+  "onboardingGoalPreset15Desc": "Kararlı tempo · Günde ~8 dk",
+  "onboardingGoalPreset20Title": "20 kelime / gün",
+  "onboardingGoalPreset20Desc": "Yoğun tempo · Günde ~10 dk",
+  "onboardingGoalPreset30Title": "30 kelime / gün",
+  "onboardingGoalPreset30Desc": "Hızlı ilerleme · Günde ~15 dk",
+  "onboardingGoalRecommendedBadge": "Önerilen",
+  "onboardingGoalCustomLabel": "Özel günlük kelime sayısı",
+  "onboardingPrefsTitle": "Çalışma tercihlerin",
+  "onboardingPrefsBody": "Oturum kelime sayısını, ses ve görünüm tercihlerini kendine göre belirle.",
+  "onboardingPrefsSoundSubtitle": "Telaffuz seslendirmesi ve geri bildirim sesleri",
+  "onboardingPrefsSavedHint": "Seçtiğin tüm bilgiler Profil ve Ayarlar bölümüne kaydedilir.",
+  "onboardingStartWithoutAccount": "Şimdi değil, hemen başla",
+  "profileRerunOnboardingTitle": "Başlangıç tercihleri (Onboarding)"
 }

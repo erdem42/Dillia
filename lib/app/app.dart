@@ -7,16 +7,26 @@ import '../core/error/app_error_boundary.dart';
 import '../core/navigation/navigation_providers.dart';
 import '../core/theme/app_colors.dart';
 import '../core/theme/app_theme.dart';
+import '../core/widgets/dillia_logo.dart';
 import '../features/onboarding/onboarding_flow_screen.dart';
 import '../features/shell/app_shell.dart';
+import '../features/splash/splash_screen.dart';
 import '../l10n/app_localizations.dart';
 
-class DilliaApp extends ConsumerWidget {
+class DilliaApp extends ConsumerStatefulWidget {
   const DilliaApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<DilliaApp> createState() => _DilliaAppState();
+}
+
+class _DilliaAppState extends ConsumerState<DilliaApp> {
+  bool _splashCompleted = false;
+
+  @override
+  Widget build(BuildContext context) {
     final requireGate = ref.watch(requireOnboardingGateProvider);
+    final showSplash = ref.watch(showSplashOnLaunchProvider);
     final preset =
         ref.watch(themePresetProvider).asData?.value ?? AppThemePreset.koyu;
     final platformBrightness = MediaQuery.platformBrightnessOf(context);
@@ -31,6 +41,21 @@ class DilliaApp extends ConsumerWidget {
     final themeMode = preset == AppThemePreset.sistem
         ? ThemeMode.system
         : (preset.isDark ? ThemeMode.dark : ThemeMode.light);
+
+    final Widget activeHome;
+    if (showSplash && !_splashCompleted) {
+      activeHome = SplashScreen(
+        onFinished: () {
+          if (mounted) {
+            setState(() => _splashCompleted = true);
+          }
+        },
+      );
+    } else if (requireGate) {
+      activeHome = const _OnboardingGate();
+    } else {
+      activeHome = const AppShell();
+    }
 
     return MaterialApp(
       onGenerateTitle: (context) => AppLocalizations.of(context).appTitle,
@@ -50,7 +75,10 @@ class DilliaApp extends ConsumerWidget {
         key: ValueKey<String>('${preset.id}_${platformBrightness.name}'),
         child: AppErrorBoundary(child: child ?? const SizedBox.shrink()),
       ),
-      home: requireGate ? const _OnboardingGate() : const AppShell(),
+      home: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 320),
+        child: activeHome,
+      ),
     );
   }
 }
@@ -60,16 +88,16 @@ class _OnboardingGate extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final uid = ref.watch(activeAccountUidProvider);
-    if (uid != null) {
-      return const AppShell();
-    }
-
     final onboardingDoneAsync = ref.watch(onboardingCompletedProvider);
     return onboardingDoneAsync.when(
-      loading: () => Scaffold(
-        backgroundColor: AppColors.background,
-        body: const Center(child: CircularProgressIndicator()),
+      loading: () => const Scaffold(
+        backgroundColor: DilliaBrandColors.splashBackground,
+        body: Center(
+          child: DilliaBrandLogo(
+            iconSize: 72,
+            textColor: Colors.white,
+          ),
+        ),
       ),
       error: (_, _) => const AppShell(),
       data: (done) {

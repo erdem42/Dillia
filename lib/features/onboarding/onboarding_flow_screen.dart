@@ -1,15 +1,27 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/config/app_config.dart';
 import '../../core/config/app_config_provider.dart';
 import '../../core/database/database_providers.dart';
+import '../../core/notifications/reminder_notification_service.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/digital_time_picker_sheet.dart';
 import '../../l10n/app_localizations.dart';
+import '../profile/profile_widgets.dart';
 
 enum OnboardingEntryMode { welcome, createAccount, signIn }
 
-/// Başlangıç (onboarding) akışı (spec bölüm 22, çizim: sayfa 22, 23, 24, 28, 33, 37–40, 44).
+/// Başlangıç (onboarding) akışı:
+/// - Marka karşılama ekranı (Dillia logo + isim)
+/// - 1/5 Dil seçimi (`uygulama_dili`)
+/// - 2/5 İngilizce dil seviyesi (`tercih_seviye`: A1, A2, B1, B2 veya Tümü)
+/// - 3/5 Günlük kelime sayısı hedefi (`gunluk_kelime_hedefi`: 5–50)
+/// - 4/5 Çalışma tercihleri (`tercih_yeni_kelime_sayisi`, `tercih_tekrar_kelime_sayisi`, `ses_acik`, `tema_secimi`)
+/// - 5/5 Günlük hatırlatma (`hatirlatma_acik`, `hatirlatma_saati`)
+/// - Nasıl çalışır özeti & İsteğe bağlı Google hesap yedekleme
+/// Tüm seçimler `SettingsRepository` üzerinden `app_settings` tablosuna kaydedilir
+/// ve Profil ve Ayarlar ekranında anında görünür.
 class OnboardingFlowScreen extends ConsumerStatefulWidget {
   const OnboardingFlowScreen({
     super.key,
@@ -18,6 +30,7 @@ class OnboardingFlowScreen extends ConsumerStatefulWidget {
     this.onGoogleSignIn,
     this.initialMode = OnboardingEntryMode.welcome,
     this.skipPostAuthOnboarding = false,
+    this.skipAccountStep = false,
   });
 
   final VoidCallback onComplete;
@@ -33,6 +46,9 @@ class OnboardingFlowScreen extends ConsumerStatefulWidget {
   /// Profil veya Yedekle kartından açıldığında hesap açılınca doğrudan döner.
   final bool skipPostAuthOnboarding;
 
+  /// Ayarlardan tekrar açıldığında veya zaten giriş yapılmışsa hesap adımını atlar.
+  final bool skipAccountStep;
+
   @override
   ConsumerState<OnboardingFlowScreen> createState() =>
       _OnboardingFlowScreenState();
@@ -41,20 +57,52 @@ class OnboardingFlowScreen extends ConsumerStatefulWidget {
 enum _Step {
   welcome,
   language,
+  level,
+  dailyGoal,
+  preferences,
+  reminder,
+  howItWorks,
   createAccount,
   accountExists,
   signIn,
   accountNotFound,
   offlineAccount,
   loadingProgress,
-  howItWorks,
-  reminder,
 }
 
 class _OnboardingFlowScreenState extends ConsumerState<OnboardingFlowScreen> {
+  static const int _totalSetupSteps = 5;
+
   late _Step _step;
   _Step _returnAfterOffline = _Step.createAccount;
+
+  // Kullanıcı onboarding seçimleri (Ayarlar'a kaydedilir)
+  String _selectedLanguage = 'tr';
+  String? _selectedLevel = 'A1';
+  int _dailyWordGoal = 10;
+  int _preferredNewWords = 5;
+  int _preferredReviewWords = 10;
+  bool _customSessionCountsTouched = false;
+  bool _soundEnabled = true;
+  AppThemePreset _themePreset = AppThemePreset.koyu;
+  bool _reminderEnabled = false;
   String _reminderHour = '20:00';
+
+  int get _minNewWords {
+    try {
+      return ref.read(appConfigProvider).kelimeSecimMin;
+    } catch (_) {
+      return 2;
+    }
+  }
+
+  int get _maxNewWords {
+    try {
+      return ref.read(appConfigProvider).kelimeSecimMax;
+    } catch (_) {
+      return 10;
+    }
+  }
 
   @override
   void initState() {
@@ -64,15 +112,110 @@ class _OnboardingFlowScreenState extends ConsumerState<OnboardingFlowScreen> {
       OnboardingEntryMode.createAccount => _Step.createAccount,
       OnboardingEntryMode.signIn => _Step.signIn,
     };
+    _themePreset = AppColors.currentPreset;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _loadInitialSettingsIfAvailable();
+    });
   }
 
-  Future<void> _finishFlow({required bool enableReminder}) async {
+  Future<void> _loadInitialSettingsIfAvailable() async {
     try {
       final settings = ref.read(settingsRepositoryProvider);
-      if (enableReminder) {
-        await settings.setReminderEnabled(true);
-        await settings.setReminderHour(_reminderHour);
+      final lang = await settings.getAppLanguage();
+      final existingLevelRaw =
+          await settings.getString('tercih_seviye');
+      final goal = await settings.getDailyWordGoal();
+      final newWords = await settings.getPreferredNewWordsCount();
+      final reviewWords = await settings.getPreferredReviewWordsCount();
+      final sound = await settings.isSoundEnabled();
+      final preset = await settings.getThemePreset();
+      final remEnabled = await settings.isReminderEnabled();
+      final remHour = await settings.getReminderHour();
+      if (!mounted) return;
+      setState(() {
+        _selectedLanguage = lang;
+        if (existingLevelRaw != null) {
+          _selectedLevel =
+              existingLevelRaw.trim().isEmpty ? null : existingLevelRaw.trim();
+        }
+        _dailyWordGoal = goal;
+        _preferredNewWords = newWords;
+        _preferredReviewWords = reviewWords;
+        _soundEnabled = sound;
+        _themePreset = preset;
+        _reminderEnabled = remEnabled;
+        _reminderHour = remHour;
+      });
+    } catch (_) {
+      // Yalıtılmış widget testlerinde veritabanı override edilmemiş olabilir.
+    }
+  }
+
+  List<String> _watchAvailableLevels() {
+    try {
+      return ref.watch(_onboardingLevelsProvider).asData?.value ??
+          const ['A1', 'A2', 'B1', 'B2'];
+    } catch (_) {
+      return const ['A1', 'A2', 'B1', 'B2'];
+    }
+  }
+
+  void _updateDailyGoal(int newGoal) {
+    final clamped = newGoal.clamp(5, 50);
+    setState(() {
+      _dailyWordGoal = clamped;
+      if (!_customSessionCountsTouched) {
+        _preferredNewWords = (clamped ~/ 2).clamp(_minNewWords, _maxNewWords);
+        if (clamped == 5) {
+          _preferredNewWords = 5.clamp(_minNewWords, _maxNewWords);
+        }
+        _preferredReviewWords = clamped.clamp(5, 50);
       }
+    });
+  }
+
+  Future<void> _persistSelectedPreferences({bool? reminderOverride}) async {
+    if (widget.skipPostAuthOnboarding) return;
+    final effectiveReminder = reminderOverride ?? _reminderEnabled;
+    _reminderEnabled = effectiveReminder;
+    try {
+      final settings = ref.read(settingsRepositoryProvider);
+      await settings.setAppLanguage(_selectedLanguage);
+      await settings.setPreferredLevel(_selectedLevel);
+      await settings.setDailyWordGoal(_dailyWordGoal);
+      await settings.setPreferredNewWordsCount(_preferredNewWords);
+      await settings.setPreferredReviewWordsCount(_preferredReviewWords);
+      await settings.setSoundEnabled(_soundEnabled);
+      await settings.setThemePreset(_themePreset);
+      await settings.setReminderHour(_reminderHour);
+      await settings.setReminderEnabled(effectiveReminder);
+    } catch (_) {
+      // Widget testlerinde veritabanı override edilmemiş olabilir.
+    }
+  }
+
+  Future<void> _applyReminderSchedule(bool enableReminder) async {
+    _reminderEnabled = enableReminder;
+    try {
+      final settings = ref.read(settingsRepositoryProvider);
+      await settings.setReminderHour(_reminderHour);
+      await settings.setReminderEnabled(enableReminder);
+      await ref.read(reminderNotificationServiceProvider).syncWithSettings(
+            settings,
+            requestPermissionIfNeeded: enableReminder,
+          );
+    } catch (_) {}
+  }
+
+  Future<void> _finishFlow({bool? enableReminder}) async {
+    try {
+      if (!widget.skipPostAuthOnboarding) {
+        await _persistSelectedPreferences(reminderOverride: enableReminder);
+        if (enableReminder != null) {
+          await _applyReminderSchedule(enableReminder);
+        }
+      }
+      final settings = ref.read(settingsRepositoryProvider);
       await settings.setOnboardingCompleted(true);
     } catch (_) {
       // Widget testlerinde veritabanı override edilmemiş olabilir.
@@ -81,23 +224,16 @@ class _OnboardingFlowScreenState extends ConsumerState<OnboardingFlowScreen> {
   }
 
   Future<void> _trySignUp() async {
+    await _persistSelectedPreferences();
     if (widget.onGoogleSignUp == null) {
-      if (widget.skipPostAuthOnboarding) {
-        await _finishFlow(enableReminder: false);
-      } else {
-        setState(() => _step = _Step.howItWorks);
-      }
+      await _finishFlow();
       return;
     }
     try {
       final created = await widget.onGoogleSignUp!();
       if (!mounted) return;
       if (created) {
-        if (widget.skipPostAuthOnboarding) {
-          await _finishFlow(enableReminder: false);
-        } else {
-          setState(() => _step = _Step.howItWorks);
-        }
+        await _finishFlow();
       } else {
         setState(() => _step = _Step.accountExists);
       }
@@ -114,23 +250,27 @@ class _OnboardingFlowScreenState extends ConsumerState<OnboardingFlowScreen> {
     final prevStep = _step;
     setState(() => _step = _Step.loadingProgress);
     if (widget.onGoogleSignIn == null) {
-      await _finishFlow(enableReminder: false);
+      await _finishFlow();
       return;
     }
     try {
       final found = await widget.onGoogleSignIn!();
       if (!mounted) return;
       if (found) {
-        await _finishFlow(enableReminder: false);
+        try {
+          await ref
+              .read(settingsRepositoryProvider)
+              .setOnboardingCompleted(true);
+        } catch (_) {}
+        widget.onComplete();
       } else {
         setState(() => _step = _Step.accountNotFound);
       }
     } catch (_) {
       if (!mounted) return;
       setState(() {
-        _returnAfterOffline = prevStep == _Step.loadingProgress
-            ? _Step.signIn
-            : prevStep;
+        _returnAfterOffline =
+            prevStep == _Step.loadingProgress ? _Step.signIn : prevStep;
         _step = _Step.offlineAccount;
       });
     }
@@ -140,7 +280,7 @@ class _OnboardingFlowScreenState extends ConsumerState<OnboardingFlowScreen> {
     if (widget.skipPostAuthOnboarding) {
       Navigator.of(context).pop();
     } else if (_returnAfterOffline == _Step.createAccount) {
-      setState(() => _step = _Step.howItWorks);
+      _finishFlow();
     } else {
       setState(() => _step = _returnAfterOffline);
     }
@@ -152,49 +292,52 @@ class _OnboardingFlowScreenState extends ConsumerState<OnboardingFlowScreen> {
       key: Key('onboarding_${_step.name}'),
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 22),
           child: switch (_step) {
             _Step.welcome => _buildWelcome(context),
             _Step.language => _buildLanguage(context),
+            _Step.level => _buildLevel(context),
+            _Step.dailyGoal => _buildDailyGoal(context),
+            _Step.preferences => _buildPreferences(context),
+            _Step.reminder => _buildReminder(context),
+            _Step.howItWorks => _buildHowItWorks(context),
             _Step.createAccount => _buildCreateAccount(context),
             _Step.accountExists => _buildAccountExists(context),
             _Step.signIn => _buildSignIn(context),
             _Step.accountNotFound => _buildAccountNotFound(context),
             _Step.offlineAccount => _buildOfflineAccount(context),
             _Step.loadingProgress => _buildLoading(context),
-            _Step.howItWorks => _buildHowItWorks(context),
-            _Step.reminder => _buildReminder(context),
           },
         ),
       ),
     );
   }
 
-  // Sayfa 22: Eğik flash kart görseli + Dillia + Öğren / Zaten hesabım var
+  // Karşılama ekranı: Dillia logo + isim + flashcard önizlemesi + Başla / Zaten hesabım var
   Widget _buildWelcome(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    int dailyCount;
+    int dailyCount = 5;
+    var monetizationEnabled = false;
     try {
-      dailyCount = ref.watch(appConfigProvider).gunlukYeniKelimeHakki;
-    } catch (_) {
-      dailyCount = 5;
-    }
+      final AppConfig cfg = ref.watch(appConfigProvider);
+      dailyCount = cfg.gunlukYeniKelimeHakki;
+      monetizationEnabled = cfg.monetizationEnabled;
+    } catch (_) {}
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const Spacer(),
-        const Center(child: _WelcomeFlashcardHero()),
-        const SizedBox(height: 28),
-        Text(
-          l10n.appTitle,
-          textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.displaySmall?.copyWith(
-                color: AppColors.accentLight,
-                fontWeight: FontWeight.w800,
-              ),
+        Center(
+          child: DilliaBrandLogo(
+            key: const Key('onboarding_brand_logo'),
+            iconSize: 54,
+            textColor: AppColors.textPrimary,
+          ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 26),
+        const Center(child: _WelcomeFlashcardHero()),
+        const SizedBox(height: 26),
         Text(
           l10n.onboardingTagline,
           textAlign: TextAlign.center,
@@ -204,11 +347,13 @@ class _OnboardingFlowScreenState extends ConsumerState<OnboardingFlowScreen> {
         ),
         const SizedBox(height: 10),
         Text(
-          l10n.onboardingDailyInfo(dailyCount),
+          monetizationEnabled
+              ? l10n.onboardingDailyInfo(dailyCount)
+              : l10n.onboardingUnlimitedInfo,
           textAlign: TextAlign.center,
           style: TextStyle(
             color: AppColors.textSecondary,
-            fontSize: 16,
+            fontSize: 15.5,
             height: 1.4,
           ),
         ),
@@ -220,7 +365,7 @@ class _OnboardingFlowScreenState extends ConsumerState<OnboardingFlowScreen> {
         ),
         const SizedBox(height: 12),
         SizedBox(
-          height: 56,
+          height: 54,
           child: OutlinedButton(
             key: const Key('onboarding_existing_button'),
             onPressed: () => setState(() => _step = _Step.signIn),
@@ -231,20 +376,18 @@ class _OnboardingFlowScreenState extends ConsumerState<OnboardingFlowScreen> {
     );
   }
 
-  // Sayfa 37: Dil seçimi
+  // Adım 1 / 5: Arayüz ve çeviri dili
   Widget _buildLanguage(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Align(
-          alignment: Alignment.centerLeft,
-          child: IconButton(
-            onPressed: () => setState(() => _step = _Step.welcome),
-            icon: const Icon(Icons.chevron_left),
-          ),
+        _StepHeader(
+          currentStep: 1,
+          totalSteps: _totalSetupSteps,
+          onBack: () => setState(() => _step = _Step.welcome),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 16),
         Text(
           l10n.onboardingLanguageTitle,
           style: Theme.of(context).textTheme.headlineMedium?.copyWith(
@@ -257,26 +400,54 @@ class _OnboardingFlowScreenState extends ConsumerState<OnboardingFlowScreen> {
           style: TextStyle(color: AppColors.textSecondary, height: 1.4),
         ),
         const SizedBox(height: 24),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 18),
-          decoration: BoxDecoration(
-            color: AppColors.card,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: AppColors.accent, width: 1.8),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  l10n.onboardingLanguageTurkish,
-                  style: const TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700,
+        GestureDetector(
+          key: const Key('onboarding_lang_tr'),
+          behavior: HitTestBehavior.opaque,
+          onTap: () => setState(() => _selectedLanguage = 'tr'),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 18),
+            decoration: BoxDecoration(
+              color: AppColors.card,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: _selectedLanguage == 'tr'
+                    ? AppColors.accent
+                    : AppColors.divider,
+                width: _selectedLanguage == 'tr' ? 1.8 : 1,
+              ),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: AppColors.accent.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    'TR',
+                    style: TextStyle(
+                      color: AppColors.accentLight,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 13.5,
+                    ),
                   ),
                 ),
-              ),
-              Icon(Icons.check, color: AppColors.accentLight),
-            ],
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Text(
+                    l10n.onboardingLanguageTurkish,
+                    style: const TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                Icon(Icons.check_circle_rounded, color: AppColors.accentLight),
+              ],
+            ),
           ),
         ),
         const SizedBox(height: 10),
@@ -287,418 +458,361 @@ class _OnboardingFlowScreenState extends ConsumerState<OnboardingFlowScreen> {
         const Spacer(),
         FilledButton(
           key: const Key('onboarding_lang_continue'),
-          onPressed: () => setState(() => _step = _Step.createAccount),
+          onPressed: () async {
+            await _persistSelectedPreferences();
+            if (mounted) setState(() => _step = _Step.level);
+          },
           child: Text(l10n.exerciseSpeakContinue),
         ),
       ],
     );
   }
 
-  // Sayfa 28: Hesabını oluştur
-  Widget _buildCreateAccount(BuildContext context) {
+  // Adım 2 / 5: İngilizce Dil Seviyesi (A1, A2, B1, B2, Tümü)
+  Widget _buildLevel(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final available = _watchAvailableLevels();
+
+    (String, String) metaForLevel(String lvl) {
+      return switch (lvl.toUpperCase()) {
+        'A1' => (l10n.onboardingLevelA1Title, l10n.onboardingLevelA1Desc),
+        'A2' => (l10n.onboardingLevelA2Title, l10n.onboardingLevelA2Desc),
+        'B1' => (l10n.onboardingLevelB1Title, l10n.onboardingLevelB1Desc),
+        'B2' => (l10n.onboardingLevelB2Title, l10n.onboardingLevelB2Desc),
+        _ => (lvl, l10n.onboardingLevelBody),
+      };
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Align(
-          alignment: Alignment.centerLeft,
-          child: IconButton(
-            onPressed: () {
-              if (widget.skipPostAuthOnboarding) {
-                Navigator.of(context).pop();
-              } else {
-                setState(() => _step = _Step.language);
-              }
-            },
-            icon: const Icon(Icons.chevron_left),
-          ),
+        _StepHeader(
+          currentStep: 2,
+          totalSteps: _totalSetupSteps,
+          onBack: () => setState(() => _step = _Step.language),
         ),
-        const Spacer(),
-        const _CircleHeroIcon(icon: Icons.person_outline),
-        const SizedBox(height: 24),
+        const SizedBox(height: 14),
         Text(
-          l10n.onboardingCreateAccountTitle,
-          textAlign: TextAlign.center,
+          l10n.onboardingLevelTitle,
           style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                 fontWeight: FontWeight.w800,
               ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 6),
         Text(
-          l10n.onboardingCreateAccountBody,
-          textAlign: TextAlign.center,
-          style: TextStyle(color: AppColors.textSecondary, height: 1.45),
+          l10n.onboardingLevelBody,
+          style: TextStyle(color: AppColors.textSecondary, height: 1.4),
         ),
-        const Spacer(),
-        SizedBox(
-          height: 56,
-          child: OutlinedButton(
-            key: const Key('onboarding_google_signup'),
-            onPressed: _trySignUp,
-            style: OutlinedButton.styleFrom(
-              backgroundColor: AppColors.card.withValues(alpha: 0.45),
-              foregroundColor: AppColors.textPrimary,
-              overlayColor: Colors.transparent,
-              splashFactory: NoSplash.splashFactory,
-              side: BorderSide(color: AppColors.divider),
+        const SizedBox(height: 16),
+        Expanded(
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final lvl in available) ...[
+                  Builder(
+                    builder: (_) {
+                      final (title, desc) = metaForLevel(lvl);
+                      return _SelectableOptionCard(
+                        cardKey: Key('onboarding_level_$lvl'),
+                        badge: lvl,
+                        title: title,
+                        subtitle: desc,
+                        selected: _selectedLevel == lvl,
+                        onTap: () => setState(() => _selectedLevel = lvl),
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                ],
+                _SelectableOptionCard(
+                  cardKey: const Key('onboarding_level_all'),
+                  badge: '★',
+                  title: l10n.onboardingLevelAllTitle,
+                  subtitle: l10n.onboardingLevelAllDesc,
+                  selected: _selectedLevel == null,
+                  onTap: () => setState(() => _selectedLevel = null),
+                ),
+              ],
             ),
-            child: Text(l10n.onboardingContinueWithGoogle),
           ),
         ),
         const SizedBox(height: 12),
-        TextButton(
-          key: const Key('onboarding_skip_account'),
-          onPressed: () {
-            if (widget.skipPostAuthOnboarding) {
-              Navigator.of(context).pop();
-            } else {
-              setState(() => _step = _Step.howItWorks);
-            }
+        FilledButton(
+          key: const Key('onboarding_level_continue'),
+          onPressed: () async {
+            await _persistSelectedPreferences();
+            if (mounted) setState(() => _step = _Step.dailyGoal);
           },
-          child: Text(
-            l10n.actionNotNow,
-            style: TextStyle(color: AppColors.textSecondary),
-          ),
+          child: Text(l10n.exerciseSpeakContinue),
         ),
       ],
     );
   }
 
-  // Sayfa 39: Bu hesapla kayıt var
-  Widget _buildAccountExists(BuildContext context) {
+  // Adım 3 / 5: Günlük kelime sayısı hedefi (5, 10, 15, 20, 30 + özel sayaç 5–50)
+  Widget _buildDailyGoal(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Align(
-          alignment: Alignment.centerLeft,
-          child: IconButton(
-            onPressed: () => setState(() => _step = _Step.createAccount),
-            icon: const Icon(Icons.chevron_left),
-          ),
-        ),
-        const Spacer(),
-        const _CircleHeroIcon(icon: Icons.person_outline),
-        const SizedBox(height: 24),
-        Text(
-          l10n.onboardingAccountExistsTitle,
-          textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                fontWeight: FontWeight.w800,
-              ),
-        ),
-        const SizedBox(height: 10),
-        Text(
-          l10n.onboardingAccountExistsBody,
-          textAlign: TextAlign.center,
-          style: TextStyle(color: AppColors.textSecondary, height: 1.45),
-        ),
-        const Spacer(),
-        FilledButton(
-          key: const Key('account_exists_signin'),
-          onPressed: _trySignIn,
-          child: Text(l10n.onboardingSignInButton),
-        ),
-        const SizedBox(height: 12),
-        SizedBox(
-          height: 56,
-          child: OutlinedButton(
-            onPressed: () => setState(() => _step = _Step.createAccount),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: AppColors.textPrimary,
-              overlayColor: Colors.transparent,
-              splashFactory: NoSplash.splashFactory,
-              side: BorderSide(color: AppColors.divider),
-            ),
-            child: Text(l10n.onboardingChooseAnotherAccount),
-          ),
-        ),
-      ],
-    );
-  }
+    final presets = <(int, String, String, bool)>[
+      (5, l10n.onboardingGoalPreset5Title, l10n.onboardingGoalPreset5Desc, false),
+      (10, l10n.onboardingGoalPreset10Title, l10n.onboardingGoalPreset10Desc, true),
+      (15, l10n.onboardingGoalPreset15Title, l10n.onboardingGoalPreset15Desc, false),
+      (20, l10n.onboardingGoalPreset20Title, l10n.onboardingGoalPreset20Desc, false),
+      (30, l10n.onboardingGoalPreset30Title, l10n.onboardingGoalPreset30Desc, false),
+    ];
 
-  // Sayfa 38: Tekrar hoş geldin
-  Widget _buildSignIn(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Align(
-          alignment: Alignment.centerLeft,
-          child: IconButton(
-            onPressed: () {
-              if (widget.skipPostAuthOnboarding) {
-                Navigator.of(context).pop();
-              } else {
-                setState(() => _step = _Step.welcome);
-              }
-            },
-            icon: const Icon(Icons.chevron_left),
-          ),
+        _StepHeader(
+          currentStep: 3,
+          totalSteps: _totalSetupSteps,
+          onBack: () => setState(() => _step = _Step.level),
         ),
-        const Spacer(),
-        const _CircleHeroIcon(icon: Icons.person_outline),
-        const SizedBox(height: 24),
+        const SizedBox(height: 14),
         Text(
-          l10n.onboardingWelcomeBackTitle,
-          textAlign: TextAlign.center,
+          l10n.onboardingGoalTitle,
           style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                 fontWeight: FontWeight.w800,
               ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 6),
         Text(
-          l10n.onboardingWelcomeBackBody,
-          textAlign: TextAlign.center,
+          l10n.onboardingGoalBody,
           style: TextStyle(color: AppColors.textSecondary, height: 1.4),
         ),
-        const Spacer(),
-        SizedBox(
-          height: 56,
-          child: OutlinedButton(
-            key: const Key('onboarding_google_signin'),
-            onPressed: _trySignIn,
-            style: OutlinedButton.styleFrom(
-              backgroundColor: AppColors.card.withValues(alpha: 0.45),
-              foregroundColor: AppColors.textPrimary,
-              overlayColor: Colors.transparent,
-              splashFactory: NoSplash.splashFactory,
-              side: BorderSide(color: AppColors.divider),
+        const SizedBox(height: 16),
+        Expanded(
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (count, title, desc, recommended) in presets) ...[
+                  _SelectableOptionCard(
+                    cardKey: Key('onboarding_goal_$count'),
+                    badge: '$count',
+                    title: title,
+                    subtitle: desc,
+                    trailingTag:
+                        recommended ? l10n.onboardingGoalRecommendedBadge : null,
+                    selected: _dailyWordGoal == count,
+                    onTap: () => _updateDailyGoal(count),
+                  ),
+                  const SizedBox(height: 10),
+                ],
+                Card(
+                  child: CounterPreferenceRow(
+                    rowKey: const Key('onboarding_goal_custom_row'),
+                    title: l10n.onboardingGoalCustomLabel,
+                    value: _dailyWordGoal,
+                    min: 5,
+                    max: 50,
+                    step: 5,
+                    minusKey: const Key('onboarding_goal_minus'),
+                    plusKey: const Key('onboarding_goal_plus'),
+                    onChanged: _updateDailyGoal,
+                  ),
+                ),
+              ],
             ),
-            child: Text(l10n.onboardingSignInWithGoogle),
           ),
         ),
         const SizedBox(height: 12),
-        TextButton(
-          onPressed: () => setState(() => _step = _Step.language),
-          child: Text(
-            l10n.onboardingNoAccountStartLearn,
-            style: TextStyle(color: AppColors.textSecondary),
-          ),
-        ),
-      ],
-    );
-  }
-
-  // Sayfa 40: Bu hesapla kayıt bulunamadı
-  Widget _buildAccountNotFound(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Align(
-          alignment: Alignment.centerLeft,
-          child: IconButton(
-            onPressed: () => setState(() => _step = _Step.signIn),
-            icon: const Icon(Icons.chevron_left),
-          ),
-        ),
-        const Spacer(),
-        const _CircleHeroIcon(icon: Icons.search),
-        const SizedBox(height: 24),
-        Text(
-          l10n.onboardingAccountNotFoundTitle,
-          textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                fontWeight: FontWeight.w800,
-              ),
-        ),
-        const SizedBox(height: 10),
-        Text(
-          l10n.onboardingAccountNotFoundBody,
-          textAlign: TextAlign.center,
-          style: TextStyle(color: AppColors.textSecondary, height: 1.45),
-        ),
-        const Spacer(),
         FilledButton(
-          onPressed: () => setState(() => _step = _Step.language),
-          child: Text(l10n.wordSelectionLearn),
-        ),
-        const SizedBox(height: 12),
-        SizedBox(
-          height: 56,
-          child: OutlinedButton(
-            onPressed: () => setState(() => _step = _Step.signIn),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: AppColors.textPrimary,
-              overlayColor: Colors.transparent,
-              splashFactory: NoSplash.splashFactory,
-              side: BorderSide(color: AppColors.divider),
-            ),
-            child: Text(l10n.onboardingTryAnotherAccount),
-          ),
+          key: const Key('onboarding_goal_continue'),
+          onPressed: () async {
+            await _persistSelectedPreferences();
+            if (mounted) setState(() => _step = _Step.preferences);
+          },
+          child: Text(l10n.exerciseSpeakContinue),
         ),
       ],
     );
   }
 
-  // Sayfa 33: İnternet yok (hesap bağlama hatası)
-  Widget _buildOfflineAccount(BuildContext context) {
+  // Adım 4 / 5: Oturum kelime sayıları, Ses ve Tema tercihleri
+  Widget _buildPreferences(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Align(
-          alignment: Alignment.centerLeft,
-          child: IconButton(
-            onPressed: _dismissOfflineScreen,
-            icon: const Icon(Icons.close),
-          ),
+        _StepHeader(
+          currentStep: 4,
+          totalSteps: _totalSetupSteps,
+          onBack: () => setState(() => _step = _Step.dailyGoal),
         ),
-        const Spacer(),
-        _CircleHeroIcon(
-          icon: Icons.cloud_off_outlined,
-          iconColor: AppColors.textSecondary,
-        ),
-        const SizedBox(height: 24),
+        const SizedBox(height: 14),
         Text(
-          l10n.offlineAccountTitle,
-          textAlign: TextAlign.center,
+          l10n.onboardingPrefsTitle,
           style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                 fontWeight: FontWeight.w800,
               ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 6),
         Text(
-          l10n.offlineAccountBody,
-          textAlign: TextAlign.center,
-          style: TextStyle(color: AppColors.textSecondary, height: 1.45),
-        ),
-        const Spacer(),
-        SizedBox(
-          height: 56,
-          child: OutlinedButton(
-            onPressed: null,
-            style: OutlinedButton.styleFrom(
-              overlayColor: Colors.transparent,
-              splashFactory: NoSplash.splashFactory,
-              disabledForegroundColor:
-                  AppColors.textSecondary.withValues(alpha: 0.6),
-              side: BorderSide(
-                color: AppColors.divider.withValues(alpha: 0.6),
-              ),
-            ),
-            child: Text(l10n.onboardingContinueWithGoogle),
-          ),
-        ),
-        const SizedBox(height: 12),
-        TextButton(
-          key: const Key('offline_account_ok_button'),
-          onPressed: _dismissOfflineScreen,
-          child: Text(
-            l10n.flashcardDone,
-            style: TextStyle(color: AppColors.textSecondary),
-          ),
-        ),
-      ],
-    );
-  }
-
-  // Sayfa 44: İlerlemen yükleniyor
-  Widget _buildLoading(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        Center(
-          child: Container(
-            width: 88,
-            height: 88,
-            decoration: BoxDecoration(
-              color: AppColors.card,
-              shape: BoxShape.circle,
-            ),
-            alignment: Alignment.center,
-            child: SizedBox(
-              width: 38,
-              height: 38,
-              child: CircularProgressIndicator(
-                color: AppColors.accent,
-                strokeWidth: 3.5,
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: 24),
-        Text(
-          l10n.onboardingLoadingTitle,
-          textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          l10n.onboardingLoadingBody,
-          textAlign: TextAlign.center,
+          l10n.onboardingPrefsBody,
           style: TextStyle(color: AppColors.textSecondary, height: 1.4),
         ),
-      ],
-    );
-  }
-
-  // Sayfa 23: Nasıl çalışır? (sol ikonlu kartlar + 2 nokta göstergesi)
-  Widget _buildHowItWorks(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Align(
-          alignment: Alignment.centerRight,
-          child: TextButton(
-            onPressed: () => _finishFlow(enableReminder: false),
-            child: Text(
-              l10n.actionSkip,
-              style: TextStyle(color: AppColors.textSecondary),
+        const SizedBox(height: 16),
+        Expanded(
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Card(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    CounterPreferenceRow(
+                      rowKey: const Key('onboarding_pref_new_words_row'),
+                      title: l10n.profilePreferredNewWordsTitle,
+                      value: _preferredNewWords,
+                      min: _minNewWords,
+                      max: _maxNewWords,
+                      step: 1,
+                      minusKey: const Key('onboarding_new_words_minus'),
+                      plusKey: const Key('onboarding_new_words_plus'),
+                      onChanged: (v) => setState(() {
+                        _customSessionCountsTouched = true;
+                        _preferredNewWords = v;
+                      }),
+                    ),
+                    Divider(height: 1, color: AppColors.divider),
+                    CounterPreferenceRow(
+                      rowKey: const Key('onboarding_pref_review_words_row'),
+                      title: l10n.profilePreferredReviewWordsTitle,
+                      value: _preferredReviewWords,
+                      min: 5,
+                      max: 50,
+                      step: 5,
+                      minusKey: const Key('onboarding_review_words_minus'),
+                      plusKey: const Key('onboarding_review_words_plus'),
+                      onChanged: (v) => setState(() {
+                        _customSessionCountsTouched = true;
+                        _preferredReviewWords = v;
+                      }),
+                    ),
+                    Divider(height: 1, color: AppColors.divider),
+                    SwitchListTile(
+                      key: const Key('onboarding_sound_switch'),
+                      title: Text(
+                        l10n.profileSettingSound,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      subtitle: Text(
+                        l10n.onboardingPrefsSoundSubtitle,
+                        style: TextStyle(
+                          color: AppColors.textSecondary,
+                          fontSize: 12.5,
+                        ),
+                      ),
+                      activeTrackColor: AppColors.accent,
+                      activeThumbColor: AppColors.onAccent,
+                      value: _soundEnabled,
+                      onChanged: (v) => setState(() => _soundEnabled = v),
+                    ),
+                    Divider(height: 1, color: AppColors.divider),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            l10n.profileSettingTheme,
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          Wrap(
+                            spacing: 14,
+                            runSpacing: 12,
+                            children: [
+                              for (final (preset, label) in [
+                                (AppThemePreset.sistem, l10n.themeSystemName),
+                                (AppThemePreset.koyu, l10n.themeDarkName),
+                                (AppThemePreset.gece, l10n.themeMidnightName),
+                                (AppThemePreset.bordo, l10n.themeBordoName),
+                                (AppThemePreset.bej, l10n.themeBeigeName),
+                                (AppThemePreset.krem, l10n.themeCreamName),
+                                (AppThemePreset.acik, l10n.themeLightName),
+                              ])
+                                ThemeCircleOption(
+                                  key: Key('onboarding_theme_${preset.id}'),
+                                  preset: preset,
+                                  label: label,
+                                  selected: _themePreset == preset,
+                                  onTap: () async {
+                                    setState(() => _themePreset = preset);
+                                    AppColors.applyPreset(preset);
+                                    try {
+                                      await ref
+                                          .read(settingsRepositoryProvider)
+                                          .setThemePreset(preset);
+                                    } catch (_) {}
+                                  },
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Icon(
+                    Icons.check_circle_outline_rounded,
+                    size: 16,
+                    color: AppColors.accentLight,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      l10n.onboardingPrefsSavedHint,
+                      style: TextStyle(
+                        color: AppColors.textSecondary,
+                        fontSize: 12.5,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              ],
             ),
           ),
         ),
-        const Spacer(),
-        Text(
-          l10n.onboardingHowItWorksTitle,
-          textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                fontWeight: FontWeight.w800,
-              ),
-        ),
-        const SizedBox(height: 24),
-        _HowCard(
-          icon: Icons.notes,
-          title: l10n.onboardingHowStep1Title,
-          subtitle: l10n.onboardingHowStep1Body,
-        ),
         const SizedBox(height: 12),
-        _HowCard(
-          icon: Icons.crop_landscape_outlined,
-          title: l10n.onboardingHowStep2Title,
-          subtitle: l10n.onboardingHowStep2Body,
-        ),
-        const SizedBox(height: 12),
-        _HowCard(
-          icon: Icons.sync,
-          title: l10n.onboardingHowStep3Title,
-          subtitle: l10n.onboardingHowStep3Body,
-        ),
-        const Spacer(),
-        const _PageDots(activeIndex: 0),
-        const SizedBox(height: 18),
         FilledButton(
-          key: const Key('onboarding_how_next'),
-          onPressed: () => setState(() => _step = _Step.reminder),
-          child: Text(l10n.actionNext),
+          key: const Key('onboarding_prefs_continue'),
+          onPressed: () async {
+            await _persistSelectedPreferences();
+            if (mounted) setState(() => _step = _Step.reminder);
+          },
+          child: Text(l10n.exerciseSpeakContinue),
         ),
       ],
     );
   }
 
-  // Sayfa 24: Her gün hatırlatalım mı? (3 yuvarlatılmış saat kutusu + 2 nokta)
+  // Adım 5 / 5: Günlük hatırlatma saati
   Widget _buildReminder(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Align(
-          alignment: Alignment.centerRight,
-          child: TextButton(
-            onPressed: () => _finishFlow(enableReminder: false),
+        _StepHeader(
+          currentStep: 5,
+          totalSteps: _totalSetupSteps,
+          onBack: () => setState(() => _step = _Step.preferences),
+          trailing: TextButton(
+            onPressed: () async {
+              await _persistSelectedPreferences(reminderOverride: false);
+              if (mounted) setState(() => _step = _Step.howItWorks);
+            },
             child: Text(
               l10n.actionSkip,
               style: TextStyle(color: AppColors.textSecondary),
@@ -773,22 +887,646 @@ class _OnboardingFlowScreenState extends ConsumerState<OnboardingFlowScreen> {
           style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
         ),
         const Spacer(),
-        const _PageDots(activeIndex: 1),
-        const SizedBox(height: 18),
         FilledButton(
-          key: const Key('onboarding_finish_button'),
-          onPressed: () => _finishFlow(enableReminder: true),
+          key: const Key('onboarding_remind_continue'),
+          onPressed: () async {
+            await _persistSelectedPreferences(reminderOverride: true);
+            await _applyReminderSchedule(true);
+            if (mounted) setState(() => _step = _Step.howItWorks);
+          },
           child: Text(l10n.onboardingRemindButton),
         ),
         const SizedBox(height: 10),
         TextButton(
-          onPressed: () => _finishFlow(enableReminder: false),
+          key: const Key('onboarding_remind_skip'),
+          onPressed: () async {
+            await _persistSelectedPreferences(reminderOverride: false);
+            await _applyReminderSchedule(false);
+            if (mounted) setState(() => _step = _Step.howItWorks);
+          },
           child: Text(
             l10n.actionNotNow,
             style: TextStyle(color: AppColors.textSecondary),
           ),
         ),
       ],
+    );
+  }
+
+  // Nasıl çalışır? (3 adımlı özet)
+  Widget _buildHowItWorks(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            IconButton(
+              onPressed: () => setState(() => _step = _Step.reminder),
+              icon: const Icon(Icons.chevron_left),
+            ),
+            const Spacer(),
+            TextButton(
+              onPressed: () => _finishFlow(),
+              child: Text(
+                l10n.actionSkip,
+                style: TextStyle(color: AppColors.textSecondary),
+              ),
+            ),
+          ],
+        ),
+        const Spacer(),
+        Text(
+          l10n.onboardingHowItWorksTitle,
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
+        ),
+        const SizedBox(height: 24),
+        _HowCard(
+          icon: Icons.notes,
+          title: l10n.onboardingHowStep1Title,
+          subtitle: l10n.onboardingHowStep1Body,
+        ),
+        const SizedBox(height: 12),
+        _HowCard(
+          icon: Icons.crop_landscape_outlined,
+          title: l10n.onboardingHowStep2Title,
+          subtitle: l10n.onboardingHowStep2Body,
+        ),
+        const SizedBox(height: 12),
+        _HowCard(
+          icon: Icons.sync,
+          title: l10n.onboardingHowStep3Title,
+          subtitle: l10n.onboardingHowStep3Body,
+        ),
+        const Spacer(),
+        FilledButton(
+          key: const Key('onboarding_how_next'),
+          onPressed: () {
+            bool signedIn = false;
+            try {
+              signedIn = ref.read(activeAccountUidProvider) != null;
+            } catch (_) {}
+            if (widget.skipAccountStep || signedIn) {
+              _finishFlow();
+            } else {
+              setState(() => _step = _Step.createAccount);
+            }
+          },
+          child: Text(l10n.actionNext),
+        ),
+      ],
+    );
+  }
+
+  // Hesabını oluştur (isteğe bağlı Google yedekleme veya hemen başla)
+  Widget _buildCreateAccount(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Align(
+          alignment: Alignment.centerLeft,
+          child: IconButton(
+            onPressed: () {
+              if (widget.skipPostAuthOnboarding) {
+                Navigator.of(context).pop();
+              } else {
+                setState(() => _step = _Step.howItWorks);
+              }
+            },
+            icon: const Icon(Icons.chevron_left),
+          ),
+        ),
+        const Spacer(),
+        const _CircleHeroIcon(icon: Icons.person_outline),
+        const SizedBox(height: 24),
+        Text(
+          l10n.onboardingCreateAccountTitle,
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
+        ),
+        const SizedBox(height: 10),
+        Text(
+          l10n.onboardingCreateAccountBody,
+          textAlign: TextAlign.center,
+          style: TextStyle(color: AppColors.textSecondary, height: 1.45),
+        ),
+        const Spacer(),
+        SizedBox(
+          height: 56,
+          child: OutlinedButton(
+            key: const Key('onboarding_google_signup'),
+            onPressed: _trySignUp,
+            style: OutlinedButton.styleFrom(
+              backgroundColor: AppColors.card.withValues(alpha: 0.45),
+              foregroundColor: AppColors.textPrimary,
+              overlayColor: Colors.transparent,
+              splashFactory: NoSplash.splashFactory,
+              side: BorderSide(color: AppColors.divider),
+            ),
+            child: Text(l10n.onboardingContinueWithGoogle),
+          ),
+        ),
+        const SizedBox(height: 12),
+        if (widget.skipPostAuthOnboarding)
+          TextButton(
+            key: const Key('onboarding_skip_account'),
+            onPressed: () => Navigator.of(context).pop(),
+            child: Text(
+              l10n.actionNotNow,
+              style: TextStyle(color: AppColors.textSecondary),
+            ),
+          )
+        else
+          FilledButton(
+            key: const Key('onboarding_finish_button'),
+            onPressed: () => _finishFlow(),
+            child: Text(l10n.onboardingStartWithoutAccount),
+          ),
+      ],
+    );
+  }
+
+  // Bu hesapla kayıt var
+  Widget _buildAccountExists(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Align(
+          alignment: Alignment.centerLeft,
+          child: IconButton(
+            onPressed: () => setState(() => _step = _Step.createAccount),
+            icon: const Icon(Icons.chevron_left),
+          ),
+        ),
+        const Spacer(),
+        const _CircleHeroIcon(icon: Icons.person_outline),
+        const SizedBox(height: 24),
+        Text(
+          l10n.onboardingAccountExistsTitle,
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
+        ),
+        const SizedBox(height: 10),
+        Text(
+          l10n.onboardingAccountExistsBody,
+          textAlign: TextAlign.center,
+          style: TextStyle(color: AppColors.textSecondary, height: 1.45),
+        ),
+        const Spacer(),
+        FilledButton(
+          key: const Key('account_exists_signin'),
+          onPressed: _trySignIn,
+          child: Text(l10n.onboardingSignInButton),
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          height: 56,
+          child: OutlinedButton(
+            onPressed: () => setState(() => _step = _Step.createAccount),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppColors.textPrimary,
+              overlayColor: Colors.transparent,
+              splashFactory: NoSplash.splashFactory,
+              side: BorderSide(color: AppColors.divider),
+            ),
+            child: Text(l10n.onboardingChooseAnotherAccount),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // Tekrar hoş geldin
+  Widget _buildSignIn(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Align(
+          alignment: Alignment.centerLeft,
+          child: IconButton(
+            onPressed: () {
+              if (widget.skipPostAuthOnboarding) {
+                Navigator.of(context).pop();
+              } else {
+                setState(() => _step = _Step.welcome);
+              }
+            },
+            icon: const Icon(Icons.chevron_left),
+          ),
+        ),
+        const Spacer(),
+        const _CircleHeroIcon(icon: Icons.person_outline),
+        const SizedBox(height: 24),
+        Text(
+          l10n.onboardingWelcomeBackTitle,
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          l10n.onboardingWelcomeBackBody,
+          textAlign: TextAlign.center,
+          style: TextStyle(color: AppColors.textSecondary, height: 1.4),
+        ),
+        const Spacer(),
+        SizedBox(
+          height: 56,
+          child: OutlinedButton(
+            key: const Key('onboarding_google_signin'),
+            onPressed: _trySignIn,
+            style: OutlinedButton.styleFrom(
+              backgroundColor: AppColors.card.withValues(alpha: 0.45),
+              foregroundColor: AppColors.textPrimary,
+              overlayColor: Colors.transparent,
+              splashFactory: NoSplash.splashFactory,
+              side: BorderSide(color: AppColors.divider),
+            ),
+            child: Text(l10n.onboardingSignInWithGoogle),
+          ),
+        ),
+        const SizedBox(height: 12),
+        TextButton(
+          onPressed: () => setState(() => _step = _Step.language),
+          child: Text(
+            l10n.onboardingNoAccountStartLearn,
+            style: TextStyle(color: AppColors.textSecondary),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // Bu hesapla kayıt bulunamadı
+  Widget _buildAccountNotFound(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Align(
+          alignment: Alignment.centerLeft,
+          child: IconButton(
+            onPressed: () => setState(() => _step = _Step.signIn),
+            icon: const Icon(Icons.chevron_left),
+          ),
+        ),
+        const Spacer(),
+        const _CircleHeroIcon(icon: Icons.search),
+        const SizedBox(height: 24),
+        Text(
+          l10n.onboardingAccountNotFoundTitle,
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
+        ),
+        const SizedBox(height: 10),
+        Text(
+          l10n.onboardingAccountNotFoundBody,
+          textAlign: TextAlign.center,
+          style: TextStyle(color: AppColors.textSecondary, height: 1.45),
+        ),
+        const Spacer(),
+        FilledButton(
+          onPressed: () => setState(() => _step = _Step.language),
+          child: Text(l10n.wordSelectionLearn),
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          height: 56,
+          child: OutlinedButton(
+            onPressed: () => setState(() => _step = _Step.signIn),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppColors.textPrimary,
+              overlayColor: Colors.transparent,
+              splashFactory: NoSplash.splashFactory,
+              side: BorderSide(color: AppColors.divider),
+            ),
+            child: Text(l10n.onboardingTryAnotherAccount),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // İnternet yok (hesap bağlama hatası)
+  Widget _buildOfflineAccount(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Align(
+          alignment: Alignment.centerLeft,
+          child: IconButton(
+            onPressed: _dismissOfflineScreen,
+            icon: const Icon(Icons.close),
+          ),
+        ),
+        const Spacer(),
+        _CircleHeroIcon(
+          icon: Icons.cloud_off_outlined,
+          iconColor: AppColors.textSecondary,
+        ),
+        const SizedBox(height: 24),
+        Text(
+          l10n.offlineAccountTitle,
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
+        ),
+        const SizedBox(height: 10),
+        Text(
+          l10n.offlineAccountBody,
+          textAlign: TextAlign.center,
+          style: TextStyle(color: AppColors.textSecondary, height: 1.45),
+        ),
+        const Spacer(),
+        SizedBox(
+          height: 56,
+          child: OutlinedButton(
+            onPressed: null,
+            style: OutlinedButton.styleFrom(
+              overlayColor: Colors.transparent,
+              splashFactory: NoSplash.splashFactory,
+              disabledForegroundColor:
+                  AppColors.textSecondary.withValues(alpha: 0.6),
+              side: BorderSide(
+                color: AppColors.divider.withValues(alpha: 0.6),
+              ),
+            ),
+            child: Text(l10n.onboardingContinueWithGoogle),
+          ),
+        ),
+        const SizedBox(height: 12),
+        TextButton(
+          key: const Key('offline_account_ok_button'),
+          onPressed: _dismissOfflineScreen,
+          child: Text(
+            l10n.flashcardDone,
+            style: TextStyle(color: AppColors.textSecondary),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // İlerlemen yükleniyor
+  Widget _buildLoading(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Center(
+          child: Container(
+            width: 88,
+            height: 88,
+            decoration: BoxDecoration(
+              color: AppColors.card,
+              shape: BoxShape.circle,
+            ),
+            alignment: Alignment.center,
+            child: SizedBox(
+              width: 38,
+              height: 38,
+              child: CircularProgressIndicator(
+                color: AppColors.accent,
+                strokeWidth: 3.5,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 24),
+        Text(
+          l10n.onboardingLoadingTitle,
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          l10n.onboardingLoadingBody,
+          textAlign: TextAlign.center,
+          style: TextStyle(color: AppColors.textSecondary, height: 1.4),
+        ),
+      ],
+    );
+  }
+}
+
+final _onboardingLevelsProvider = StreamProvider<List<String>>((ref) {
+  return ref.watch(contentRepositoryProvider).watchAvailableLevels().map(
+        (levels) => (<String>{
+          'A1',
+          'A2',
+          'B1',
+          'B2',
+          ...levels,
+        }.toList()
+          ..sort()),
+      );
+});
+
+class _StepHeader extends StatelessWidget {
+  const _StepHeader({
+    required this.currentStep,
+    required this.totalSteps,
+    required this.onBack,
+    this.trailing,
+  });
+
+  final int currentStep;
+  final int totalSteps;
+  final VoidCallback onBack;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final progress = (currentStep / totalSteps).clamp(0.0, 1.0);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            IconButton(
+              onPressed: onBack,
+              icon: const Icon(Icons.chevron_left),
+            ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(99),
+                  child: LinearProgressIndicator(
+                    value: progress,
+                    minHeight: 7,
+                    backgroundColor: AppColors.card,
+                    valueColor: AlwaysStoppedAnimation<Color>(AppColors.accent),
+                  ),
+                ),
+              ),
+            ),
+            if (trailing != null)
+              trailing!
+            else
+              Padding(
+                padding: const EdgeInsets.only(left: 4, right: 8),
+                child: Text(
+                  l10n.onboardingStepCounter(currentStep, totalSteps),
+                  style: TextStyle(
+                    color: AppColors.textSecondary,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _SelectableOptionCard extends StatelessWidget {
+  const _SelectableOptionCard({
+    required this.cardKey,
+    required this.badge,
+    required this.title,
+    required this.subtitle,
+    required this.selected,
+    required this.onTap,
+    this.trailingTag,
+  });
+
+  final Key cardKey;
+  final String badge;
+  final String title;
+  final String subtitle;
+  final bool selected;
+  final VoidCallback onTap;
+  final String? trailingTag;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: title,
+      child: GestureDetector(
+        key: cardKey,
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          decoration: BoxDecoration(
+            color: selected
+                ? AppColors.accent.withValues(alpha: 0.12)
+                : AppColors.card,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: selected ? AppColors.accent : AppColors.divider,
+              width: selected ? 1.8 : 1.0,
+            ),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: selected
+                      ? AppColors.accent.withValues(alpha: 0.22)
+                      : AppColors.background,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  badge,
+                  style: TextStyle(
+                    color:
+                        selected ? AppColors.accentLight : AppColors.textPrimary,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 15,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            title,
+                            style: const TextStyle(
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        if (trailingTag != null) ...[
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.accent.withValues(alpha: 0.18),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              trailingTag!,
+                              style: TextStyle(
+                                color: AppColors.accentLight,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      subtitle,
+                      style: TextStyle(
+                        color: AppColors.textSecondary,
+                        fontSize: 13,
+                        height: 1.35,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              Icon(
+                selected
+                    ? Icons.check_circle_rounded
+                    : Icons.radio_button_unchecked_rounded,
+                color: selected ? AppColors.accentLight : AppColors.divider,
+                size: 22,
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -799,16 +1537,16 @@ class _WelcomeFlashcardHero extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      width: 220,
-      height: 230,
+      width: 196,
+      height: 196,
       child: Stack(
         alignment: Alignment.center,
         children: [
           Transform.rotate(
             angle: 0.14,
             child: Container(
-              width: 192,
-              height: 204,
+              width: 168,
+              height: 176,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(24),
                 border: Border.all(
@@ -820,9 +1558,9 @@ class _WelcomeFlashcardHero extends StatelessWidget {
           Transform.rotate(
             angle: -0.06,
             child: Container(
-              width: 196,
-              height: 210,
-              padding: const EdgeInsets.all(14),
+              width: 172,
+              height: 180,
+              padding: const EdgeInsets.all(13),
               decoration: BoxDecoration(
                 color: AppColors.card,
                 borderRadius: BorderRadius.circular(24),
@@ -839,16 +1577,16 @@ class _WelcomeFlashcardHero extends StatelessWidget {
                       alignment: Alignment.center,
                       child: Icon(
                         Icons.coffee_outlined,
-                        size: 56,
+                        size: 50,
                         color: AppColors.accentLight,
                       ),
                     ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 10),
                   const Text(
                     'coffee',
                     style: TextStyle(
-                      fontSize: 24,
+                      fontSize: 22,
                       fontWeight: FontWeight.w800,
                     ),
                   ),
@@ -887,31 +1625,6 @@ class _CircleHeroIcon extends StatelessWidget {
           color: iconColor ?? AppColors.accentLight,
         ),
       ),
-    );
-  }
-}
-
-class _PageDots extends StatelessWidget {
-  const _PageDots({required this.activeIndex});
-  final int activeIndex;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        for (var i = 0; i < 2; i++) ...[
-          if (i > 0) const SizedBox(width: 8),
-          Container(
-            width: i == activeIndex ? 24 : 8,
-            height: 8,
-            decoration: BoxDecoration(
-              color: i == activeIndex ? AppColors.accent : AppColors.divider,
-              borderRadius: BorderRadius.circular(4),
-            ),
-          ),
-        ],
-      ],
     );
   }
 }

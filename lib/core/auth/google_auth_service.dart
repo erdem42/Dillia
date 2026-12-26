@@ -3,6 +3,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
+import '../database/database_providers.dart';
 import '../error/app_failure.dart';
 import '../sync/firestore_cloud_sync_store.dart';
 import '../sync/sync_service.dart';
@@ -44,21 +45,25 @@ class GoogleAuthService {
     );
   }
 
-  Future<UserCredential> _authenticateWithGoogle() async {
+  Future<AuthCredential> _obtainGoogleCredential() async {
     if (!isFirebaseConfigured) {
       throw const AppFailure(AppErrorKind.signInFailed);
     }
+    if (!_googleInitialized) {
+      await GoogleSignIn.instance.initialize();
+      _googleInitialized = true;
+    }
+    final account = await GoogleSignIn.instance.authenticate();
+    final idToken = account.authentication.idToken;
+    if (idToken == null || idToken.isEmpty) {
+      throw const AppFailure(AppErrorKind.signInFailed);
+    }
+    return GoogleAuthProvider.credential(idToken: idToken);
+  }
+
+  Future<UserCredential> _authenticateWithGoogle() async {
     try {
-      if (!_googleInitialized) {
-        await GoogleSignIn.instance.initialize();
-        _googleInitialized = true;
-      }
-      final account = await GoogleSignIn.instance.authenticate();
-      final idToken = account.authentication.idToken;
-      if (idToken == null || idToken.isEmpty) {
-        throw const AppFailure(AppErrorKind.signInFailed);
-      }
-      final cred = GoogleAuthProvider.credential(idToken: idToken);
+      final cred = await _obtainGoogleCredential();
       return await FirebaseAuth.instance.signInWithCredential(cred);
     } on AppFailure {
       rethrow;
@@ -84,8 +89,10 @@ class GoogleAuthService {
 
   /// "Zaten hesabım var" akışı:
   /// - `true`: kayıt bulundu, giriş tamam.
-  /// - `false`: kayıt yok → o girişte oluşan boş Firebase hesabı silinir
-  ///   (spec bölüm 22) ve `Bu hesapla kayıt bulunamadı` ekranı açılır.
+  /// - `false`: kayıt yok -> YALNIZCA bu giriş çağrısında yeni oluşmuş boş bir
+  ///   Firebase Auth kaydıysa (`additionalUserInfo.isNewUser == true`) silinir;
+  ///   daha önceden var olan Auth kaydıysa veri kaybı riskine karşı sadece
+  ///   oturum kapatılır (Y10 düzeltmesi).
   Future<bool> signInExistingWithGoogle() async {
     final cred = await _authenticateWithGoogle();
     final user = cred.user;
@@ -93,14 +100,60 @@ class GoogleAuthService {
 
     final exists = await _cloudStore.hasAccount(user.uid);
     if (!exists) {
-      try {
-        await user.delete();
-      } catch (_) {
-        await FirebaseAuth.instance.signOut();
+      final isBrandNewAuthUser = cred.additionalUserInfo?.isNewUser ?? false;
+      if (isBrandNewAuthUser) {
+        try {
+          await user.delete();
+        } catch (_) {
+          await signOut();
+        }
+      } else {
+        await signOut();
       }
       return false;
     }
     return true;
+  }
+
+  /// Hesap silmeden ÖNCE oturumun taze olduğunu doğrular; oturum eskiyse
+  /// (`requires-recent-login` riski, >4 dk) Google kimlik doğrulamasını yeniler.
+  /// Böylece Firestore verisi silindikten sonra Auth silmenin başarısız olması önlenir.
+  Future<void> ensureFreshAuthForDeletion() async {
+    final user = currentUser;
+    if (user == null) return;
+
+    final lastSignIn = user.metadata.lastSignInTime;
+    final needsRefresh = lastSignIn == null ||
+        DateTime.now().toUtc().difference(lastSignIn.toUtc()) >
+            const Duration(minutes: 4);
+    if (!needsRefresh) return;
+
+    try {
+      final cred = await _obtainGoogleCredential();
+      await user.reauthenticateWithCredential(cred);
+    } on AppFailure {
+      rethrow;
+    } catch (e, st) {
+      throw AppFailure(AppErrorKind.signInFailed, cause: e, stackTrace: st);
+    }
+  }
+
+  /// Firebase Auth kullanıcısını siler; `requires-recent-login` dönerse
+  /// Google ile yeniden doğrulayıp bir kez daha dener.
+  Future<void> deleteCurrentFirebaseUser() async {
+    final user = currentUser;
+    if (user == null) return;
+    try {
+      await user.delete();
+    } on FirebaseAuthException catch (e, st) {
+      if (e.code == 'requires-recent-login') {
+        final cred = await _obtainGoogleCredential();
+        await user.reauthenticateWithCredential(cred);
+        await user.delete();
+        return;
+      }
+      throw AppFailure(AppErrorKind.signInFailed, cause: e, stackTrace: st);
+    }
   }
 
   Future<void> signOut() async {
@@ -114,5 +167,7 @@ class GoogleAuthService {
 }
 
 final googleAuthServiceProvider = Provider<GoogleAuthService>(
-  (ref) => GoogleAuthService(),
+  (ref) => GoogleAuthService(
+    cloudStore: ref.watch(cloudSyncStoreProvider),
+  ),
 );

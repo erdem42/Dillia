@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,34 +8,57 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/auth/account_session_controller.dart';
 import '../../core/auth/google_auth_service.dart';
 import '../../core/config/app_config_provider.dart';
+import '../../core/config/app_environment.dart';
 import '../../core/database/database_providers.dart';
 import '../../core/entitlements/entitlements_provider.dart';
+import '../../core/error/app_failure.dart';
+import '../../core/error/error_reporter.dart';
+import '../../core/notifications/reminder_notification_service.dart';
+import '../../core/platform/system_settings_launcher.dart';
 import '../../core/sync/sync_service.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/digital_time_picker_sheet.dart';
 import '../../l10n/app_localizations.dart';
 import '../exercises/exercise_playground_screen.dart';
+import '../legal/legal_documents_screen.dart';
 import '../monetization/monetization_navigation.dart';
 import '../onboarding/onboarding_flow_screen.dart';
+import 'profile_widgets.dart';
 
-const String kAppVersionString = '0.1.0+1';
+export 'profile_widgets.dart' show DilliaLogoMark;
+
+/// Yedek uygulama sürüm sabiti; çalışma zamanında [appVersionProvider] platform
+/// paket bilgisini (`PackageManager` / `Info.plist`) okur.
+const String kAppVersionString = SystemSettingsLauncher.fallbackVersion;
+
+final appVersionProvider = FutureProvider<String>(
+  (ref) => SystemSettingsLauncher.getAppVersion(),
+);
 
 final availableLevelsProvider = StreamProvider<List<String>>((ref) {
   return ref.watch(contentRepositoryProvider).watchAvailableLevels().map(
-        (levels) =>
-            levels.isNotEmpty ? levels : const ['A1', 'A2', 'B1', 'B2'],
+        (levels) => (<String>{
+          'A1',
+          'A2',
+          'B1',
+          'B2',
+          ...levels,
+        }.toList()
+          ..sort()),
       );
 });
 
 /// Profil ve ayarlar ekranı:
 /// - Kullanıcı adı, e-posta, kopyalanabilir ID ve Oturumu kapat
-/// - Abonelik bilgisi, Satın alımları geri yükle ve geçici "Premium aç/kapat" anahtarı
-/// - Ses, Bildirimler + dijital hatırlatma saati, Günlük kelime sayısı,
-///   Yeni kelime sayısı tercihi, Tekrar kelime sayısı tercihi, Seviye, Dil
-/// - 7 tema (Sistem, Koyu, Gece, Bordo, Bej, Krem, Açık) — daire şeklinde ve tema rengi dolgulu
-/// - ❤️ Dillia'ya destek ol, İyileştirme önerisi, Arkadaş daveti, Play Store'da değerlendir
+/// - Abonelik bilgisi, Satın alımları geri yükle (mock anahtarı yalnızca debug geliştirme modunda)
+/// - Ses, Bildirimler + dijital hatırlatma saati (gerçek yerel bildirim zamanlamalı)
+/// - Günlük kelime sayısı, Yeni/Tekrar kelime sayısı tercihleri, Seviye, Dil
+/// - 7 tema (Sistem, Koyu, Gece, Bordo, Bej, Krem, Açık)
+/// - Destek, İyileştirme önerisi, Arkadaş daveti, Mağazada değerlendir
+/// - Yasal metinler (Gizlilik Politikası, Kullanım Koşulları, KVKK Aydınlatma Metni)
 /// - Açık Kaynak Lisansları (`showLicensePage()` + `LicenseRegistry`)
-/// - İlerlemeyi sil, Hesabı sil ve en altta Logo + Sürüm numarası.
+/// - İlerlemeyi sil, Hesabı sil (yarış korumalı ve hata yakalamalı)
+/// - En altta Logo ve dinamik uygulama sürümü.
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
 
@@ -43,6 +68,8 @@ class ProfileScreen extends ConsumerStatefulWidget {
 
 class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   String? _statusNote;
+  bool _accountActionBusy = false;
+  bool _reminderPermissionDenied = false;
 
   void _showSnack(String text) {
     if (!mounted) return;
@@ -52,6 +79,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   }
 
   Future<void> _openAuthEntry(OnboardingEntryMode mode) async {
+    if (_accountActionBusy) return;
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (ctx) => OnboardingFlowScreen(
@@ -68,10 +96,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   }
 
   Future<void> _handleSignOut() async {
+    if (_accountActionBusy) return;
     final l10n = AppLocalizations.of(context);
     final confirmed = await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(
-        builder: (ctx) => _FullScreenConfirmPage(
+        builder: (ctx) => FullScreenConfirmPage(
           icon: Icons.logout,
           iconColor: AppColors.accentLight,
           title: l10n.profileSignOutConfirmTitle,
@@ -85,7 +114,21 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
     if (confirmed != true || !mounted) return;
 
-    await _attemptSignOutWithUnsyncedCheck();
+    setState(() {
+      _accountActionBusy = true;
+      _statusNote = null;
+    });
+    try {
+      await _attemptSignOutWithUnsyncedCheck();
+    } on AppFailure catch (e, st) {
+      ref.read(errorReporterProvider).record(e, st);
+      _showSnack(e.userMessage(l10n) ?? l10n.errorSignInFailed);
+    } catch (e, st) {
+      ref.read(errorReporterProvider).record(e, st);
+      _showSnack(l10n.errorSignInFailed);
+    } finally {
+      if (mounted) setState(() => _accountActionBusy = false);
+    }
   }
 
   Future<void> _attemptSignOutWithUnsyncedCheck() async {
@@ -94,15 +137,15 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     if (!mounted) return;
 
     if (outcome == SignOutOutcome.blockedUnsynced) {
-      final action = await Navigator.of(context).push<_UnsyncedAction>(
-        MaterialPageRoute<_UnsyncedAction>(
-          builder: (_) => const _UnsyncedSignOutPage(),
+      final action = await Navigator.of(context).push<UnsyncedAction>(
+        MaterialPageRoute<UnsyncedAction>(
+          builder: (_) => const UnsyncedSignOutPage(),
         ),
       );
-      if (action == null || action == _UnsyncedAction.cancel || !mounted) {
+      if (action == null || action == UnsyncedAction.cancel || !mounted) {
         return;
       }
-      if (action == _UnsyncedAction.retry) {
+      if (action == UnsyncedAction.retry) {
         await _attemptSignOutWithUnsyncedCheck();
         return;
       }
@@ -115,10 +158,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   }
 
   Future<void> _handleResetProgress() async {
+    if (_accountActionBusy) return;
     final l10n = AppLocalizations.of(context);
     final confirmed = await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(
-        builder: (ctx) => _FullScreenConfirmPage(
+        builder: (ctx) => FullScreenConfirmPage(
           icon: Icons.restart_alt_rounded,
           iconColor: AppColors.wrong,
           title: l10n.profileResetProgressConfirmTitle,
@@ -132,13 +176,25 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
     if (confirmed != true || !mounted) return;
 
-    await ref.read(accountSessionControllerProvider).resetProgress();
-    if (mounted) {
-      Navigator.of(context).popUntil((route) => route.isFirst);
+    setState(() {
+      _accountActionBusy = true;
+      _statusNote = null;
+    });
+    try {
+      await ref.read(accountSessionControllerProvider).resetProgress();
+      if (mounted) {
+        Navigator.of(context).popUntil((route) => route.isFirst);
+      }
+    } catch (e, st) {
+      ref.read(errorReporterProvider).record(e, st);
+      _showSnack(l10n.errorResetProgressFailed);
+    } finally {
+      if (mounted) setState(() => _accountActionBusy = false);
     }
   }
 
   Future<void> _handleDeleteAccount(String? activeUid) async {
+    if (_accountActionBusy) return;
     final l10n = AppLocalizations.of(context);
     if (activeUid == null) {
       setState(() => _statusNote = l10n.profileNoAccountToDeleteNotice);
@@ -146,7 +202,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     }
     final confirmed = await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(
-        builder: (ctx) => _FullScreenConfirmPage(
+        builder: (ctx) => FullScreenConfirmPage(
           icon: Icons.delete_outline,
           iconColor: AppColors.wrong,
           title: l10n.profileDeleteConfirmTitle,
@@ -160,9 +216,23 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
     if (confirmed != true || !mounted) return;
 
-    await ref.read(accountSessionControllerProvider).deleteAccount();
-    if (mounted) {
-      Navigator.of(context).popUntil((route) => route.isFirst);
+    setState(() {
+      _accountActionBusy = true;
+      _statusNote = null;
+    });
+    try {
+      await ref.read(accountSessionControllerProvider).deleteAccount();
+      if (mounted) {
+        Navigator.of(context).popUntil((route) => route.isFirst);
+      }
+    } catch (e, st) {
+      ref.read(errorReporterProvider).record(e, st);
+      if (mounted) {
+        setState(() => _statusNote = l10n.errorAccountDeleteFailed);
+      }
+      _showSnack(l10n.errorAccountDeleteFailed);
+    } finally {
+      if (mounted) setState(() => _accountActionBusy = false);
     }
   }
 
@@ -175,7 +245,27 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     await ref.read(settingsRepositoryProvider).setPreferredLevel(level);
   }
 
+  Future<void> _toggleReminderEnabled(bool enabled) async {
+    final l10n = AppLocalizations.of(context);
+    final settings = ref.read(settingsRepositoryProvider);
+    await settings.setReminderEnabled(enabled);
+    final outcome = await ref
+        .read(reminderNotificationServiceProvider)
+        .syncWithSettings(
+          settings,
+          requestPermissionIfNeeded: enabled,
+          title: l10n.reminderNotificationTitle,
+          body: l10n.reminderNotificationBody,
+        );
+    if (!mounted) return;
+    setState(() {
+      _reminderPermissionDenied =
+          outcome == ReminderSyncOutcome.permissionDenied;
+    });
+  }
+
   Future<void> _pickDigitalReminderTime(String currentHour) async {
+    final l10n = AppLocalizations.of(context);
     final picked = await showDigitalTimePickerSheet(
       context,
       initialHourString: currentHour,
@@ -184,6 +274,39 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final settings = ref.read(settingsRepositoryProvider);
     await settings.setReminderHour(picked);
     await settings.setReminderEnabled(true);
+    final outcome = await ref
+        .read(reminderNotificationServiceProvider)
+        .syncWithSettings(
+          settings,
+          requestPermissionIfNeeded: true,
+          title: l10n.reminderNotificationTitle,
+          body: l10n.reminderNotificationBody,
+        );
+    if (!mounted) return;
+    setState(() {
+      _reminderPermissionDenied =
+          outcome == ReminderSyncOutcome.permissionDenied;
+    });
+  }
+
+  Future<void> _handleTestNotification() async {
+    final l10n = AppLocalizations.of(context);
+    final sent = await ref
+        .read(reminderNotificationServiceProvider)
+        .showTestNotification(
+          title: l10n.reminderNotificationTitle,
+          body: l10n.reminderNotificationBody,
+        );
+    if (!mounted) return;
+    if (!sent) {
+      await ref.read(settingsRepositoryProvider).setReminderEnabled(false);
+      if (!mounted) return;
+      setState(() => _reminderPermissionDenied = true);
+      _showSnack(l10n.reminderPermissionDeniedBanner);
+    } else {
+      setState(() => _reminderPermissionDenied = false);
+      _showSnack(l10n.reminderTestSentNotice);
+    }
   }
 
   Future<void> _copyUserId(String displayId) async {
@@ -193,18 +316,43 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   }
 
   Future<void> _handleRestorePurchases() async {
+    if (_accountActionBusy) return;
     final l10n = AppLocalizations.of(context);
-    final restored =
-        await ref.read(entitlementStatusSourceProvider).restorePurchases();
-    _showSnack(
-      restored
-          ? l10n.profileRestorePurchasesSuccess
-          : l10n.profileRestorePurchasesEmpty,
-    );
+    setState(() => _accountActionBusy = true);
+    try {
+      final restored =
+          await ref.read(entitlementStatusSourceProvider).restorePurchases();
+      _showSnack(
+        restored
+            ? l10n.profileRestorePurchasesSuccess
+            : l10n.profileRestorePurchasesEmpty,
+      );
+    } on AppFailure catch (e, st) {
+      ref.read(errorReporterProvider).record(e, st);
+      _showSnack(e.userMessage(l10n) ?? l10n.errorPurchaseFailed);
+    } catch (e, st) {
+      ref.read(errorReporterProvider).record(e, st);
+      _showSnack(l10n.errorPurchaseFailed);
+    } finally {
+      if (mounted) setState(() => _accountActionBusy = false);
+    }
+  }
+
+  Future<void> _handleRateStore() async {
+    final l10n = AppLocalizations.of(context);
+    final env = ref.read(appEnvironmentProvider);
+    final storeUrl = (!kIsWeb && Platform.isIOS && env.appStoreAppId.isNotEmpty)
+        ? 'https://apps.apple.com/app/id${env.appStoreAppId}?action=write-review'
+        : 'https://play.google.com/store/apps/details?id=${env.storePackageId}';
+    final opened = await SystemSettingsLauncher.openExternalUrl(storeUrl);
+    if (!opened && mounted) {
+      _showSnack(l10n.profileRatePlayStoreNotice);
+    }
   }
 
   Future<void> _showSupportSheet() async {
     final l10n = AppLocalizations.of(context);
+    final monetizationEnabled = ref.read(monetizationEnabledProvider);
     await showModalBottomSheet<void>(
       context: context,
       backgroundColor: AppColors.card,
@@ -227,7 +375,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               ),
               const SizedBox(height: 10),
               Text(
-                l10n.profileSupportDilliaBody,
+                monetizationEnabled
+                    ? l10n.profileSupportDilliaBody
+                    : l10n.supportDilliaFreeBody,
                 style: TextStyle(
                   color: AppColors.textSecondary,
                   fontSize: 14.5,
@@ -235,23 +385,43 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 ),
               ),
               const SizedBox(height: 18),
-              FilledButton(
-                key: const Key('support_open_paywall_button'),
-                onPressed: () {
-                  Navigator.of(ctx).pop();
-                  openPaywall(context);
-                },
-                child: Text(l10n.paywallTitle),
-              ),
-              const SizedBox(height: 10),
-              OutlinedButton(
-                key: const Key('support_rate_button'),
-                onPressed: () {
-                  Navigator.of(ctx).pop();
-                  _showSnack(l10n.profileRatePlayStoreNotice);
-                },
-                child: Text(l10n.profileRatePlayStoreTitle),
-              ),
+              if (monetizationEnabled) ...[
+                FilledButton(
+                  key: const Key('support_open_paywall_button'),
+                  onPressed: () {
+                    Navigator.of(ctx).pop();
+                    openPaywall(context);
+                  },
+                  child: Text(l10n.paywallTitle),
+                ),
+                const SizedBox(height: 10),
+                OutlinedButton(
+                  key: const Key('support_rate_button'),
+                  onPressed: () {
+                    Navigator.of(ctx).pop();
+                    _handleRateStore();
+                  },
+                  child: Text(l10n.profileRatePlayStoreTitle),
+                ),
+              ] else ...[
+                FilledButton(
+                  key: const Key('support_rate_button'),
+                  onPressed: () {
+                    Navigator.of(ctx).pop();
+                    _handleRateStore();
+                  },
+                  child: Text(l10n.profileRatePlayStoreTitle),
+                ),
+                const SizedBox(height: 10),
+                OutlinedButton(
+                  key: const Key('support_invite_button'),
+                  onPressed: () {
+                    Navigator.of(ctx).pop();
+                    _handleInviteFriend();
+                  },
+                  child: Text(l10n.profileInviteFriendTitle),
+                ),
+              ],
             ],
           ),
         ),
@@ -329,12 +499,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     _showSnack(l10n.profileInviteCopiedNotice);
   }
 
-  void _openLicensesPage() {
+  void _openLicensesPage(String versionLabel) {
     final l10n = AppLocalizations.of(context);
     showLicensePage(
       context: context,
       applicationName: l10n.appTitle,
-      applicationVersion: kAppVersionString,
+      applicationVersion: versionLabel,
       applicationIcon: const Padding(
         padding: EdgeInsets.only(top: 8, bottom: 8),
         child: DilliaLogoMark(size: 52),
@@ -406,6 +576,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final config = ref.watch(appConfigProvider);
+    final monetizationEnabled = ref.watch(monetizationEnabledProvider);
+    final env = ref.watch(appEnvironmentProvider);
+    final showDebugMockSwitch = env.allowDebugMocks && !env.hasRevenueCatKey;
+    final versionString =
+        ref.watch(appVersionProvider).asData?.value ?? kAppVersionString;
+
     final activeUid = ref.watch(activeAccountUidProvider);
     String deviceId = 'local';
     try {
@@ -417,14 +593,20 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     if (activeUid != null) {
       try {
         userProfile = ref.watch(googleAuthServiceProvider).currentUserProfile;
-      } catch (_) {}
+      } catch (e, st) {
+        ref.read(errorReporterProvider).record(e, st);
+      }
     }
     final userName = (userProfile?.displayName?.trim().isNotEmpty ?? false)
         ? userProfile!.displayName!.trim()
-        : (activeUid != null ? l10n.profileSignedInTitle : l10n.profileGuestName);
+        : (activeUid != null
+            ? l10n.profileSignedInTitle
+            : l10n.profileGuestName);
     final userEmail = (userProfile?.email?.trim().isNotEmpty ?? false)
         ? userProfile!.email!.trim()
-        : (activeUid != null ? l10n.profileSignedInBody : l10n.profileGuestEmail);
+        : (activeUid != null
+            ? l10n.profileSignedInBody
+            : l10n.profileGuestEmail);
 
     final entitlements = ref.watch(entitlementsProvider);
     final soundEnabled =
@@ -456,10 +638,18 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           l10n.profileTitle,
           style: const TextStyle(fontWeight: FontWeight.w800),
         ),
+        bottom: _accountActionBusy
+            ? const PreferredSize(
+                preferredSize: Size.fromHeight(3),
+                child: LinearProgressIndicator(minHeight: 3),
+              )
+            : null,
       ),
-      body: ListView(
+      body: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
-        children: [
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
           // 1. Hesap kartı: Kullanıcı adı, E-posta, ID ve Giriş / Oturumu kapat
           Card(
             child: Padding(
@@ -557,9 +747,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         Expanded(
                           child: FilledButton(
                             key: const Key('profile_create_account_button'),
-                            onPressed: () => _openAuthEntry(
-                              OnboardingEntryMode.createAccount,
-                            ),
+                            onPressed: _accountActionBusy
+                                ? null
+                                : () => _openAuthEntry(
+                                      OnboardingEntryMode.createAccount,
+                                    ),
                             style: FilledButton.styleFrom(
                               overlayColor: Colors.transparent,
                               splashFactory: NoSplash.splashFactory,
@@ -575,8 +767,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         Expanded(
                           child: OutlinedButton(
                             key: const Key('profile_sign_in_button'),
-                            onPressed: () =>
-                                _openAuthEntry(OnboardingEntryMode.signIn),
+                            onPressed: _accountActionBusy
+                                ? null
+                                : () => _openAuthEntry(
+                                      OnboardingEntryMode.signIn,
+                                    ),
                             style: OutlinedButton.styleFrom(
                               overlayColor: Colors.transparent,
                               splashFactory: NoSplash.splashFactory,
@@ -593,7 +788,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   else
                     OutlinedButton.icon(
                       key: const Key('profile_sign_out_button'),
-                      onPressed: _handleSignOut,
+                      onPressed: _accountActionBusy ? null : _handleSignOut,
                       style: OutlinedButton.styleFrom(
                         minimumSize: const Size.fromHeight(46),
                         shape: RoundedRectangleBorder(
@@ -609,82 +804,86 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           ),
           const SizedBox(height: 14),
 
-          // 2. Abonelik kartı: Abonelik bilgisi, Geçici Premium aç/kapat (mock) ve Satın alımları geri yükle
-          Card(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                ListTile(
-                  key: const Key('profile_subscription_info_tile'),
-                  leading: Icon(
-                    Icons.workspace_premium_outlined,
-                    color: AppColors.accentLight,
-                  ),
-                  title: Text(
-                    l10n.profileSubscriptionStatusLabel,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  subtitle: Text(
-                    subscriptionUnlocked
-                        ? l10n.profileSubscriptionPremiumValue
-                        : l10n.profileSubscriptionFreeValue(
-                            entitlements.dailyNewWords ?? 5,
-                          ),
-                    style: TextStyle(
-                      color: subscriptionUnlocked
-                          ? AppColors.correct
-                          : AppColors.textSecondary,
-                      fontWeight: FontWeight.w600,
+          // 2. Abonelik kartı (yalnızca ücretlendirme aktif sürümlerde gösterilir)
+          if (monetizationEnabled) ...[
+            Card(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ListTile(
+                    key: const Key('profile_subscription_info_tile'),
+                    leading: Icon(
+                      Icons.workspace_premium_outlined,
+                      color: AppColors.accentLight,
                     ),
-                  ),
-                  trailing: Icon(
-                    Icons.chevron_right,
-                    color: AppColors.textSecondary,
-                  ),
-                  onTap: () => openPaywall(context),
-                ),
-                Divider(height: 1, color: AppColors.divider),
-                SwitchListTile(
-                  key: const Key('profile_mock_premium_switch'),
-                  title: Text(
-                    l10n.profileMockPremiumSwitchTitle,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  subtitle: Text(
-                    l10n.profileMockPremiumSwitchSubtitle,
-                    style: TextStyle(
+                    title: Text(
+                      l10n.profileSubscriptionStatusLabel,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    subtitle: Text(
+                      subscriptionUnlocked
+                          ? l10n.profileSubscriptionPremiumValue
+                          : l10n.profileSubscriptionFreeValue(
+                              entitlements.dailyNewWords ?? 5,
+                            ),
+                      style: TextStyle(
+                        color: subscriptionUnlocked
+                            ? AppColors.correct
+                            : AppColors.textSecondary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    trailing: Icon(
+                      Icons.chevron_right,
                       color: AppColors.textSecondary,
-                      fontSize: 12.5,
                     ),
+                    onTap: () => openPaywall(context),
                   ),
-                  activeTrackColor: AppColors.accent,
-                  activeThumbColor: AppColors.onAccent,
-                  value: subscriptionUnlocked,
-                  onChanged: (v) async {
-                    await ref
-                        .read(entitlementStatusSourceProvider)
-                        .setSubscriptionActive(v);
-                  },
-                ),
-                Divider(height: 1, color: AppColors.divider),
-                ListTile(
-                  key: const Key('profile_restore_purchases_tile'),
-                  leading: Icon(
-                    Icons.restore_rounded,
-                    color: AppColors.accentLight,
+                  if (showDebugMockSwitch) ...[
+                    Divider(height: 1, color: AppColors.divider),
+                    SwitchListTile(
+                      key: const Key('profile_mock_premium_switch'),
+                      title: Text(
+                        l10n.profileMockPremiumSwitchTitle,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      subtitle: Text(
+                        l10n.profileMockPremiumSwitchSubtitle,
+                        style: TextStyle(
+                          color: AppColors.textSecondary,
+                          fontSize: 12.5,
+                        ),
+                      ),
+                      activeTrackColor: AppColors.accent,
+                      activeThumbColor: AppColors.onAccent,
+                      value: subscriptionUnlocked,
+                      onChanged: (v) async {
+                        await ref
+                            .read(entitlementStatusSourceProvider)
+                            .setSubscriptionActive(v);
+                      },
+                    ),
+                  ],
+                  Divider(height: 1, color: AppColors.divider),
+                  ListTile(
+                    key: const Key('profile_restore_purchases_tile'),
+                    leading: Icon(
+                      Icons.restore_rounded,
+                      color: AppColors.accentLight,
+                    ),
+                    title: Text(
+                      l10n.profileRestorePurchasesTitle,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    onTap: _accountActionBusy ? null : _handleRestorePurchases,
                   ),
-                  title: Text(
-                    l10n.profileRestorePurchasesTitle,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  onTap: _handleRestorePurchases,
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-          const SizedBox(height: 14),
+            const SizedBox(height: 14),
+          ],
 
-          // 3. Ayarlar ve Tercihler kartı: Ses, Bildirimler, Günlük/Yeni/Tekrar kelime sayıları, Seviye, Dil, 7 Daire Tema
+          // 3. Ayarlar ve Tercihler kartı
           Card(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -735,76 +934,155 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           ],
                         ),
                       ),
-                      GestureDetector(
-                        key: const Key('profile_reminder_digital_time_button'),
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () => _pickDigitalReminderTime(reminderHour),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 8,
-                          ),
-                          decoration: BoxDecoration(
-                            color: reminderEnabled
-                                ? AppColors.accent.withValues(alpha: 0.16)
-                                : AppColors.background,
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: reminderEnabled
-                                  ? AppColors.accent
-                                  : AppColors.divider,
-                              width: reminderEnabled ? 1.6 : 1,
+                      Semantics(
+                        button: true,
+                        label: '${l10n.profileSettingReminderHour}: $reminderHour',
+                        child: GestureDetector(
+                          key: const Key('profile_reminder_digital_time_button'),
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => _pickDigitalReminderTime(reminderHour),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 8,
                             ),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.schedule_rounded,
-                                size: 17,
+                            decoration: BoxDecoration(
+                              color: reminderEnabled
+                                  ? AppColors.accent.withValues(alpha: 0.16)
+                                  : AppColors.background,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
                                 color: reminderEnabled
-                                    ? AppColors.accentLight
-                                    : AppColors.textSecondary,
+                                    ? AppColors.accent
+                                    : AppColors.divider,
+                                width: reminderEnabled ? 1.6 : 1,
                               ),
-                              const SizedBox(width: 7),
-                              Text(
-                                reminderHour,
-                                key: const Key('profile_reminder_digital_value'),
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: 1.2,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.schedule_rounded,
+                                  size: 17,
                                   color: reminderEnabled
                                       ? AppColors.accentLight
-                                      : AppColors.textPrimary,
-                                  fontFeatures: const [
-                                    FontFeature.tabularFigures(),
-                                  ],
+                                      : AppColors.textSecondary,
                                 ),
-                              ),
-                            ],
+                                const SizedBox(width: 7),
+                                Text(
+                                  reminderHour,
+                                  key: const Key(
+                                    'profile_reminder_digital_value',
+                                  ),
+                                  style: TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 1.2,
+                                    color: reminderEnabled
+                                        ? AppColors.accentLight
+                                        : AppColors.textPrimary,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
                       const SizedBox(width: 6),
-                      Switch(
-                        key: const Key('profile_reminder_switch'),
-                        activeTrackColor: AppColors.accent,
-                        activeThumbColor: AppColors.onAccent,
-                        value: reminderEnabled,
-                        onChanged: (v) async {
-                          await ref
-                              .read(settingsRepositoryProvider)
-                              .setReminderEnabled(v);
-                        },
+                      Semantics(
+                        label: l10n.profileReminderToggleLabel,
+                        child: Switch(
+                          key: const Key('profile_reminder_switch'),
+                          activeTrackColor: AppColors.accent,
+                          activeThumbColor: AppColors.onAccent,
+                          value: reminderEnabled,
+                          onChanged: _toggleReminderEnabled,
+                        ),
                       ),
                     ],
                   ),
                 ),
+                if (_reminderPermissionDenied)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                    child: Container(
+                      key: const Key('profile_reminder_permission_banner'),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: AppColors.wrong.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: AppColors.wrong.withValues(alpha: 0.4),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            l10n.reminderPermissionDeniedBanner,
+                            style: TextStyle(
+                              color: AppColors.textPrimary,
+                              fontSize: 12.5,
+                              height: 1.35,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: OutlinedButton(
+                              key: const Key(
+                                'profile_reminder_open_settings_button',
+                              ),
+                              onPressed: SystemSettingsLauncher.openAppSettings,
+                              style: OutlinedButton.styleFrom(
+                                minimumSize: const Size(0, 34),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                ),
+                                textStyle: const TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              child: Text(l10n.actionGoToSettings),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                else if (reminderEnabled)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 0, 16, 8),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        key: const Key('profile_test_notification_button'),
+                        onPressed: _handleTestNotification,
+                        style: TextButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          foregroundColor: AppColors.accentLight,
+                          textStyle: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        icon: const Icon(
+                          Icons.notifications_active_outlined,
+                          size: 16,
+                        ),
+                        label: Text(l10n.reminderTestButton),
+                      ),
+                    ),
+                  ),
                 Divider(height: 1, color: AppColors.divider),
 
                 // Günlük kelime sayısı
-                _CounterPreferenceRow(
+                CounterPreferenceRow(
                   rowKey: const Key('profile_daily_word_goal_row'),
                   title: l10n.profileDailyWordGoalTitle,
                   value: dailyWordGoal,
@@ -820,7 +1098,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 Divider(height: 1, color: AppColors.divider),
 
                 // Yeni kelime sayısı tercihi
-                _CounterPreferenceRow(
+                CounterPreferenceRow(
                   rowKey: const Key('profile_preferred_new_words_row'),
                   title: l10n.profilePreferredNewWordsTitle,
                   value: preferredNewWords,
@@ -836,7 +1114,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 Divider(height: 1, color: AppColors.divider),
 
                 // Tekrar kelime sayısı tercihi
-                _CounterPreferenceRow(
+                CounterPreferenceRow(
                   rowKey: const Key('profile_preferred_review_words_row'),
                   title: l10n.profilePreferredReviewWordsTitle,
                   value: preferredReviewWords,
@@ -870,14 +1148,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         spacing: 8,
                         runSpacing: 8,
                         children: [
-                          _OptionPill(
+                          OptionPill(
                             key: const Key('profile_level_all'),
                             label: l10n.levelFilterAll,
                             selected: preferredLevel == null,
                             onTap: () => _selectLevel(null),
                           ),
                           for (final lvl in availableLevels)
-                            _OptionPill(
+                            OptionPill(
                               key: Key('profile_level_$lvl'),
                               label: lvl,
                               selected: preferredLevel == lvl,
@@ -919,7 +1197,29 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 ),
                 Divider(height: 1, color: AppColors.divider),
 
-                // Tema seçimi: Sistem, Koyu, Gece, Bordo, Bej, Krem, Açık — daire şeklinde ve tema rengi dolgulu
+                // Başlangıç tercihleri (Onboarding sihirbazını tekrar aç)
+                ListTile(
+                  key: const Key('profile_rerun_onboarding_tile'),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (ctx) => OnboardingFlowScreen(
+                        skipAccountStep: true,
+                        onComplete: () => Navigator.of(ctx).pop(),
+                      ),
+                    ),
+                  ),
+                  title: Text(
+                    l10n.profileRerunOnboardingTitle,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  trailing: Icon(
+                    Icons.chevron_right,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+                Divider(height: 1, color: AppColors.divider),
+
+                // Tema seçimi: Sistem, Koyu, Gece, Bordo, Bej, Krem, Açık
                 Padding(
                   key: const Key('profile_theme_selector'),
                   padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
@@ -947,7 +1247,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             (AppThemePreset.krem, l10n.themeCreamName),
                             (AppThemePreset.acik, l10n.themeLightName),
                           ])
-                            _ThemeCircleOption(
+                            ThemeCircleOption(
                               key: Key('theme_chip_${preset.id}'),
                               preset: preset,
                               label: label,
@@ -964,7 +1264,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           ),
           const SizedBox(height: 14),
 
-          // 4. Destek, Topluluk ve Hakkında kartı
+          // 4. Destek, Topluluk, Yasal ve Hakkında kartı
           Card(
             child: Column(
               children: [
@@ -1035,7 +1335,67 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     size: 18,
                     color: AppColors.textSecondary,
                   ),
-                  onTap: () => _showSnack(l10n.profileRatePlayStoreNotice),
+                  onTap: _handleRateStore,
+                ),
+                Divider(height: 1, color: AppColors.divider),
+                ListTile(
+                  key: const Key('profile_privacy_policy_tile'),
+                  leading: Icon(
+                    Icons.privacy_tip_outlined,
+                    color: AppColors.textSecondary,
+                  ),
+                  title: Text(
+                    l10n.legalPrivacyPolicyTitle,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  trailing: Icon(
+                    Icons.chevron_right,
+                    color: AppColors.textSecondary,
+                  ),
+                  onTap: () => openLegalDocument(
+                    context,
+                    LegalDocumentType.privacyPolicy,
+                  ),
+                ),
+                Divider(height: 1, color: AppColors.divider),
+                ListTile(
+                  key: const Key('profile_terms_tile'),
+                  leading: Icon(
+                    Icons.gavel_rounded,
+                    color: AppColors.textSecondary,
+                  ),
+                  title: Text(
+                    l10n.legalTermsOfUseTitle,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  trailing: Icon(
+                    Icons.chevron_right,
+                    color: AppColors.textSecondary,
+                  ),
+                  onTap: () => openLegalDocument(
+                    context,
+                    LegalDocumentType.termsOfUse,
+                  ),
+                ),
+                Divider(height: 1, color: AppColors.divider),
+                ListTile(
+                  key: const Key('profile_kvkk_tile'),
+                  leading: Icon(
+                    Icons.verified_user_outlined,
+                    color: AppColors.textSecondary,
+                  ),
+                  title: Text(
+                    l10n.legalKvkkTitle,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  trailing: Icon(
+                    Icons.chevron_right,
+                    color: AppColors.textSecondary,
+                  ),
+                  onTap: () => openLegalDocument(
+                    context,
+                    LegalDocumentType.kvkkNotice,
+                  ),
                 ),
                 Divider(height: 1, color: AppColors.divider),
                 ListTile(
@@ -1052,19 +1412,20 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     Icons.chevron_right,
                     color: AppColors.textSecondary,
                   ),
-                  onTap: _openLicensesPage,
+                  onTap: () => _openLicensesPage(versionString),
                 ),
               ],
             ),
           ),
           const SizedBox(height: 14),
 
-          // 5. Veri ve hesap yönetimi kartı: İlerlemeyi sil, Oturumu kapat (varsa) & Hesabı sil
+          // 5. Veri ve hesap yönetimi kartı: İlerlemeyi sil & Hesabı sil
           Card(
             child: Column(
               children: [
                 ListTile(
                   key: const Key('profile_reset_progress_button'),
+                  enabled: !_accountActionBusy,
                   leading: Icon(
                     Icons.restart_alt_rounded,
                     color: AppColors.wrong,
@@ -1076,11 +1437,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  onTap: _handleResetProgress,
+                  onTap: _accountActionBusy ? null : _handleResetProgress,
                 ),
                 Divider(height: 1, color: AppColors.divider),
                 ListTile(
                   key: const Key('profile_delete_account_button'),
+                  enabled: !_accountActionBusy,
                   leading: Icon(
                     Icons.delete_outline,
                     color: activeUid != null
@@ -1096,7 +1458,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  onTap: () => _handleDeleteAccount(activeUid),
+                  onTap: _accountActionBusy
+                      ? null
+                      : () => _handleDeleteAccount(activeUid),
                 ),
               ],
             ),
@@ -1147,7 +1511,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  l10n.profileVersionLabel(kAppVersionString),
+                  l10n.profileVersionLabel(versionString),
                   key: const Key('profile_footer_version'),
                   style: TextStyle(
                     color: AppColors.textSecondary,
@@ -1158,480 +1522,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               ],
             ),
           ),
-          const SizedBox(height: 12),
-        ],
-      ),
-    );
-  }
-}
-
-/// Dillia uygulama logosu rozeti.
-class DilliaLogoMark extends StatelessWidget {
-  const DilliaLogoMark({super.key, this.size = 44});
-
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            AppColors.accent,
-            AppColors.accentLight,
+            const SizedBox(height: 12),
           ],
-        ),
-        borderRadius: BorderRadius.circular(size * 0.30),
-      ),
-      alignment: Alignment.center,
-      child: Text(
-        'D',
-        style: TextStyle(
-          color: AppColors.onAccent,
-          fontSize: size * 0.52,
-          fontWeight: FontWeight.w800,
-        ),
-      ),
-    );
-  }
-}
-
-class _CounterPreferenceRow extends StatelessWidget {
-  const _CounterPreferenceRow({
-    required this.rowKey,
-    required this.title,
-    required this.value,
-    required this.min,
-    required this.max,
-    required this.step,
-    required this.minusKey,
-    required this.plusKey,
-    required this.onChanged,
-  });
-
-  final Key rowKey;
-  final String title;
-  final int value;
-  final int min;
-  final int max;
-  final int step;
-  final Key minusKey;
-  final Key plusKey;
-  final ValueChanged<int> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final canDec = value - step >= min;
-    final canInc = value + step <= max;
-
-    return Padding(
-      key: rowKey,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              title,
-              style: const TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-          Container(
-            decoration: BoxDecoration(
-              color: AppColors.background,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: AppColors.divider),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                GestureDetector(
-                  key: minusKey,
-                  behavior: HitTestBehavior.opaque,
-                  onTap: canDec ? () => onChanged(value - step) : null,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 8,
-                    ),
-                    child: Icon(
-                      Icons.remove,
-                      size: 16,
-                      color: canDec
-                          ? AppColors.textPrimary
-                          : AppColors.textSecondary.withValues(alpha: 0.35),
-                    ),
-                  ),
-                ),
-                SizedBox(
-                  width: 32,
-                  child: Text(
-                    '$value',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 14.5,
-                      color: AppColors.accentLight,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ),
-                GestureDetector(
-                  key: plusKey,
-                  behavior: HitTestBehavior.opaque,
-                  onTap: canInc ? () => onChanged(value + step) : null,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 8,
-                    ),
-                    child: Icon(
-                      Icons.add,
-                      size: 16,
-                      color: canInc
-                          ? AppColors.textPrimary
-                          : AppColors.textSecondary.withValues(alpha: 0.35),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Daire şeklinde ve tema rengi dolgulu tema seçeneği.
-class _ThemeCircleOption extends StatelessWidget {
-  const _ThemeCircleOption({
-    super.key,
-    required this.preset,
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final AppThemePreset preset;
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final isSystem = preset == AppThemePreset.sistem;
-    final palette = AppPalette.forPreset(
-      preset,
-      platformBrightness: MediaQuery.platformBrightnessOf(context),
-    );
-    final fillColor = switch (preset) {
-      AppThemePreset.koyu => AppPalette.koyu.background,
-      AppThemePreset.gece => AppPalette.gece.background,
-      AppThemePreset.bordo => AppPalette.bordo.accent,
-      AppThemePreset.bej => AppPalette.bej.background,
-      AppThemePreset.krem => AppPalette.krem.background,
-      AppThemePreset.acik => AppPalette.acik.background,
-      AppThemePreset.sistem => palette.accent,
-    };
-    final checkColor =
-        preset.isDark || preset == AppThemePreset.bordo ? Colors.white : Colors.black87;
-
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 44,
-            height: 44,
-            padding: const EdgeInsets.all(3),
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: selected ? AppColors.accent : AppColors.divider,
-                width: selected ? 2.4 : 1.2,
-              ),
-            ),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: isSystem ? null : fillColor,
-                gradient: isSystem
-                    ? LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [
-                          AppPalette.koyu.background,
-                          AppPalette.acik.background,
-                        ],
-                        stops: const [0.5, 0.5],
-                      )
-                    : null,
-              ),
-              child: selected
-                  ? Icon(
-                      Icons.check_rounded,
-                      size: 20,
-                      color: isSystem ? AppColors.accent : checkColor,
-                    )
-                  : (isSystem
-                      ? Icon(
-                          Icons.brightness_auto_rounded,
-                          size: 17,
-                          color: AppColors.accent,
-                        )
-                      : null),
-            ),
-          ),
-          const SizedBox(height: 5),
-          Text(
-            label,
-            style: TextStyle(
-              color: selected ? AppColors.accentLight : AppColors.textSecondary,
-              fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-              fontSize: 12,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _OptionPill extends StatelessWidget {
-  const _OptionPill({
-    super.key,
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        decoration: BoxDecoration(
-          color: selected
-              ? AppColors.accent.withValues(alpha: 0.16)
-              : AppColors.background,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: selected ? AppColors.accent : AppColors.divider,
-            width: selected ? 1.7 : 1,
-          ),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            color: selected ? AppColors.accentLight : AppColors.textPrimary,
-            fontWeight: FontWeight.w700,
-            fontSize: 13.5,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _FullScreenConfirmPage extends StatelessWidget {
-  const _FullScreenConfirmPage({
-    required this.icon,
-    required this.iconColor,
-    required this.title,
-    required this.body,
-    required this.primaryKey,
-    required this.primaryLabel,
-    required this.primaryColor,
-    required this.cancelLabel,
-  });
-
-  final IconData icon;
-  final Color iconColor;
-  final String title;
-  final String body;
-  final Key primaryKey;
-  final String primaryLabel;
-  final Color primaryColor;
-  final String cancelLabel;
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Spacer(),
-              Center(
-                child: Container(
-                  width: 88,
-                  height: 88,
-                  decoration: BoxDecoration(
-                    color: AppColors.card,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(icon, size: 38, color: iconColor),
-                ),
-              ),
-              const SizedBox(height: 24),
-              Text(
-                title,
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                body,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: AppColors.textSecondary,
-                  fontSize: 16,
-                  height: 1.45,
-                ),
-              ),
-              const Spacer(),
-              FilledButton(
-                key: primaryKey,
-                style: FilledButton.styleFrom(
-                  backgroundColor: primaryColor,
-                  foregroundColor: AppColors.onAccent,
-                  overlayColor: Colors.transparent,
-                  splashFactory: NoSplash.splashFactory,
-                ),
-                onPressed: () => Navigator.of(context).pop(true),
-                child: Text(primaryLabel),
-              ),
-              const SizedBox(height: 12),
-              SizedBox(
-                height: 56,
-                child: OutlinedButton(
-                  onPressed: () => Navigator.of(context).pop(false),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.textPrimary,
-                    overlayColor: Colors.transparent,
-                    splashFactory: NoSplash.splashFactory,
-                    side: BorderSide(color: AppColors.divider),
-                  ),
-                  child: Text(cancelLabel),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-enum _UnsyncedAction { retry, forceSignOut, cancel }
-
-class _UnsyncedSignOutPage extends StatelessWidget {
-  const _UnsyncedSignOutPage();
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    return Scaffold(
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Spacer(),
-              Center(
-                child: Container(
-                  width: 88,
-                  height: 88,
-                  decoration: BoxDecoration(
-                    color: AppColors.card,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(
-                    Icons.warning_amber_rounded,
-                    size: 40,
-                    color: AppColors.reviewAccent,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 24),
-              Text(
-                l10n.profileUnsyncedWarningTitle,
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                l10n.profileUnsyncedWarningBody,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: AppColors.textSecondary,
-                  fontSize: 16,
-                  height: 1.45,
-                ),
-              ),
-              const Spacer(),
-              FilledButton(
-                key: const Key('retry_unsynced_sign_out_button'),
-                onPressed: () =>
-                    Navigator.of(context).pop(_UnsyncedAction.retry),
-                child: Text(l10n.actionRetry),
-              ),
-              const SizedBox(height: 12),
-              SizedBox(
-                height: 56,
-                child: OutlinedButton(
-                  key: const Key('force_unsynced_sign_out_button'),
-                  onPressed: () =>
-                      Navigator.of(context).pop(_UnsyncedAction.forceSignOut),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.wrong,
-                    overlayColor: Colors.transparent,
-                    splashFactory: NoSplash.splashFactory,
-                    side: BorderSide(color: AppColors.wrong),
-                  ),
-                  child: Text(l10n.profileForceSignOutButton),
-                ),
-              ),
-              const SizedBox(height: 12),
-              SizedBox(
-                height: 56,
-                child: OutlinedButton(
-                  key: const Key('cancel_unsynced_sign_out_button'),
-                  onPressed: () =>
-                      Navigator.of(context).pop(_UnsyncedAction.cancel),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.textPrimary,
-                    overlayColor: Colors.transparent,
-                    splashFactory: NoSplash.splashFactory,
-                    side: BorderSide(color: AppColors.divider),
-                  ),
-                  child: Text(l10n.actionCancel),
-                ),
-              ),
-            ],
-          ),
         ),
       ),
     );

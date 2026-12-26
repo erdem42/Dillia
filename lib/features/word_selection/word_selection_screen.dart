@@ -315,9 +315,12 @@ class _WordSelectionScreenState extends ConsumerState<WordSelectionScreen> {
         selectedCount >= minWords &&
         selectedCount <= maxWords;
 
+    final nowUtcMs = DateTime.now().toUtc().millisecondsSinceEpoch;
     final excludedIds = <String>{
       for (final p in progressMap.values)
-        if (p.ilkOgrenmeBitti) p.kelimeId,
+        if (p.ilkOgrenmeBitti ||
+            (p.dinlenmeBitis != null && p.dinlenmeBitis! > nowUtcMs))
+          p.kelimeId,
       ...knownIds,
     }..removeWhere((id) => selection.choiceFor(id) != null);
 

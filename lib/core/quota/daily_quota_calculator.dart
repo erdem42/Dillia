@@ -75,9 +75,14 @@ class DailyQuotaCalculator {
     LocalDay? serverLocalDay,
   }) {
     if (serverLocalDay != null) {
-      final diff = deviceLocalDay.differenceInDays(serverLocalDay).abs();
-      if (diff > config.sunucuZamaniFarkEsigiGun) {
-        // Spec bölüm 17 & 21: fark 1 günden büyükse sunucu günü esas alınır.
+      final deviceDiff = deviceLocalDay.differenceInDays(serverLocalDay).abs();
+      final maxSeenDiff = maxSeenDay != null
+          ? maxSeenDay.differenceInDays(serverLocalDay).abs()
+          : 0;
+      if (deviceDiff > config.sunucuZamaniFarkEsigiGun ||
+          maxSeenDiff > config.sunucuZamaniFarkEsigiGun) {
+        // Spec bölüm 17 & 21: fark 1 günden büyükse sunucu günü esas alınır;
+        // ileri alınmış takılı en_buyuk_yerel_gun değeri de sunucu gününe onarılır.
         return (
           effectiveDay: serverLocalDay,
           updatedMaxSeenDay: serverLocalDay,

@@ -1,14 +1,18 @@
 import 'dart:async';
-import 'dart:io';
 
-import 'package:flutter/foundation.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
+
+import '../config/app_environment.dart';
 
 /// AdMob ödüllü reklam + Google UMP onay servisi (spec bölüm 11, 19, 20, P14).
 ///
-/// - Google'ın resmi test reklam birimi kimliklerini kullanır.
-/// - Reklam yüklenemezse düğme gizlenir, kullanıcıya hata gösterilmez.
+/// - `prod` ortamında yalnızca yapılandırılmış gerçek reklam birimi kullanılır;
+///   tanımsızsa test reklamı gösterilmez, düğme gizlenir.
+/// - `dev` / `staging` ortamlarında yapılandırma yoksa Google resmi test
+///   kimliklerine düşer.
+/// - Reklam veya UMP yanıt vermezse zaman aşımıyla güvenli şekilde `false` döner.
 abstract interface class RewardedAdService {
+  Future<void> initializeSdk();
   Future<void> requestConsentIfNeeded();
   Future<bool> loadRewardedAd();
   bool get isReady;
@@ -16,54 +20,89 @@ abstract interface class RewardedAdService {
 }
 
 class AdMobRewardedAdService implements RewardedAdService {
-  /// Google'ın resmi herkese açık test ödüllü reklam birimi kimlikleri.
-  static String get testRewardedAdUnitId {
-    if (!kIsWeb && Platform.isIOS) {
-      return 'ca-app-pub-3940256099942544/1712485313';
-    }
-    return 'ca-app-pub-3940256099942544/5224354917';
-  }
+  AdMobRewardedAdService({
+    AppEnvironment? environment,
+    this.loadTimeout = const Duration(seconds: 10),
+  }) : _env = environment ?? AppEnvironment.fromDartDefines();
+
+  final AppEnvironment _env;
+  final Duration loadTimeout;
 
   RewardedAd? _ad;
+  bool _sdkInitialized = false;
 
   @override
   bool get isReady => _ad != null;
 
   @override
+  Future<void> initializeSdk() async {
+    if (_sdkInitialized) return;
+    if (_env.activeRewardedAdUnitId == null) return;
+    try {
+      await MobileAds.instance.initialize().timeout(loadTimeout);
+      _sdkInitialized = true;
+    } catch (_) {
+      // Masaüstü / çevrimdışı ortamda sessiz kalır (spec bölüm 19).
+    }
+  }
+
+  @override
   Future<void> requestConsentIfNeeded() async {
+    if (_env.activeRewardedAdUnitId == null) return;
+    await initializeSdk();
     final completer = Completer<void>();
-    ConsentInformation.instance.requestConsentInfoUpdate(
-      ConsentRequestParameters(),
-      () {
-        ConsentForm.loadAndShowConsentFormIfRequired((_) {
+    try {
+      ConsentInformation.instance.requestConsentInfoUpdate(
+        ConsentRequestParameters(),
+        () {
+          ConsentForm.loadAndShowConsentFormIfRequired((_) {
+            if (!completer.isCompleted) completer.complete();
+          });
+        },
+        (_) {
           if (!completer.isCompleted) completer.complete();
-        });
-      },
-      (_) {
-        if (!completer.isCompleted) completer.complete();
-      },
-    );
-    await completer.future;
+        },
+      );
+      await completer.future.timeout(loadTimeout, onTimeout: () {});
+    } catch (_) {
+      if (!completer.isCompleted) completer.complete();
+    }
   }
 
   @override
   Future<bool> loadRewardedAd() async {
+    final unitId = _env.activeRewardedAdUnitId;
+    if (unitId == null || unitId.isEmpty) return false;
+
+    await initializeSdk();
     final completer = Completer<bool>();
-    await RewardedAd.load(
-      adUnitId: testRewardedAdUnitId,
-      request: const AdRequest(),
-      rewardedAdLoadCallback: RewardedAdLoadCallback(
-        onAdLoaded: (ad) {
-          _ad = ad;
-          if (!completer.isCompleted) completer.complete(true);
-        },
-        onAdFailedToLoad: (_) {
+    try {
+      await RewardedAd.load(
+        adUnitId: unitId,
+        request: const AdRequest(),
+        rewardedAdLoadCallback: RewardedAdLoadCallback(
+          onAdLoaded: (ad) {
+            _ad = ad;
+            if (!completer.isCompleted) completer.complete(true);
+          },
+          onAdFailedToLoad: (_) {
+            _ad = null;
+            if (!completer.isCompleted) completer.complete(false);
+          },
+        ),
+      );
+      return await completer.future.timeout(
+        loadTimeout,
+        onTimeout: () {
+          _ad?.dispose();
           _ad = null;
-          if (!completer.isCompleted) completer.complete(false);
+          return false;
         },
-      ),
-    );
-    return completer.future;
+      );
+    } catch (_) {
+      _ad = null;
+      return false;
+    }
   }
 
   @override
@@ -84,9 +123,14 @@ class AdMobRewardedAdService implements RewardedAdService {
         if (!completer.isCompleted) completer.complete(false);
       },
     );
-    await ad.show(
-      onUserEarnedReward: (_, _) => rewarded = true,
-    );
-    return completer.future;
+    try {
+      await ad.show(
+        onUserEarnedReward: (_, _) => rewarded = true,
+      );
+      return await completer.future;
+    } catch (_) {
+      ad.dispose();
+      return false;
+    }
   }
 }

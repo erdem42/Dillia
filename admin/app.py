@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 import uvicorn
 from fastapi import FastAPI, File, HTTPException, Query, Request, UploadFile
@@ -18,6 +19,7 @@ from .config import (
     GORSEL_DIR,
     HOST,
     PORT,
+    PROJECT_ROOT,
     RELEASES_BUILD_DIR,
     SES_DIR,
     WORDS_CSV_PATH,
@@ -58,17 +60,82 @@ app = FastAPI(
 )
 
 
+_ALLOWED_LOCAL_HOSTS = {"127.0.0.1", "::1", "[::1]", "localhost", "testclient", "testserver"}
+_MUTATING_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+
+
+def _extract_hostname(raw_host_or_url: str, *, is_url: bool) -> str:
+    value = raw_host_or_url.strip().lower()
+    if not value:
+        return ""
+    if is_url:
+        if value == "null":
+            return "null"
+        parsed = urlparse(value)
+        return (parsed.hostname or "").lower()
+    # Host basligi (orn. "127.0.0.1:8765" veya "[::1]:8765")
+    if value.startswith("["):
+        end = value.find("]")
+        return value[1:end] if end != -1 else value
+    return value.split(":", 1)[0]
+
+
 @app.middleware("http")
-async def localhost_only_guard(request: Request, call_next):
-    """Panel yalnızca bu bilgisayardan (localhost) erişilebilir."""
-    client_host = request.client.host if request.client else ""
-    allowed_hosts = {"127.0.0.1", "::1", "localhost", "testclient"}
-    if client_host and client_host not in allowed_hosts:
+async def localhost_and_csrf_guard(request: Request, call_next):
+    """
+    1. Yalnizca localhost istemcilerine izin verir.
+    2. Host basligi kontroluyle DNS-rebinding saldirilarini engeller.
+    3. Yazma isteklerinde (POST/PUT/PATCH/DELETE) Origin, Referer ve
+       Sec-Fetch-Site basliklarini dogrulayarak tarayici uzerinden CSRF engeller.
+    """
+    client_host = (request.client.host if request.client else "").lower()
+    if client_host and client_host not in _ALLOWED_LOCAL_HOSTS:
         return JSONResponse(
             status_code=403,
             content={"detail": "Bu panel yalnızca kendi bilgisayarınızda (localhost) çalışır."},
         )
-    return await call_next(request)
+
+    host_header = request.headers.get("host", "")
+    if host_header:
+        req_hostname = _extract_hostname(host_header, is_url=False)
+        if req_hostname not in _ALLOWED_LOCAL_HOSTS:
+            return JSONResponse(
+                status_code=403,
+                content={"detail": "Geçersiz Host başlığı (DNS-rebinding koruması)."},
+            )
+
+    if request.method.upper() in _MUTATING_METHODS:
+        sec_fetch_site = request.headers.get("sec-fetch-site", "").strip().lower()
+        if sec_fetch_site == "cross-site":
+            return JSONResponse(
+                status_code=403,
+                content={"detail": "Siteler arası istek reddedildi (CSRF koruması)."},
+            )
+
+        origin = request.headers.get("origin", "").strip()
+        if origin:
+            origin_host = _extract_hostname(origin, is_url=True)
+            if origin_host not in _ALLOWED_LOCAL_HOSTS:
+                return JSONResponse(
+                    status_code=403,
+                    content={"detail": "Geçersiz Origin başlığı (CSRF koruması)."},
+                )
+        else:
+            referer = request.headers.get("referer", "").strip()
+            if referer:
+                referer_host = _extract_hostname(referer, is_url=True)
+                if referer_host not in _ALLOWED_LOCAL_HOSTS:
+                    return JSONResponse(
+                        status_code=403,
+                        content={"detail": "Geçersiz Referer başlığı (CSRF koruması)."},
+                    )
+
+    response = await call_next(request)
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    if request.url.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 class ApplyPreviewRequest(BaseModel):
@@ -511,6 +578,10 @@ def api_csv_download():
         filename="words.csv",
     )
 
+
+FONTS_DIR = PROJECT_ROOT / "assets" / "fonts"
+if FONTS_DIR.is_dir():
+    app.mount("/fonts", StaticFiles(directory=str(FONTS_DIR)), name="fonts")
 
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 

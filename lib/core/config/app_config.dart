@@ -2,10 +2,11 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 
-/// Spec'teki sabit sayılar. Değerler `assets/config/app_config.json`
-/// dosyasından okunur; kodda sayı yazılmaz.
+/// Spec'teki sabit sayılar ve sürüm özellik bayrakları.
+/// Değerler `assets/config/app_config.json` dosyasından okunur; kodda sayı yazılmaz.
 class AppConfig {
   const AppConfig({
+    this.monetizationEnabled = false,
     required this.gunlukYeniKelimeHakki,
     required this.reklamBonusKelime,
     required this.gunlukReklamSiniri,
@@ -32,6 +33,11 @@ class AppConfig {
   });
 
   static const String assetPath = 'assets/config/app_config.json';
+
+  /// İlk sürümde (`false`) tüm özellikler sınırsız ve reklamsız olarak serbesttir;
+  /// ekranlarda Premium/reklam gösterilmez. Sonraki sürümlerde `true` yapılarak
+  /// arka planda hazır duran RevenueCat / AdMob / kota sistemi devreye alınır.
+  final bool monetizationEnabled;
 
   /// Bölüm 3, 11, 17: günlük yeni kelime hakkı.
   final int gunlukYeniKelimeHakki;
@@ -88,6 +94,33 @@ class AppConfig {
   final int yedekleKartiIlkKelime;
   final int yedekleKartiTekrarGun;
 
+  AppConfig copyWith({bool? monetizationEnabled}) => AppConfig(
+        monetizationEnabled: monetizationEnabled ?? this.monetizationEnabled,
+        gunlukYeniKelimeHakki: gunlukYeniKelimeHakki,
+        reklamBonusKelime: reklamBonusKelime,
+        gunlukReklamSiniri: gunlukReklamSiniri,
+        kelimeSecimMin: kelimeSecimMin,
+        kelimeSecimMax: kelimeSecimMax,
+        kelimeSecimOnerilen: kelimeSecimOnerilen,
+        zorKelimeYanlisEsigi: zorKelimeYanlisEsigi,
+        dinlenmeYanlisEsigi: dinlenmeYanlisEsigi,
+        dinlenmeGunSayisi: dinlenmeGunSayisi,
+        oturumZorKelimeSiniri: oturumZorKelimeSiniri,
+        oturumMinKelime: oturumMinKelime,
+        premiumGrupMin: premiumGrupMin,
+        premiumGrupMax: premiumGrupMax,
+        eslestirmeMaxCift: eslestirmeMaxCift,
+        setCalismaMinKelime: setCalismaMinKelime,
+        soruGecis: soruGecis,
+        cevapSonrasiBekleme: cevapSonrasiBekleme,
+        eslestirmeYanlis: eslestirmeYanlis,
+        kelimeMaxKarakter: kelimeMaxKarakter,
+        cumleMaxKarakter: cumleMaxKarakter,
+        sunucuZamaniFarkEsigiGun: sunucuZamaniFarkEsigiGun,
+        yedekleKartiIlkKelime: yedekleKartiIlkKelime,
+        yedekleKartiTekrarGun: yedekleKartiTekrarGun,
+      );
+
   factory AppConfig.fromJson(Map<String, dynamic> json) {
     int oku(String anahtar) {
       final deger = json[anahtar];
@@ -98,6 +131,7 @@ class AppConfig {
     }
 
     return AppConfig(
+      monetizationEnabled: (json['monetizationAktif'] as bool?) ?? false,
       gunlukYeniKelimeHakki: oku('gunlukYeniKelimeHakki'),
       reklamBonusKelime: oku('reklamBonusKelime'),
       gunlukReklamSiniri: oku('gunlukReklamSiniri'),

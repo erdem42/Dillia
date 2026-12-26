@@ -1,8 +1,24 @@
+import java.io.FileInputStream
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+val keystoreProperties = Properties()
+val keystorePropertiesFile = rootProject.file("key.properties")
+val hasReleaseKeystore = keystorePropertiesFile.exists()
+if (hasReleaseKeystore) {
+    FileInputStream(keystorePropertiesFile).use { keystoreProperties.load(it) }
+}
+
+val googleTestAdmobAppId = "ca-app-pub-3940256099942544~3347511713"
+val configuredAdmobAppId =
+    (project.findProperty("ADMOB_APP_ID_ANDROID") as String?)?.trim()
+        ?: System.getenv("ADMOB_APP_ID_ANDROID")?.trim()
+        ?: ""
 
 android {
     namespace = "com.dillia.dillia"
@@ -14,29 +30,60 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    signingConfigs {
+        if (hasReleaseKeystore) {
+            create("release") {
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+                storeFile = keystoreProperties.getProperty("storeFile")?.let { file(it) }
+                storePassword = keystoreProperties.getProperty("storePassword")
+            }
+        }
+    }
+
     defaultConfig {
         applicationId = "com.dillia.dillia"
-        // minSdk 24: purchases_flutter (README: Android 7.0 / API 24),
+        // minSdk 24: purchases_flutter (Android 7.0 / API 24),
         // google_mobile_ads, flutter_tts ve Firebase eklentileri en az 24 ister.
         minSdk = 24
         targetSdk = flutter.targetSdkVersion
-        // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
-        // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)
-        // You can force using the value of versionCode by specifying the `-P force-version-code-ignoring-abi=true`
-        // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
 
-        // Google'ın herkese açık AdMob TEST uygulama kimliği (gizli değil).
-        // Yayından önce gerçek kimlikle değiştirilecek.
-        manifestPlaceholders["admobAppId"] = "ca-app-pub-3940256099942544~3347511713"
+        manifestPlaceholders["appName"] = "Dillia"
+        manifestPlaceholders["admobAppId"] =
+            configuredAdmobAppId.ifEmpty { googleTestAdmobAppId }
     }
 
     buildTypes {
+        debug {
+            isMinifyEnabled = false
+        }
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
+            if (hasReleaseKeystore) {
+                signingConfig = signingConfigs.getByName("release")
+            } else {
+                // key.properties yokken yalnizca yerel gelistirme bayragi aciksa
+                // debug anahtarina duser; CI/yayin derlemesi imzasiz cikmaz.
+                val allowDebugSign =
+                    (project.findProperty("allowDebugSignRelease") as String?) == "true"
+                if (allowDebugSign) {
+                    logger.warn(
+                        "UYARI: android/key.properties bulunamadi, allowDebugSignRelease=true ile imzalaniyor."
+                    )
+                    signingConfig = signingConfigs.getByName("debug")
+                } else {
+                    logger.warn(
+                        "UYARI: Yayin imzasi icin android/key.properties yapilandirilmalidir (key.properties.example dosyasina bakin)."
+                    )
+                }
+            }
         }
     }
 }

@@ -1,15 +1,30 @@
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
+import '../content_update/content_updater.dart';
 import 'content_database.dart';
 
-/// Paket içindeki deneme `content.db` dosyasını uygulama klasörüne kopyalar
-/// ve salt okunur olarak açar. (P16'da R2'den indirme eklendiğinde aktif
-/// sürüm klasörü bu katmandan yönetilir.)
+/// Paket içindeki `content.db` dosyasını doğrudan disk üzerindeki SHA-256
+/// özetiyle doğrulayarak uygulama klasörüne kopyalar ve varsa R2'den
+/// indirilmiş aktif sürümü önceliklendirir (spec bölüm 17, 18, 23).
 class ContentDatabaseLoader {
   static const String bundledAssetPath = 'assets/content/content.db';
+
+  static Future<File> resolveStartupFile({
+    required Directory baseDirectory,
+    required AssetBundle bundle,
+    ContentUpdater? updater,
+  }) async {
+    final activeR2Db = updater?.getActiveContentDbFile();
+    if (activeR2Db != null) {
+      updater?.cleanupOldVersions();
+      return activeR2Db;
+    }
+    return ensureBundledFile(baseDirectory: baseDirectory, bundle: bundle);
+  }
 
   static Future<File> ensureBundledFile({
     required Directory baseDirectory,
@@ -25,9 +40,17 @@ class ContentDatabaseLoader {
       data.offsetInBytes,
       data.lengthInBytes,
     );
+    final bundledSha = sha256.convert(bytes).toString();
 
-    // Dosya yoksa veya boyutu değişmişse geçici dosyadan atomik yaz.
-    if (!target.existsSync() || target.lengthSync() != bytes.length) {
+    var needsWrite = true;
+    if (target.existsSync() && target.lengthSync() == bytes.length) {
+      final diskSha = sha256.convert(target.readAsBytesSync()).toString();
+      if (diskSha == bundledSha && ContentUpdater.isHealthyContentDb(target)) {
+        needsWrite = false;
+      }
+    }
+
+    if (needsWrite) {
       final tmp = File('${target.path}.tmp');
       await tmp.writeAsBytes(bytes, flush: true);
       if (target.existsSync()) target.deleteSync();

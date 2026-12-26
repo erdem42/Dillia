@@ -102,13 +102,13 @@ void main() {
     await tester.tap(find.byKey(const Key('open_selection_btn')));
     await tester.pumpAndSettle();
 
-    // Arama kutusu yok; dikey PageView tek kart merkezde, ucretsiz planda gunluk limit 5.
+    // Arama kutusu yok; dikey PageView tek kart merkezde, v1 serbest modda bir seferde en cok 10 kelime secilir.
     expect(find.byType(TextField), findsNothing);
     final pager =
         tester.widget<PageView>(find.byKey(const Key('word_selection_list')));
     expect(pager.scrollDirection, Axis.vertical);
     expect(pager.controller!.viewportFraction, lessThan(0.85));
-    expect(find.text('Seçilen 0 / 5  •  Önerilen 5'), findsOneWidget);
+    expect(find.text('Seçilen 0 / 10  •  Önerilen 5'), findsOneWidget);
 
     // 1. kelime (w0001 coffee) -> Ogren basinca flash kart ACILMAZ, Ogren isaretli olur!
     await tester.tap(find.byKey(const Key('learn_btn_w0001')));
@@ -147,7 +147,7 @@ void main() {
     await tester.tap(find.byKey(const Key('word_selection_auto_button')));
     await tester.pumpAndSettle();
     expect(container.read(wordSelectionProvider).queuedCount, 2);
-    expect(find.text('Seçilen 2 / 5  •  Önerilen 5'), findsOneWidget);
+    expect(find.text('Seçilen 2 / 10  •  Önerilen 5'), findsOneWidget);
 
     // Basla (2) artik aktif -> basinca tek yuzlu Reels flash kartlarla birlikte ilk ogrenme baslar!
     await tester.tap(find.byKey(const Key('word_selection_done_button')));

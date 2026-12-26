@@ -1,8 +1,7 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// Hata kaydı. v1'de Crashlytics'e bağlanacak (bölüm 19); P1'de sadece
-/// debug sürümde konsola yazar. Yayın sürümünde hiçbir şey basılmaz.
-///
+/// Hata kaydı (spec bölüm 19).
 /// Kural: kayda kelime içeriği, e-posta veya kullanıcı kimliği girmez.
 abstract interface class ErrorReporter {
   void record(Object error, StackTrace? stackTrace, {bool fatal = false});
@@ -20,3 +19,9 @@ class DebugErrorReporter implements ErrorReporter {
     }
   }
 }
+
+/// Uygulama genelinde kullanılan hata raporlayıcı sağlayıcısı.
+/// `main.dart` içinde Firebase hazırsa `CrashlyticsErrorReporter` ile override edilir.
+final errorReporterProvider = Provider<ErrorReporter>(
+  (ref) => const DebugErrorReporter(),
+);

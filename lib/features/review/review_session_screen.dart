@@ -203,13 +203,14 @@ class _ReviewSessionScreenState extends ConsumerState<ReviewSessionScreen> {
       stageBeforeAnswer: stageBefore,
     );
     final config = ref.read(appConfigProvider);
-    final showMatch = nextSession.shouldShowMidMatching(config);
+    final showMatchNow =
+        _pendingBonuses.isEmpty && nextSession.shouldShowMidMatching(config);
 
     if (mounted) {
       setState(() {
         _saveErrorMessage = null;
-        _session = showMatch ? nextSession.markMatchingShown() : nextSession;
-        _showingMidMatching = showMatch && _pendingBonuses.isEmpty;
+        _session = showMatchNow ? nextSession.markMatchingShown() : nextSession;
+        _showingMidMatching = showMatchNow;
         _stepNonce++;
       });
     }
@@ -221,9 +222,17 @@ class _ReviewSessionScreenState extends ConsumerState<ReviewSessionScreen> {
     if (_pendingBonuses.isNotEmpty) {
       _pendingBonuses.removeAt(0);
     }
+    final config = ref.read(appConfigProvider);
+    final showMatchAfterBonus =
+        _pendingBonuses.isEmpty && _session.shouldShowMidMatching(config);
     setState(() {
+      if (showMatchAfterBonus) {
+        _session = _session.markMatchingShown();
+        _showingMidMatching = true;
+      }
       _stepNonce++;
     });
+    _persistSession();
   }
 
   @override
@@ -413,13 +422,16 @@ class _ReviewSessionScreenState extends ConsumerState<ReviewSessionScreen> {
 
     if (_showingMidMatching) {
       final maxPairs = ref.read(appConfigProvider).eslestirmeMaxCift;
+      final matchWords = _session.completedWordIds
+          .map((id) => _wordMap[id])
+          .whereType<ContentWord>()
+          .take(maxPairs)
+          .toList();
+      final allHaveAudio = _session.kaynak == WordSource.sistem ||
+          matchWords.every((w) => w.sesKelime.isNotEmpty);
       return MatchingExercise(
-        words: _session.completedWordIds
-            .map((id) => _wordMap[id])
-            .whereType<ContentWord>()
-            .take(maxPairs)
-            .toList(),
-        audioEnabled: soundEnabled,
+        words: matchWords,
+        audioEnabled: soundEnabled && allHaveAudio,
         onCompleted: () => setState(() {
           _showingMidMatching = false;
           _stepNonce++;

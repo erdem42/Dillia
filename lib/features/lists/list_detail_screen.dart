@@ -92,7 +92,7 @@ class _ListDetailScreenState extends ConsumerState<ListDetailScreen> {
           .read(settingsRepositoryProvider)
           .getPreferredNewWordsCount();
       final maxNewBatch = refreshedQuota.hasUnlimitedNewWords
-          ? math.max(preferredNew, config.kelimeSecimMax)
+          ? preferredNew.clamp(config.kelimeSecimMin, config.kelimeSecimMax)
           : math.min(config.kelimeSecimMax, refreshedQuota.remaining);
       final batch = unlearnedIds.take(maxNewBatch).toList();
       if (batch.isEmpty || !context.mounted) return;
@@ -105,17 +105,29 @@ class _ListDetailScreenState extends ConsumerState<ListDetailScreen> {
         kaynak: WordSource.kendi,
       );
     } else {
-      // Tekrarlar (FSRS) hiçbir zaman sınırlanmaz!
+      // Tekrarlar (FSRS) hiçbir zaman sınırlanmaz; vadesi en yakın (ve dinlenmede olmayan) kelimeler öne alınır!
       final preferredReview = await ref
           .read(settingsRepositoryProvider)
           .getPreferredReviewWordsCount();
+      final nowUtcMs = DateTime.now().toUtc().millisecondsSinceEpoch;
+      final nonResting = [
+        for (final w in words)
+          if (progressMap[w.id]?.dinlenmeBitis == null ||
+              progressMap[w.id]!.dinlenmeBitis! <= nowUtcMs)
+            w,
+      ];
+      final ordered = (nonResting.isNotEmpty ? nonResting : [...words])
+        ..sort(
+          (a, b) => (progressMap[a.id]?.siradakiTekrar ?? 0)
+              .compareTo(progressMap[b.id]?.siradakiTekrar ?? 0),
+        );
       if (!context.mounted) return;
       await Navigator.of(context).push(
         MaterialPageRoute<void>(
           builder: (_) => ReviewSessionScreen(
             initialState: ReviewSessionState.start(
               kaynak: WordSource.kendi,
-              wordIds: words.take(preferredReview).map((w) => w.id).toList(),
+              wordIds: ordered.take(preferredReview).map((w) => w.id).toList(),
             ),
             allWords: exercisePool,
           ),

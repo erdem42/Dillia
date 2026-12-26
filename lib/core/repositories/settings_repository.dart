@@ -18,7 +18,7 @@ class SettingsRepository {
   static const String keyThemePreset = 'tema_secimi';
   static const String keyPreferredLevel = 'tercih_seviye';
   static const String keyAppLanguage = 'uygulama_dili';
-  static const String keyOnboardingDone = 'onboarding_tamam';
+  static const String keyOnboardingDone = 'onboarding_v2_tamam';
   static const String keyKnownSystemWords = 'bilinen_sistem_kelimeleri';
   static const String keyBackupCardDismissedMs = 'yedekle_karti_kapatildi_ms';
   static const String keyLocalMediaNoticeShown =

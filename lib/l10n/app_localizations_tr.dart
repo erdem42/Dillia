@@ -1329,4 +1329,184 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get exampleSwipeHint => 'Örnekler arasında sağa veya sola kaydır';
+
+  @override
+  String get legalSectionTitle => 'Yasal ve Gizlilik';
+
+  @override
+  String get legalPrivacyPolicyTitle => 'Gizlilik Politikası';
+
+  @override
+  String get legalTermsOfUseTitle => 'Kullanım Koşulları';
+
+  @override
+  String get legalKvkkTitle => 'KVKK Aydınlatma Metni';
+
+  @override
+  String get legalOpenWebVersion => 'Web sayfasında aç';
+
+  @override
+  String get subscriptionAutoRenewNote =>
+      'Abonelik, dönem bitiminden en az 24 saat önce iptal edilmediği sürece seçilen plan üzerinden otomatik yenilenir. Mağaza hesap ayarlarından istediğin zaman iptal edebilirsin.';
+
+  @override
+  String get paywallSubscribeButton => 'Premium\'a Geç';
+
+  @override
+  String get paywallPriceUnavailableNote =>
+      'Mağaza bağlantısı kurulamadı. Lütfen daha sonra tekrar dene.';
+
+  @override
+  String get errorAccountDeleteFailed =>
+      'Hesap silinemedi. İnternet bağlantını kontrol edip tekrar dene.';
+
+  @override
+  String get errorResetProgressFailed => 'İlerleme sıfırlanamadı. Tekrar dene.';
+
+  @override
+  String get reminderNotificationTitle => 'Dillia';
+
+  @override
+  String get reminderNotificationBody =>
+      'Bugünkü kelimelerin ve tekrarların seni bekliyor.';
+
+  @override
+  String get profileReminderToggleLabel => 'Günlük hatırlatma bildirimi';
+
+  @override
+  String get accountActionInProgress => 'İşlem yapılıyor...';
+
+  @override
+  String get onboardingUnlimitedInfo =>
+      'Kendi hızında, sınırsız öğren.\nİnternetsiz, telefonunda.';
+
+  @override
+  String get reminderPermissionDeniedBanner =>
+      'Bildirim izni kapalı. Hatırlatmaların gelmesi için uygulama ayarlarından bildirimlere izin ver.';
+
+  @override
+  String reminderScheduledNotice(String time) {
+    return 'Günlük hatırlatma $time için kuruldu.';
+  }
+
+  @override
+  String get reminderTestButton => 'Bildirimi test et';
+
+  @override
+  String get reminderTestSentNotice => 'Test bildirimi gönderildi.';
+
+  @override
+  String get supportDilliaFreeBody =>
+      'Dillia\'yı beğendiysen mağazada değerlendirerek veya arkadaşlarınla paylaşarak bize destek olabilirsin.';
+
+  @override
+  String onboardingStepCounter(int current, int total) {
+    return 'Adım $current / $total';
+  }
+
+  @override
+  String get onboardingLevelTitle => 'İngilizce seviyen nedir?';
+
+  @override
+  String get onboardingLevelBody =>
+      'Kelime önerilerini seviyene uygun hazırlayalım. İstediğin zaman ayarlardan değiştirebilirsin.';
+
+  @override
+  String get onboardingLevelA1Title => 'A1 · Başlangıç';
+
+  @override
+  String get onboardingLevelA1Desc =>
+      'Temel günlük kelimelerle sıfırdan veya en baştan başla.';
+
+  @override
+  String get onboardingLevelA2Title => 'A2 · Temel';
+
+  @override
+  String get onboardingLevelA2Desc =>
+      'Basit ifadeleri biliyorum, günlük kelime haznemi büyütmek istiyorum.';
+
+  @override
+  String get onboardingLevelB1Title => 'B1 · Orta';
+
+  @override
+  String get onboardingLevelB1Desc =>
+      'Günlük konuşmaları anlıyorum, daha akıcı ifade kurmak istiyorum.';
+
+  @override
+  String get onboardingLevelB2Title => 'B2 · İyi (Üst Orta)';
+
+  @override
+  String get onboardingLevelB2Desc =>
+      'İleri düzey, akademik ve iş hayatı kelimelerinde ustalaşmak istiyorum.';
+
+  @override
+  String get onboardingLevelAllTitle => 'Tümü · Karışık';
+
+  @override
+  String get onboardingLevelAllDesc =>
+      'Seviye sınırı olmadan tüm kelimeleri sırayla gör.';
+
+  @override
+  String get onboardingGoalTitle => 'Günlük hedefin kaç kelime?';
+
+  @override
+  String get onboardingGoalBody =>
+      'Düzenli bir tempo belirle. Seçimin ayarlara kaydedilir ve istediğin an güncellenebilir.';
+
+  @override
+  String get onboardingGoalPreset5Title => '5 kelime / gün';
+
+  @override
+  String get onboardingGoalPreset5Desc => 'Hafif tempo · Günde ~3 dk';
+
+  @override
+  String get onboardingGoalPreset10Title => '10 kelime / gün';
+
+  @override
+  String get onboardingGoalPreset10Desc => 'Düzenli tempo · Günde ~5 dk';
+
+  @override
+  String get onboardingGoalPreset15Title => '15 kelime / gün';
+
+  @override
+  String get onboardingGoalPreset15Desc => 'Kararlı tempo · Günde ~8 dk';
+
+  @override
+  String get onboardingGoalPreset20Title => '20 kelime / gün';
+
+  @override
+  String get onboardingGoalPreset20Desc => 'Yoğun tempo · Günde ~10 dk';
+
+  @override
+  String get onboardingGoalPreset30Title => '30 kelime / gün';
+
+  @override
+  String get onboardingGoalPreset30Desc => 'Hızlı ilerleme · Günde ~15 dk';
+
+  @override
+  String get onboardingGoalRecommendedBadge => 'Önerilen';
+
+  @override
+  String get onboardingGoalCustomLabel => 'Özel günlük kelime sayısı';
+
+  @override
+  String get onboardingPrefsTitle => 'Çalışma tercihlerin';
+
+  @override
+  String get onboardingPrefsBody =>
+      'Oturum kelime sayısını, ses ve görünüm tercihlerini kendine göre belirle.';
+
+  @override
+  String get onboardingPrefsSoundSubtitle =>
+      'Telaffuz seslendirmesi ve geri bildirim sesleri';
+
+  @override
+  String get onboardingPrefsSavedHint =>
+      'Seçtiğin tüm bilgiler Profil ve Ayarlar bölümüne kaydedilir.';
+
+  @override
+  String get onboardingStartWithoutAccount => 'Şimdi değil, hemen başla';
+
+  @override
+  String get profileRerunOnboardingTitle => 'Başlangıç tercihleri (Onboarding)';
 }
