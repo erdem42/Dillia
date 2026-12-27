@@ -1,8 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../analytics/analytics_service.dart';
+import '../config/app_config_provider.dart';
 import '../database/database_providers.dart';
 import '../error/app_failure.dart';
 import '../error/error_reporter.dart';
+import '../repositories/settings_repository.dart';
+import '../sync/sync_coordinator.dart';
 import '../sync/sync_service.dart';
 import 'google_auth_service.dart';
 
@@ -14,6 +20,7 @@ class AccountSessionController {
   final Ref _ref;
 
   ErrorReporter get _reporter => _ref.read(errorReporterProvider);
+  AnalyticsService get _analytics => _ref.read(analyticsServiceProvider);
 
   /// "Öğren" akışındaki Google ile hesap oluşturma:
   /// - `true`: yeni hesap açıldı, yerel ilerleme buluta ve `user_{uid}.db`'ye
@@ -28,6 +35,7 @@ class AccountSessionController {
     if (uid == null) throw const AppFailure(AppErrorKind.signInFailed);
 
     await _activateAccountAndMergeLocal(uid);
+    unawaited(_analytics.logSignUp());
     return true;
   }
 
@@ -44,6 +52,7 @@ class AccountSessionController {
     if (uid == null) throw const AppFailure(AppErrorKind.signInFailed);
 
     await _activateAccountAndMergeLocal(uid);
+    unawaited(_analytics.logLogin());
     return true;
   }
 
@@ -51,6 +60,7 @@ class AccountSessionController {
     final manager = _ref.read(userDatabaseManagerProvider);
     final sync = _ref.read(syncServiceProvider);
     final currentDb = _ref.read(userDatabaseProvider);
+    final config = _ref.read(appConfigProvider);
 
     if (manager != null) {
       final accountOpen = await manager.openForUid(uid);
@@ -61,12 +71,25 @@ class AccountSessionController {
           accountDb: accountOpen.database,
         );
         if (!ok) {
-          await accountOpen.database.close();
+          await accountOpen.database.closeForRemoval();
+          await _ref.read(googleAuthServiceProvider).signOut();
           throw const AppFailure(AppErrorKind.signInFailed);
         }
+        // Veritabanı geçişi sırasında _OnboardingGate'in karşılama ekranına
+        // sıfırlanmaması için onboarding bayrağını geçişten ÖNCE işaretle.
+        await SettingsRepository(accountOpen.database, config)
+            .setOnboardingCompleted(true);
       } catch (e, st) {
-        await accountOpen.database.close();
+        await accountOpen.database.closeForRemoval();
+        await _ref.read(googleAuthServiceProvider).signOut();
         if (e is AppFailure) rethrow;
+        if (GoogleAuthService.isNetworkOrOfflineError(e)) {
+          throw AppFailure(
+            AppErrorKind.noInternetWhileLearning,
+            cause: e,
+            stackTrace: st,
+          );
+        }
         throw AppFailure(AppErrorKind.signInFailed, cause: e, stackTrace: st);
       }
 
@@ -76,30 +99,33 @@ class AccountSessionController {
           .switchDatabase(accountOpen.database);
       _ref.read(activeAccountUidProvider.notifier).setUid(uid);
 
-      // Eski hesapsız user_local.db kapatılıp temizlenir (veri hesaba taşındı).
+      // Eski hesapsız user_local.db kilitlenmeden kapatılıp temizlenir.
       try {
-        await currentDb.close();
         final localFile = manager.fileForUid(null);
-        if (localFile.existsSync()) localFile.deleteSync();
+        await currentDb.closeForRemoval(localFile);
       } catch (e, st) {
         _reporter.record(e, st);
       }
     } else {
       // Bellek içi test modu: mevcut DB üzerinde eşitle.
       await sync.syncAccount(uid: uid, db: currentDb);
+      await SettingsRepository(currentDb, config).setOnboardingCompleted(true);
       _ref.read(activeAccountUidProvider.notifier).setUid(uid);
     }
 
     // RevenueCat'i Firebase uid ile eşle (spec bölüm 22, P15).
-    try {
-      await _ref.read(premiumServiceProvider).bindFirebaseUser(uid);
-    } catch (e, st) {
-      _reporter.record(e, st);
-    }
+    unawaited(
+      _ref.read(premiumServiceProvider).bindFirebaseUser(uid).catchError(
+        (Object e, StackTrace st) {
+          _reporter.record(e, st);
+        },
+      ),
+    );
   }
 
-  /// Çıkış yap: önce kuyruk eşitlenir. Eşitlenmemiş olay kalırsa ve
-  /// `force == false` ise hiçbir şey silinmez (`SignOutOutcome.blockedUnsynced`).
+  /// Çıkış yap: önce yalnızca bekleyen yerel değişiklikler varsa eşitlenir.
+  /// Eşitlenmemiş olay kalırsa ve `force == false` ise hiçbir şey silinmez
+  /// (`SignOutOutcome.blockedUnsynced`).
   Future<SignOutOutcome> signOut({bool force = false}) async {
     final uid = _ref.read(activeAccountUidProvider);
     if (uid == null) return SignOutOutcome.signedOut;
@@ -108,44 +134,53 @@ class AccountSessionController {
     final sync = _ref.read(syncServiceProvider);
     final currentDb = _ref.read(userDatabaseProvider);
 
+    final outcome = await sync.prepareSignOut(
+      uid: uid,
+      db: currentDb,
+      force: force,
+    );
+    if (outcome == SignOutOutcome.blockedUnsynced) {
+      return SignOutOutcome.blockedUnsynced;
+    }
+
+    // Önce Firebase Auth ve Google oturumunu kapat ki uygulama herhangi bir
+    // anda kapatılırsa yarım oturum kalmasın.
+    await _ref.read(googleAuthServiceProvider).signOut();
+
     if (manager != null) {
       final dbFile = manager.fileForUid(uid);
-      final outcome = await sync.signOut(
-        uid: uid,
-        db: currentDb,
-        dbFile: dbFile,
-        force: force,
-      );
-      if (outcome == SignOutOutcome.blockedUnsynced) {
-        return SignOutOutcome.blockedUnsynced;
-      }
-
       final freshLocal = await manager.openForUid(null);
+
+      // Önce sağlayıcıları yeni yerel DB'ye ve hesapsız duruma geçir, ardından
+      // eski DB bağlantısını paused-stream deadlock'una girmeden kapatıp sil.
+      _ref.read(activeAccountUidProvider.notifier).setUid(null);
       _ref
           .read(activeUserDbOverrideProvider.notifier)
           .switchDatabase(freshLocal.database);
+      await currentDb.closeForRemoval(dbFile);
     } else {
-      await sync.syncAccount(uid: uid, db: currentDb);
-      final pending =
-          await _ref.read(reviewRepositoryProvider).getPendingSyncQueue();
-      if (pending.isNotEmpty && !force) {
-        return SignOutOutcome.blockedUnsynced;
-      }
+      _ref.read(activeAccountUidProvider.notifier).setUid(null);
     }
 
-    await _ref.read(googleAuthServiceProvider).signOut();
-    try {
-      await _ref.read(premiumServiceProvider).unbindUser();
-    } catch (e, st) {
-      _reporter.record(e, st);
-    }
-    _ref.read(activeAccountUidProvider.notifier).setUid(null);
+    unawaited(
+      _ref.read(premiumServiceProvider).unbindUser().catchError(
+        (Object e, StackTrace st) {
+          _reporter.record(e, st);
+        },
+      ),
+    );
+    unawaited(_analytics.logSignOut());
     return SignOutOutcome.signedOut;
   }
 
-  /// Hesabı kalıcı olarak sil (yeniden doğrulama + Firestore + Firebase Auth +
-  /// yerel `user_{uid}.db`). Bulut veya Auth silme başarısız olursa yerel veri
-  /// yarım silinmez, `AppFailure` fırlatılır.
+  /// Hesabı kalıcı olarak sil:
+  /// - İnternet yoksa silme hiç başlamaz (`verifyServerReachable`).
+  /// - Yeniden giriş gerekiyorsa `a` adımından ÖNCE istenir (`ensureFreshAuthForDeletion`).
+  /// - `a.` `users/{uid}` belgesinde `sifirlama_aktif = true`
+  /// - `b.` `olaylar`, `kelimeler`, `listeler`, `ayarlar` belgelerini sil
+  /// - `c.` `users/{uid}` kök belgesini sil
+  /// - `d.` Firebase Auth hesabını sil
+  /// Yarıda kesilirse yerel veri silinmez ve tekrar denenebilir.
   Future<void> deleteAccount() async {
     final uid = _ref.read(activeAccountUidProvider);
     if (uid == null) return;
@@ -153,41 +188,60 @@ class AccountSessionController {
     final manager = _ref.read(userDatabaseManagerProvider);
     final sync = _ref.read(syncServiceProvider);
     final auth = _ref.read(googleAuthServiceProvider);
+    final coordinator = _ref.read(syncCoordinatorProvider);
     final currentDb = _ref.read(userDatabaseProvider);
 
     try {
-      if (manager != null) {
-        final dbFile = manager.fileForUid(uid);
-        await sync.deleteAccount(
-          uid: uid,
-          db: currentDb,
-          dbFile: dbFile,
-          prepareAuthDeletion: auth.ensureFreshAuthForDeletion,
-          deleteFirebaseUser: auth.deleteCurrentFirebaseUser,
-        );
-        final freshLocal = await manager.openForUid(null);
-        _ref
-            .read(activeUserDbOverrideProvider.notifier)
-            .switchDatabase(freshLocal.database);
-      } else {
-        await auth.ensureFreshAuthForDeletion();
-        await sync.cloud.deleteUserTree(uid);
-        await auth.deleteCurrentFirebaseUser();
-      }
+      await coordinator.runPaused(() async {
+        if (manager != null) {
+          final dbFile = manager.fileForUid(uid);
+          await sync.deleteAccount(
+            uid: uid,
+            db: currentDb,
+            dbFile: dbFile,
+            prepareAuthDeletion: auth.ensureFreshAuthForDeletion,
+            deleteFirebaseUser: auth.deleteCurrentFirebaseUser,
+            removeLocalDatabase: false,
+          );
+          final freshLocal = await manager.openForUid(null);
+          _ref.read(activeAccountUidProvider.notifier).setUid(null);
+          _ref
+              .read(activeUserDbOverrideProvider.notifier)
+              .switchDatabase(freshLocal.database);
+          await currentDb.closeForRemoval(dbFile);
+        } else {
+          await sync.cloud.verifyServerReachable(uid);
+          await auth.ensureFreshAuthForDeletion();
+          await sync.cloud.deleteUserTree(uid);
+          await auth.deleteCurrentFirebaseUser();
+          _ref.read(activeAccountUidProvider.notifier).setUid(null);
+        }
+      });
+    } on GoogleSignInCancelledException {
+      rethrow;
     } on AppFailure {
       rethrow;
     } catch (e, st) {
       _reporter.record(e, st);
+      if (GoogleAuthService.isNetworkOrOfflineError(e)) {
+        throw AppFailure(
+          AppErrorKind.noInternetWhileLearning,
+          cause: e,
+          stackTrace: st,
+        );
+      }
       throw AppFailure(AppErrorKind.signInFailed, cause: e, stackTrace: st);
     }
 
-    await auth.signOut();
-    try {
-      await _ref.read(premiumServiceProvider).unbindUser();
-    } catch (e, st) {
-      _reporter.record(e, st);
-    }
-    _ref.read(activeAccountUidProvider.notifier).setUid(null);
+    await auth.signOut(disconnect: true);
+    unawaited(
+      _ref.read(premiumServiceProvider).unbindUser().catchError(
+        (Object e, StackTrace st) {
+          _reporter.record(e, st);
+        },
+      ),
+    );
+    unawaited(_analytics.logAccountDeleted());
   }
 
   /// Öğrenilen kelime ilerlemesini ve tekrar geçmişini sıfırlar ("İlerlemeyi sil").
@@ -199,6 +253,7 @@ class AccountSessionController {
           db: currentDb,
           uid: uid,
         );
+    unawaited(_analytics.logProgressReset());
   }
 }
 

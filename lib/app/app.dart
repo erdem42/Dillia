@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/analytics/analytics_service.dart';
 import '../core/auth/account_session_controller.dart';
 import '../core/database/database_providers.dart';
 import '../core/error/app_error_boundary.dart';
@@ -57,6 +58,9 @@ class _DilliaAppState extends ConsumerState<DilliaApp> {
       activeHome = const AppShell();
     }
 
+    final analyticsObserver =
+        ref.watch(analyticsServiceProvider).navigatorObserver;
+
     return MaterialApp(
       onGenerateTitle: (context) => AppLocalizations.of(context).appTitle,
       debugShowCheckedModeBanner: false,
@@ -71,6 +75,9 @@ class _DilliaAppState extends ConsumerState<DilliaApp> {
         ...GlobalMaterialLocalizations.delegates,
       ],
       navigatorKey: ref.watch(appNavigatorKeyProvider),
+      navigatorObservers: [
+        ?analyticsObserver,
+      ],
       builder: (context, child) => KeyedSubtree(
         key: ValueKey<String>('${preset.id}_${platformBrightness.name}'),
         child: AppErrorBoundary(child: child ?? const SizedBox.shrink()),
@@ -88,6 +95,10 @@ class _OnboardingGate extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final activeUid = ref.watch(activeAccountUidProvider);
+    if (activeUid != null && activeUid.isNotEmpty) {
+      return const AppShell();
+    }
     final onboardingDoneAsync = ref.watch(onboardingCompletedProvider);
     return onboardingDoneAsync.when(
       loading: () => const Scaffold(

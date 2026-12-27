@@ -6,27 +6,39 @@ import 'sync_service.dart';
 
 /// Gerçek Firestore `CloudSyncStore` uygulaması (spec bölüm 18, 20, 22).
 ///
-/// - Tüm yazımlar yalnızca `users/{uid}` altına yapılır.
-/// - Her ağ çağrısı zaman aşımıyla (`operationTimeout`) sınırlandırılır;
-///   çevrimdışı durumda arayüz sonsuza dek beklemez.
+/// - Tüm okumalar ve yazımlar yalnızca `users/{uid}` altına yapılır.
+/// - İnternet yokken Firestore yazmaları (`persistenceEnabled: false` olsa dahi)
+///   `unavailable` dönmek yerine sunucu onayını beklediği için **her** yazma ve
+///   okuma çağrısı açık zaman aşımıyla (`writeTimeout` / `operationTimeout`)
+///   sınırlandırılır; zaman aşımında kayıt `sync_queue`'da `'bekliyor'` kalır.
 /// - `olaylar` koleksiyonunda `update` yasak olduğu için `putEvent` önce
 ///   sunucuda belgenin varlığını kontrol eder (idempotent yeniden gönderim).
 /// - Çoklu yazma ve silme işlemleri `WriteBatch` (400'lü gruplar) ile yapılır.
 class FirestoreCloudSyncStore extends CloudSyncStore {
   FirestoreCloudSyncStore({
     FirebaseFirestore? firestore,
-    this.operationTimeout = const Duration(seconds: 15),
-  }) : _instance = firestore;
+    this.operationTimeout = const Duration(seconds: 10),
+    Duration? writeTimeout,
+  })  : _instance = firestore,
+        writeTimeout = writeTimeout ?? operationTimeout;
 
   static const int _maxBatchSize = 400;
 
   final FirebaseFirestore? _instance;
   final Duration operationTimeout;
+  final Duration writeTimeout;
 
   FirebaseFirestore get _db => _instance ?? FirebaseFirestore.instance;
 
   DocumentReference<Map<String, dynamic>> _userDoc(String uid) =>
       _db.collection('users').doc(uid);
+
+  @override
+  Future<void> verifyServerReachable(String uid) async {
+    await _userDoc(uid)
+        .get(const GetOptions(source: Source.server))
+        .timeout(operationTimeout);
+  }
 
   @override
   Future<bool> hasAccount(String uid) async {
@@ -44,7 +56,7 @@ class FirestoreCloudSyncStore extends CloudSyncStore {
     await _userDoc(uid).set({
       'olusturma_zamani': DateTime.now().toUtc().millisecondsSinceEpoch,
       'destek_dili': destekDili,
-    }).timeout(operationTimeout);
+    }).timeout(writeTimeout);
   }
 
   @override
@@ -74,7 +86,7 @@ class FirestoreCloudSyncStore extends CloudSyncStore {
       ..['sunucu_zamani'] = FieldValue.serverTimestamp();
 
     try {
-      await docRef.set(payload).timeout(operationTimeout);
+      await docRef.set(payload).timeout(writeTimeout);
     } on FirebaseException catch (e) {
       if (e.code == 'permission-denied' || e.code == 'already-exists') {
         final verify = await docRef
@@ -87,14 +99,16 @@ class FirestoreCloudSyncStore extends CloudSyncStore {
       rethrow;
     }
 
-    return DateTime.now().toUtc().millisecondsSinceEpoch;
+    // Cihaz saati doğrulanmış sunucu zamanı olarak döndürülmez; gerçek sunucu
+    // zamanı fetchEventsSince üzerinden okunan Timestamp ile kaydedilir.
+    return 0;
   }
 
   int _extractServerTimeMs(Map<String, dynamic>? data) {
     final ts = data?['sunucu_zamani'];
     if (ts is Timestamp) return ts.millisecondsSinceEpoch;
     if (ts is int) return ts;
-    return DateTime.now().toUtc().millisecondsSinceEpoch;
+    return 0;
   }
 
   @override
@@ -133,7 +147,7 @@ class FirestoreCloudSyncStore extends CloudSyncStore {
         .collection('kelimeler')
         .doc(id)
         .set(Map<String, dynamic>.from(wordData))
-        .timeout(operationTimeout);
+        .timeout(writeTimeout);
   }
 
   @override
@@ -167,7 +181,7 @@ class FirestoreCloudSyncStore extends CloudSyncStore {
         .collection('listeler')
         .doc(id)
         .set(Map<String, dynamic>.from(listData))
-        .timeout(operationTimeout);
+        .timeout(writeTimeout);
   }
 
   @override
@@ -201,7 +215,7 @@ class FirestoreCloudSyncStore extends CloudSyncStore {
         .collection('ayarlar')
         .doc(key)
         .set(Map<String, dynamic>.from(settingData))
-        .timeout(operationTimeout);
+        .timeout(writeTimeout);
   }
 
   @override
@@ -243,7 +257,7 @@ class FirestoreCloudSyncStore extends CloudSyncStore {
           },
           SetOptions(merge: true),
         )
-        .timeout(operationTimeout);
+        .timeout(writeTimeout);
 
     try {
       // 2. Yalnızca tekrar olaylarını temizle; kendi kelimeleri, listeler ve ayarlar korunur!
@@ -265,18 +279,25 @@ class FirestoreCloudSyncStore extends CloudSyncStore {
             },
             SetOptions(merge: true),
           )
-          .timeout(operationTimeout);
+          .timeout(writeTimeout);
     }
   }
 
+  /// Hesap ağacını `firestore.rules` ile tam uyumlu ve yarıda kesilirse tekrar
+  /// denenebilir (idempotent) sırayla temizler:
+  /// a. `users/{uid}` belgesinde `sifirlama_aktif = true` yap
+  /// b. `olaylar`, `kelimeler`, `listeler`, `ayarlar` belgelerini sil
+  /// c. `users/{uid}` kök belgesini sil
   @override
   Future<void> deleteUserTree(String uid) async {
     final userRef = _userDoc(uid);
-    // 1. Önce kök belgeyi sil ki firestore.rules olay silmeye izin versin
-    //    (!exists(/databases/.../users/{uid})).
-    await userRef.delete().timeout(operationTimeout);
 
-    // 2. Tüm alt koleksiyonları 400'lü WriteBatch ile temizle.
+    // a. Olayların silinmesini yetkilendirmek için sifirlama_aktif = true yap.
+    await userRef
+        .set({'sifirlama_aktif': true}, SetOptions(merge: true))
+        .timeout(writeTimeout);
+
+    // b. Tüm alt koleksiyon belgelerini 400'lü WriteBatch ile sil.
     for (final col in const ['olaylar', 'kelimeler', 'listeler', 'ayarlar']) {
       final snap = await userRef
           .collection(col)
@@ -287,6 +308,9 @@ class FirestoreCloudSyncStore extends CloudSyncStore {
         (batch, doc) => batch.delete(doc.reference),
       );
     }
+
+    // c. Kök kullanıcı belgesini sil.
+    await userRef.delete().timeout(writeTimeout);
   }
 
   Future<void> _commitChunked<T>(
@@ -300,7 +324,7 @@ class FirestoreCloudSyncStore extends CloudSyncStore {
       for (var j = i; j < end; j++) {
         apply(batch, items[j]);
       }
-      await batch.commit().timeout(operationTimeout);
+      await batch.commit().timeout(writeTimeout);
     }
   }
 }

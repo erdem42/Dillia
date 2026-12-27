@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/analytics/analytics_service.dart';
 import '../../core/config/app_config_provider.dart';
 import '../../core/database/database_providers.dart';
 import '../../core/entitlements/entitlements_provider.dart';
@@ -308,6 +309,8 @@ class _AddWordScreenState extends ConsumerState<AddWordScreen> {
         _selectedListId = defaultList.id;
       }
 
+      final hasImage = _draftImagePath != null && _draftImagePath!.isNotEmpty;
+      final hasAudio = _draftAudioPath != null && _draftAudioPath!.isNotEmpty;
       await ref.read(userWordsRepositoryProvider).addWord(
             listeId: effectiveListId,
             en: _enCtrl.text,
@@ -319,6 +322,12 @@ class _AddWordScreenState extends ConsumerState<AddWordScreen> {
             sesYolu: _draftAudioPath,
             sesTuru: _draftAudioType,
           );
+      unawaited(
+        ref.read(analyticsServiceProvider).logCustomWordAdded(
+              hasImage: hasImage,
+              hasAudio: hasAudio,
+            ),
+      );
       _enCtrl.clear();
       _trCtrl.clear();
       _exampleCtrl.clear();

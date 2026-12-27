@@ -47,6 +47,8 @@ class AppEnvironment {
     this.firebaseProjectId = '',
     this.firebaseStorageBucket = '',
     this.firebaseIosBundleId = '',
+    this.googleClientId = '',
+    this.googleServerClientId = '',
   });
 
   factory AppEnvironment.fromDartDefines() {
@@ -99,6 +101,10 @@ class AppEnvironment {
         'DILLIA_FIREBASE_IOS_BUNDLE_ID',
         defaultValue: 'com.dillia.dillia',
       ).trim(),
+      googleClientId:
+          const String.fromEnvironment('DILLIA_GOOGLE_CLIENT_ID').trim(),
+      googleServerClientId:
+          const String.fromEnvironment('DILLIA_GOOGLE_SERVER_CLIENT_ID').trim(),
     );
   }
 
@@ -128,6 +134,8 @@ class AppEnvironment {
   final String firebaseProjectId;
   final String firebaseStorageBucket;
   final String firebaseIosBundleId;
+  final String googleClientId;
+  final String googleServerClientId;
 
   bool get isProduction => environment == BuildEnvironment.prod;
 

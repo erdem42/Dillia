@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/analytics/analytics_service.dart';
 import '../../core/database/database_providers.dart';
 import '../../core/navigation/navigation_providers.dart';
 import '../../core/sync/sync_coordinator.dart';
@@ -71,6 +72,12 @@ class _AppShellState extends ConsumerState<AppShell>
     ref.listen<AppTab>(selectedTabProvider, (prev, next) {
       if (prev != next) {
         _dismissKeyboard();
+        unawaited(
+          ref.read(analyticsServiceProvider).logScreenView(
+                screenName: 'tab_${next.name}',
+                screenClass: 'AppShell',
+              ),
+        );
       }
     });
 

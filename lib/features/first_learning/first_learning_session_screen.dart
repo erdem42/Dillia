@@ -1,7 +1,11 @@
 import 'dart:math';
 
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+
+import '../../core/analytics/analytics_service.dart';
 
 import '../../core/config/app_config_provider.dart';
 import '../../core/database/content_database.dart';
@@ -156,6 +160,12 @@ class _FirstLearningSessionScreenState
           nowLocal: DateTime.now(),
         );
     ref.read(wordSelectionProvider.notifier).clear();
+    unawaited(
+      ref.read(analyticsServiceProvider).logFirstLearningCompleted(
+            source: widget.kaynak.value,
+            wordCount: _progress.groupWordIds.length,
+          ),
+    );
 
     if (mounted) {
       setState(() {

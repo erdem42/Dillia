@@ -34,6 +34,7 @@ class SyncCoordinator {
   int _consecutiveFailures = 0;
   bool _disposed = false;
   bool _syncingOwnWrites = false;
+  bool _paused = false;
 
   int get consecutiveFailures => _consecutiveFailures;
 
@@ -58,7 +59,7 @@ class SyncCoordinator {
           ]),
         )
         .listen((_) {
-      if (_syncingOwnWrites || _disposed) return;
+      if (_syncingOwnWrites || _paused || _disposed) return;
       _scheduleDebouncedSync();
     });
 
@@ -71,8 +72,27 @@ class SyncCoordinator {
   }
 
   void onAppResumed() {
-    if (_disposed || _boundUid == null) return;
+    if (_disposed || _paused || _boundUid == null) return;
     unawaited(triggerNow());
+  }
+
+  /// Hesap silme gibi kritik bulut işlemleri sırasında eşzamanlı arka plan
+  /// yazımlarını duraklatır; işlem hata alıp yarıda kesilirse kilidi kaldırır.
+  Future<T> runPaused<T>(Future<T> Function() action) async {
+    _paused = true;
+    _debounceTimer?.cancel();
+    _backoffTimer?.cancel();
+    final inflight = _inFlight;
+    if (inflight != null) {
+      try {
+        await inflight;
+      } catch (_) {}
+    }
+    try {
+      return await action();
+    } finally {
+      _paused = false;
+    }
   }
 
   void _scheduleDebouncedSync() {
@@ -87,7 +107,7 @@ class SyncCoordinator {
   Future<bool> triggerNow() async {
     final uid = _boundUid;
     final db = _boundDb;
-    if (_disposed || uid == null || db == null) return false;
+    if (_disposed || _paused || uid == null || db == null) return false;
 
     final existing = _inFlight;
     if (existing != null) return existing;

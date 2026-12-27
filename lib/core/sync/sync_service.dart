@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:drift/drift.dart';
+import 'package:firebase_core/firebase_core.dart';
 
 import '../config/app_config.dart';
 import '../database/user_database.dart';
@@ -15,6 +17,10 @@ import '../repositories/settings_repository.dart';
 /// Sunucu tarafı birleştirme veya Cloud Functions yoktur; istemci sadece
 /// kendi `users/{uid}` altına yazar (spec bölüm 22).
 abstract class CloudSyncStore {
+  /// Yıkıcı bulut işlemlerinden (örn. hesap silme) önce internet ve sunucu
+  /// erişiminin açık olduğunu doğrular; çevrimdışıysa istisna fırlatır.
+  Future<void> verifyServerReachable(String uid) async {}
+
   Future<bool> hasAccount(String uid);
   Future<void> createAccountRecord(String uid, {required String destekDili});
   Future<int> putEvent(String uid, Map<String, Object?> eventData);
@@ -156,6 +162,7 @@ class SyncService {
       db,
       UserDatabase.progressResetAtSettingKey,
     );
+    var networkUnreachable = false;
     try {
       final remoteResetMs = await cloud.fetchProgressResetTimestamp(uid);
       if (remoteResetMs != null &&
@@ -163,8 +170,12 @@ class SyncService {
         await db.resetLearningProgress(resetAtMs: remoteResetMs);
         effectiveResetMs = remoteResetMs;
       }
-    } catch (_) {
+    } catch (e) {
       // Ağ hatasında mevcut yerel durum korunur.
+      if (_isTransientNetworkOrTimeout(e)) {
+        networkUnreachable = true;
+        allUploaded = false;
+      }
     }
 
     // 2. Bekleyen tekrar olaylarını yükle (olay_id belge kimliği).
@@ -174,56 +185,68 @@ class SyncService {
 
     int? latestObservedServerMs;
 
-    for (final q in pendingQueue) {
-      final event = await (db.select(db.tekrarOlaylari)
-            ..where((t) => t.olayId.equals(q.olayId)))
-          .getSingleOrNull();
-      if (event == null) {
-        await (db.delete(db.syncQueue)
+    if (!networkUnreachable) {
+      for (final q in pendingQueue) {
+        final event = await (db.select(db.tekrarOlaylari)
               ..where((t) => t.olayId.equals(q.olayId)))
-            .go();
-        continue;
-      }
-
-      if (effectiveResetMs != null && event.cihazZamani <= effectiveResetMs) {
-        await (db.update(db.syncQueue)
-              ..where((t) => t.olayId.equals(q.olayId)))
-            .write(
-          SyncQueueCompanion(
-            durum: const Value('gonderildi'),
-            sonDeneme: Value(nowMs),
-          ),
-        );
-        continue;
-      }
-
-      try {
-        final serverMs = await cloud.putEvent(uid, _eventToMap(event));
-        if (serverMs > 0) {
-          latestObservedServerMs = math.max(
-            latestObservedServerMs ?? 0,
-            serverMs,
-          );
+            .getSingleOrNull();
+        if (event == null) {
+          await (db.delete(db.syncQueue)
+                ..where((t) => t.olayId.equals(q.olayId)))
+              .go();
+          continue;
         }
-        await (db.update(db.syncQueue)
-              ..where((t) => t.olayId.equals(q.olayId)))
-            .write(
-          SyncQueueCompanion(
-            durum: const Value('gonderildi'),
-            sonDeneme: Value(nowMs),
-          ),
-        );
-      } catch (_) {
-        allUploaded = false;
-        await (db.update(db.syncQueue)
-              ..where((t) => t.olayId.equals(q.olayId)))
-            .write(
-          SyncQueueCompanion(
-            denemeSayisi: Value(q.denemeSayisi + 1),
-            sonDeneme: Value(nowMs),
-          ),
-        );
+
+        if (effectiveResetMs != null && event.cihazZamani <= effectiveResetMs) {
+          await (db.update(db.syncQueue)
+                ..where((t) => t.olayId.equals(q.olayId)))
+              .write(
+            SyncQueueCompanion(
+              durum: const Value('gonderildi'),
+              sonDeneme: Value(nowMs),
+            ),
+          );
+          continue;
+        }
+
+        try {
+          final serverMs = await cloud.putEvent(uid, _eventToMap(event));
+          if (serverMs > 0) {
+            latestObservedServerMs = math.max(
+              latestObservedServerMs ?? 0,
+              serverMs,
+            );
+          }
+          await (db.update(db.syncQueue)
+                ..where((t) => t.olayId.equals(q.olayId)))
+              .write(
+            SyncQueueCompanion(
+              durum: const Value('gonderildi'),
+              sonDeneme: Value(nowMs),
+            ),
+          );
+        } catch (e) {
+          allUploaded = false;
+          await (db.update(db.syncQueue)
+                ..where((t) => t.olayId.equals(q.olayId)))
+              .write(
+            SyncQueueCompanion(
+              denemeSayisi: Value(q.denemeSayisi + 1),
+              sonDeneme: Value(nowMs),
+            ),
+          );
+          // İnternet yokken veya zaman aşımında kalan tüm olayları sync_queue'da
+          // 'bekliyor' bırakıp her biri için ayrı zaman aşımı beklemekten kaçın.
+          if (_isTransientNetworkOrTimeout(e)) {
+            networkUnreachable = true;
+            break;
+          }
+        }
       }
+    }
+
+    if (networkUnreachable) {
+      return false;
     }
 
     // 3. Önce buluttaki yeni olayları, listeleri ve kelimeleri indirip LWW birleştir
@@ -473,6 +496,28 @@ class SyncService {
       [...missingOnCloud, ...remoteSettings],
     );
 
+    final mergedLists = await accountDb.select(accountDb.userLists).get();
+    final mergedWords = await accountDb.select(accountDb.userWords).get();
+    final mergedSettings = await accountDb.select(accountDb.appSettings).get();
+    var maxMergedEntityMs = nowMs;
+    for (final l in mergedLists) {
+      maxMergedEntityMs = math.max(maxMergedEntityMs, l.guncellemeZamani);
+    }
+    for (final w in mergedWords) {
+      maxMergedEntityMs = math.max(maxMergedEntityMs, w.guncellemeZamani);
+    }
+    for (final s in mergedSettings) {
+      if (SettingsRepository.syncableSettingKeys.contains(s.anahtar)) {
+        maxMergedEntityMs = math.max(maxMergedEntityMs, s.guncellemeZamani);
+      }
+    }
+    await _setIntSetting(
+      accountDb,
+      keyLastPushedEntitiesMs,
+      maxMergedEntityMs,
+      nowMs,
+    );
+
     if (latestServerMs != null && latestServerMs > 0) {
       await _recordVerifiedServerTime(
         db: accountDb,
@@ -509,6 +554,176 @@ class SyncService {
     }
   }
 
+  /// Çıkış öncesi yalnızca henüz buluta yüklenmemiş yerel değişiklikler varsa
+  /// onları göndermeyi dener; zaten her şey eşitlenmişse ağ çağrısı yapmaz.
+  /// `force == false` iken eşitlenmemiş tekrar olayı kalırsa
+  /// [SignOutOutcome.blockedUnsynced] döner.
+  Future<SignOutOutcome> prepareSignOut({
+    required String uid,
+    required UserDatabase db,
+    bool force = false,
+  }) async {
+    if (force) {
+      return SignOutOutcome.signedOut;
+    }
+
+    final pendingResetMs = await _getIntSetting(
+      db,
+      UserDatabase.pendingCloudResetAtSettingKey,
+    );
+    final pendingQueue = await (db.select(db.syncQueue)
+          ..where((t) => t.durum.equals('bekliyor')))
+        .get();
+    final lastPushed =
+        await _getIntSetting(db, keyLastPushedEntitiesMs) ?? 0;
+
+    final unpushedLists = await (db.select(db.userLists)
+          ..where((t) => t.guncellemeZamani.isBiggerThanValue(lastPushed)))
+        .get();
+    final unpushedWords = await (db.select(db.userWords)
+          ..where((t) => t.guncellemeZamani.isBiggerThanValue(lastPushed)))
+        .get();
+    final rawSettings = await (db.select(db.appSettings)
+          ..where((t) => t.guncellemeZamani.isBiggerThanValue(lastPushed)))
+        .get();
+    final unpushedSettings = [
+      for (final s in rawSettings)
+        if (SettingsRepository.syncableSettingKeys.contains(s.anahtar) &&
+            s.deger.length <= 500)
+          s,
+    ];
+
+    final hasAnythingToPush = pendingResetMs != null ||
+        pendingQueue.isNotEmpty ||
+        unpushedLists.isNotEmpty ||
+        unpushedWords.isNotEmpty ||
+        unpushedSettings.isNotEmpty;
+
+    if (!hasAnythingToPush) {
+      return SignOutOutcome.signedOut;
+    }
+
+    final nowMs = DateTime.now().toUtc().millisecondsSinceEpoch;
+    var networkAborted = false;
+
+    if (pendingResetMs != null) {
+      try {
+        await cloud.resetCloudProgress(uid, resetAtMs: pendingResetMs);
+        await _deleteSetting(db, UserDatabase.pendingCloudResetAtSettingKey);
+      } catch (_) {
+        networkAborted = true;
+      }
+    }
+
+    final effectiveResetMs = await _getIntSetting(
+      db,
+      UserDatabase.progressResetAtSettingKey,
+    );
+
+    if (!networkAborted) {
+      for (final q in pendingQueue) {
+        final event = await (db.select(db.tekrarOlaylari)
+              ..where((t) => t.olayId.equals(q.olayId)))
+            .getSingleOrNull();
+        if (event == null) {
+          await (db.delete(db.syncQueue)
+                ..where((t) => t.olayId.equals(q.olayId)))
+              .go();
+          continue;
+        }
+        if (effectiveResetMs != null && event.cihazZamani <= effectiveResetMs) {
+          await (db.update(db.syncQueue)
+                ..where((t) => t.olayId.equals(q.olayId)))
+              .write(
+            SyncQueueCompanion(
+              durum: const Value('gonderildi'),
+              sonDeneme: Value(nowMs),
+            ),
+          );
+          continue;
+        }
+        try {
+          await cloud.putEvent(uid, _eventToMap(event));
+          await (db.update(db.syncQueue)
+                ..where((t) => t.olayId.equals(q.olayId)))
+              .write(
+            SyncQueueCompanion(
+              durum: const Value('gonderildi'),
+              sonDeneme: Value(nowMs),
+            ),
+          );
+        } catch (e) {
+          await (db.update(db.syncQueue)
+                ..where((t) => t.olayId.equals(q.olayId)))
+              .write(
+            SyncQueueCompanion(
+              denemeSayisi: Value(q.denemeSayisi + 1),
+              sonDeneme: Value(nowMs),
+            ),
+          );
+          if (_isTransientNetworkOrTimeout(e)) {
+            networkAborted = true;
+            break;
+          }
+        }
+      }
+    }
+
+    if (!networkAborted) {
+      try {
+        await cloud.putUserListsBatch(
+          uid,
+          [
+            for (final l in unpushedLists)
+              {
+                'id': l.id,
+                'ad': l.ad,
+                'olusturma_zamani': l.olusturmaZamani,
+                'guncelleme_zamani': l.guncellemeZamani,
+                'silindi': l.silindi,
+              },
+          ],
+        );
+        await cloud.putUserWordsBatch(
+          uid,
+          [
+            for (final w in unpushedWords)
+              {
+                'id': w.id,
+                'liste_id': w.listeId,
+                'en': w.en,
+                'tr': w.tr,
+                'ornek_en': w.ornekEn,
+                'ornek_tr': w.ornekTr,
+                'olusturma_zamani': w.olusturmaZamani,
+                'guncelleme_zamani': w.guncellemeZamani,
+                'silindi': w.silindi,
+              },
+          ],
+        );
+        await cloud.putSettingsBatch(
+          uid,
+          [
+            for (final s in unpushedSettings)
+              {
+                'anahtar': s.anahtar,
+                'deger': s.deger,
+                'guncelleme_zamani': s.guncellemeZamani,
+              },
+          ],
+        );
+      } catch (_) {}
+    }
+
+    final remainingPending = await (db.select(db.syncQueue)
+          ..where((t) => t.durum.equals('bekliyor')))
+        .get();
+    if (remainingPending.isNotEmpty) {
+      return SignOutOutcome.blockedUnsynced;
+    }
+    return SignOutOutcome.signedOut;
+  }
+
   /// Çıkış akışı (spec bölüm 22):
   /// Önce bekleyen kuyruğu eşitlemeyi dener. Eşitlenmemiş olay kalırsa ve
   /// `force == false` ise hiçbir şey silmeden [SignOutOutcome.blockedUnsynced]
@@ -519,38 +734,54 @@ class SyncService {
     required File dbFile,
     bool force = false,
   }) async {
-    await syncAccount(uid: uid, db: db);
-
-    final remainingPending = await (db.select(db.syncQueue)
-          ..where((t) => t.durum.equals('bekliyor')))
-        .get();
-
-    if (remainingPending.isNotEmpty && !force) {
+    final outcome = await prepareSignOut(uid: uid, db: db, force: force);
+    if (outcome == SignOutOutcome.blockedUnsynced) {
       return SignOutOutcome.blockedUnsynced;
     }
 
-    await db.close();
-    if (dbFile.existsSync()) dbFile.deleteSync();
+    await db.closeForRemoval(dbFile);
     return SignOutOutcome.signedOut;
   }
 
   /// Hesabı kalıcı olarak siler (spec bölüm 18):
-  /// 1. Varsa yeniden kimlik doğrulama ön kontrolü (`prepareAuthDeletion`)
-  /// 2. Bulut ağacı silme (`users/{uid}` kök + alt koleksiyonlar)
-  /// 3. Firebase Auth kullanıcısını silme (`deleteFirebaseUser`)
-  /// 4. Yerel `user_{uid}.db` dosyasını kapatıp silme
+  /// 0. İnternet yoksa silme hiç başlamaz (`verifyServerReachable`).
+  /// 1. Yeniden giriş gerekiyorsa `a` adımından ÖNCE istenir (`prepareAuthDeletion`).
+  /// 2. Bulut ağacı silme (`deleteUserTree`):
+  ///    a. `users/{uid}` belgesinde `sifirlama_aktif = true` yap
+  ///    b. `olaylar`, `kelimeler`, `listeler`, `ayarlar` belgelerini sil
+  ///    c. `users/{uid}` kök belgesini sil
+  /// 3. `d.` Firebase Auth hesabını sil (`deleteFirebaseUser`).
+  /// 4. Yerel `user_{uid}.db` dosyasını kapatıp sil (yarıda kesilirse korunur ve tekrar denenebilir).
   Future<void> deleteAccount({
     required String uid,
     required UserDatabase db,
     required File dbFile,
     Future<void> Function()? prepareAuthDeletion,
     Future<void> Function()? deleteFirebaseUser,
+    bool removeLocalDatabase = true,
   }) async {
+    await cloud.verifyServerReachable(uid);
     await prepareAuthDeletion?.call();
     await cloud.deleteUserTree(uid);
     await deleteFirebaseUser?.call();
-    await db.close();
-    if (dbFile.existsSync()) dbFile.deleteSync();
+    if (removeLocalDatabase) {
+      await db.closeForRemoval(dbFile);
+    }
+  }
+
+  static bool _isTransientNetworkOrTimeout(Object error) {
+    if (error is SocketException ||
+        error is TimeoutException ||
+        error is HttpException ||
+        error is HandshakeException) {
+      return true;
+    }
+    if (error is FirebaseException) {
+      return error.code == 'unavailable' ||
+          error.code == 'network-request-failed' ||
+          error.code == 'deadline-exceeded';
+    }
+    return false;
   }
 
   Future<int?> _mergeRemoteEvents(

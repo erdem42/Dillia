@@ -1,9 +1,14 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/analytics/analytics_service.dart';
+import '../../core/auth/account_session_controller.dart';
+import '../../core/auth/google_auth_service.dart';
 import '../../core/config/app_config.dart';
 import '../../core/config/app_config_provider.dart';
 import '../../core/database/database_providers.dart';
+import '../../core/error/app_failure.dart';
+import '../../core/error/error_reporter.dart';
 import '../../core/notifications/reminder_notification_service.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/digital_time_picker_sheet.dart';
@@ -217,44 +222,67 @@ class _OnboardingFlowScreenState extends ConsumerState<OnboardingFlowScreen> {
       }
       final settings = ref.read(settingsRepositoryProvider);
       await settings.setOnboardingCompleted(true);
+      if (!widget.skipPostAuthOnboarding && !widget.skipAccountStep) {
+        await ref.read(analyticsServiceProvider).logOnboardingCompleted(
+              level: _selectedLevel,
+              dailyGoal: _dailyWordGoal,
+            );
+      }
     } catch (_) {
       // Widget testlerinde veritabanı override edilmemiş olabilir.
     }
     widget.onComplete();
   }
 
+  void _showSignInErrorSnack(Object error, StackTrace stackTrace) {
+    try {
+      ref.read(errorReporterProvider).record(error, stackTrace);
+    } catch (_) {}
+    if (!mounted) return;
+    final l10n = AppLocalizations.of(context);
+    final msg = (error is AppFailure ? error.userMessage(l10n) : null) ??
+        l10n.errorSignInFailed;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(msg)));
+  }
+
   Future<void> _trySignUp() async {
     await _persistSelectedPreferences();
-    if (widget.onGoogleSignUp == null) {
-      await _finishFlow();
-      return;
-    }
+    final signUpAction = widget.onGoogleSignUp ??
+        () => ref.read(accountSessionControllerProvider).signUpAndMerge();
     try {
-      final created = await widget.onGoogleSignUp!();
+      final created = await signUpAction();
       if (!mounted) return;
       if (created) {
         await _finishFlow();
       } else {
         setState(() => _step = _Step.accountExists);
       }
-    } catch (_) {
+    } on GoogleSignInCancelledException {
+      // Kullanıcı iptalinde hata penceresi gösterilmez (debug log GoogleAuthService'te yazılır).
+    } catch (e, st) {
       if (!mounted) return;
-      setState(() {
-        _returnAfterOffline = _Step.createAccount;
-        _step = _Step.offlineAccount;
-      });
+      if (GoogleAuthService.isNetworkOrOfflineError(e)) {
+        setState(() {
+          _returnAfterOffline = _Step.createAccount;
+          _step = _Step.offlineAccount;
+        });
+      } else {
+        _showSignInErrorSnack(e, st);
+      }
     }
   }
 
   Future<void> _trySignIn() async {
     final prevStep = _step;
+    final fallbackStep =
+        prevStep == _Step.loadingProgress ? _Step.signIn : prevStep;
     setState(() => _step = _Step.loadingProgress);
-    if (widget.onGoogleSignIn == null) {
-      await _finishFlow();
-      return;
-    }
+    final signInAction = widget.onGoogleSignIn ??
+        () => ref.read(accountSessionControllerProvider).signInExistingAndLoad();
     try {
-      final found = await widget.onGoogleSignIn!();
+      final found = await signInAction();
       if (!mounted) return;
       if (found) {
         try {
@@ -266,13 +294,20 @@ class _OnboardingFlowScreenState extends ConsumerState<OnboardingFlowScreen> {
       } else {
         setState(() => _step = _Step.accountNotFound);
       }
-    } catch (_) {
+    } on GoogleSignInCancelledException {
+      // Kullanıcı iptalinde hata penceresi gösterilmez, önceki adıma dönülür.
+      if (mounted) setState(() => _step = fallbackStep);
+    } catch (e, st) {
       if (!mounted) return;
-      setState(() {
-        _returnAfterOffline =
-            prevStep == _Step.loadingProgress ? _Step.signIn : prevStep;
-        _step = _Step.offlineAccount;
-      });
+      if (GoogleAuthService.isNetworkOrOfflineError(e)) {
+        setState(() {
+          _returnAfterOffline = fallbackStep;
+          _step = _Step.offlineAccount;
+        });
+      } else {
+        setState(() => _step = fallbackStep);
+        _showSignInErrorSnack(e, st);
+      }
     }
   }
 

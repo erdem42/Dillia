@@ -118,8 +118,8 @@ class LegalDocumentScreen extends ConsumerWidget {
           'Abonelik doğrulaması RevenueCat ve ilgili uygulama mağazası (Google Play / App Store) üzerinden yürütülür; ödeme kartı bilgilerin Dillia tarafından görülmez veya saklanmaz. Ücretsiz planda ödüllü reklam gösterimi için Google AdMob ve Google UMP onay yönetimi kullanılır.',
         ),
         (
-          '5. Hata İzleme',
-          'Uygulama kararlılığını artırmak amacıyla beklenmeyen teknik hatalar Firebase Crashlytics üzerinden anonim hata türü ve cihaz modeli düzeyinde izlenir; kelime içerikleri ve e-posta adresi hata raporlarına dahil edilmez.',
+          '5. Hata İzleme ve Anonim Analitik',
+          'Uygulama kararlılığını ve öğrenme deneyimini iyileştirmek amacıyla beklenmeyen teknik hatalar Firebase Crashlytics, anonim kullanım istatistikleri ise Firebase Analytics üzerinden kullanıcı kimliği eşlenmeden izlenir; kendi kelime metinlerin ve e-posta adresin hata veya analitik kayıtlarına dahil edilmez.',
         ),
         (
           '6. Hesap ve Veri Silme Hakkı',
@@ -159,7 +159,7 @@ class LegalDocumentScreen extends ConsumerWidget {
           '2. İşlenen Veri Kategorileri',
           '• Kimlik / İletişim (yalnızca Google ile giriş yapılırsa): Firebase kullanıcı kimliği, Google profil adı ve e-posta (yalnızca profil ekranında gösterim için).\n'
               '• Kullanım Verisi: Kelime tekrar olayları, kendi kelime listesi metinleri ve uygulama tercihleri.\n'
-              '• Cihaz / Hata Verisi: Cihaz üzerinde üretilen rastgele eşitleme kimliği (UUID) ve anonim çökme kayıtları.',
+              '• Cihaz / Hata ve Kullanım Özeti: Cihaz üzerinde üretilen rastgele eşitleme kimliği (UUID), anonim ekran/oturum istatistikleri ve anonim çökme kayıtları.',
         ),
         (
           '3. Hukuki Sebep ve Aktarım',

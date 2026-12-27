@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
@@ -12,7 +14,9 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import 'app/app.dart';
+import 'core/analytics/analytics_service.dart';
 import 'core/auth/crashlytics_reporter.dart';
+import 'firebase_options.dart';
 import 'core/config/app_config.dart';
 import 'core/config/app_config_provider.dart';
 import 'core/config/app_environment.dart';
@@ -34,28 +38,51 @@ Future<void> main() async {
   ProviderContainer? container;
   final env = AppEnvironment.fromDartDefines();
 
-  // Firebase yapılandırması (google-services.json / GoogleService-Info.plist
-  // veya --dart-define seçenekleri) varsa başlat; yoksa offline-first devam et.
+  // Firebase başlatma: önce --dart-define seçenekleri, yoksa FlutterFire CLI
+  // tarafından üretilen DefaultFirebaseOptions.currentPlatform kullanılır.
+  // Desteklenmeyen masaüstü test platformlarında veya başlatma hatasında
+  // uygulama çevrimdışı öncelikli (SQLite) olarak kesintisiz devam eder.
   var firebaseReady = false;
   try {
-    final explicitOptions = env.explicitFirebaseOptions;
-    if (explicitOptions != null) {
-      await Firebase.initializeApp(options: explicitOptions);
-    } else {
-      await Firebase.initializeApp();
-    }
+    final options =
+        env.explicitFirebaseOptions ?? DefaultFirebaseOptions.currentPlatform;
+    await Firebase.initializeApp(options: options);
     firebaseReady = Firebase.apps.isNotEmpty;
-    if (firebaseReady) {
-      // Spec bölüm 19: Crashlytics kayıtlarına kullanıcı kimliği kesinlikle girmez.
+  } on UnsupportedError {
+    firebaseReady = Firebase.apps.isNotEmpty;
+  } catch (_) {
+    firebaseReady = Firebase.apps.isNotEmpty;
+  }
+
+  if (firebaseReady) {
+    // Tek çevrimdışı gerçek kaynak SQLite + sync_queue'dur; Firestore'un
+    // disk üzerinde ikinci bir kalıcı yazma kuyruğu tutması kapatılır.
+    try {
+      FirebaseFirestore.instance.settings = const Settings(
+        persistenceEnabled: false,
+      );
+    } catch (_) {}
+
+    // Spec bölüm 19: Crashlytics ve Analytics kayıtlarına kullanıcı kimliği girmez.
+    try {
       await FirebaseCrashlytics.instance
           .setCrashlyticsCollectionEnabled(!kDebugMode);
       await FirebaseCrashlytics.instance.setUserIdentifier('');
-    }
-  } catch (_) {}
+    } catch (_) {}
+
+    try {
+      await FirebaseAnalytics.instance
+          .setAnalyticsCollectionEnabled(!kDebugMode);
+      await FirebaseAnalytics.instance.setUserId(id: null);
+    } catch (_) {}
+  }
 
   final ErrorReporter errorReporter = firebaseReady
       ? CrashlyticsErrorReporter()
       : const DebugErrorReporter();
+  final AnalyticsService analyticsService = firebaseReady
+      ? FirebaseAnalyticsService()
+      : const NoopAnalyticsService();
 
   // Yakalanmamış hatalar buraya gelir: geçici ağ hataları sadece kaydedilir,
   // gerçek beklenmeyen hatalarda "Bir şey ters gitti" ekranı açılır (bölüm 19).
@@ -91,6 +118,7 @@ Future<void> main() async {
     overrides: [
       appEnvironmentProvider.overrideWithValue(env),
       errorReporterProvider.overrideWithValue(errorReporter),
+      analyticsServiceProvider.overrideWithValue(analyticsService),
       appConfigProvider.overrideWithValue(config),
       appSupportDirectoryProvider.overrideWithValue(supportDir),
       deviceIdProvider.overrideWithValue(deviceId),

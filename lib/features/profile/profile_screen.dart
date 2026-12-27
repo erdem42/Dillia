@@ -13,6 +13,7 @@ import '../../core/database/database_providers.dart';
 import '../../core/entitlements/entitlements_provider.dart';
 import '../../core/error/app_failure.dart';
 import '../../core/error/error_reporter.dart';
+import '../../core/navigation/navigation_providers.dart';
 import '../../core/notifications/reminder_notification_service.dart';
 import '../../core/platform/system_settings_launcher.dart';
 import '../../core/sync/sync_service.dart';
@@ -152,9 +153,18 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       await ref.read(accountSessionControllerProvider).signOut(force: true);
     }
 
+    _popToRoot();
+  }
+
+  void _popToRoot() {
     if (mounted) {
       Navigator.of(context).popUntil((route) => route.isFirst);
+      return;
     }
+    ref
+        .read(appNavigatorKeyProvider)
+        .currentState
+        ?.popUntil((route) => route.isFirst);
   }
 
   Future<void> _handleResetProgress() async {
@@ -222,9 +232,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     });
     try {
       await ref.read(accountSessionControllerProvider).deleteAccount();
-      if (mounted) {
-        Navigator.of(context).popUntil((route) => route.isFirst);
-      }
+      _popToRoot();
+    } on GoogleSignInCancelledException {
+      // Yeniden giriş adımında kullanıcı iptal ettiyse hata penceresi açılmaz.
     } catch (e, st) {
       ref.read(errorReporterProvider).record(e, st);
       if (mounted) {

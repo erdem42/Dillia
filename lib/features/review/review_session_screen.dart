@@ -1,7 +1,11 @@
 import 'dart:math';
 
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+
+import '../../core/analytics/analytics_service.dart';
 
 import '../../core/config/app_config_provider.dart';
 import '../../core/database/content_database.dart';
@@ -95,6 +99,12 @@ class _ReviewSessionScreenState extends ConsumerState<ReviewSessionScreen> {
   Future<void> _persistSession() async {
     if (_session.isCompleted) {
       await ref.read(reviewSessionRepositoryProvider).clearInProgress();
+      unawaited(
+        ref.read(analyticsServiceProvider).logReviewCompleted(
+              source: _session.kaynak.value,
+              wordCount: _session.totalOriginalCount,
+            ),
+      );
     } else {
       await ref
           .read(reviewSessionRepositoryProvider)

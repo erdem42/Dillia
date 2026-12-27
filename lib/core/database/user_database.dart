@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:drift/drift.dart';
 
 part 'user_database.g.dart';
@@ -268,5 +271,35 @@ class UserDatabase extends _$UserDatabase {
       );
       await _ensureTriggersAndIndexes();
     });
+  }
+
+  /// Veritabanının alt SQLite bağlantısını (`executor`) anında kapatır, varsa
+  /// yerel dosya ve `-wal` / `-shm` yan dosyalarını siler; akış temizliğini
+  /// (`super.close()`) arka planda tamamlar.
+  ///
+  /// Not: Arka plandaki rotalarda (`Navigator.push` altındaki `HomeScreen` vb.)
+  /// `TickerMode(enabled: false)` nedeniyle Riverpod 3.x `StreamSubscription`ları
+  /// duraklatılmış (`paused`) durumdayken doğrudan `await close()` çağrılırsa
+  /// Drift'in `StreamQueryStore.close()` metodu duraklatılmış akışların
+  /// kapanmasını sonsuza dek bekler (deadlock). Önce `executor.close()`
+  /// çağrılması SQLite dosya kilidini kilitlenmeden serbest bırakır.
+  Future<void> closeForRemoval([File? dbFile]) async {
+    try {
+      await executor.close();
+    } catch (_) {}
+    unawaited(close().catchError((_) {}));
+
+    if (dbFile != null) {
+      for (final path in [
+        dbFile.path,
+        '${dbFile.path}-wal',
+        '${dbFile.path}-shm',
+      ]) {
+        final f = File(path);
+        try {
+          if (f.existsSync()) f.deleteSync();
+        } catch (_) {}
+      }
+    }
   }
 }
