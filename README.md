@@ -43,7 +43,7 @@ Gizli anahtarlar (`.env`, `key.properties`, `*.jks`, R2 yazma anahtarları) depo
 flutter build appbundle --release --flavor prod \
   --obfuscate --split-debug-info=build/symbols \
   --dart-define=DILLIA_ENV=prod \
-  --dart-define=DILLIA_R2_BASE_URL=https://content.dillia.app \
+  --dart-define=DILLIA_R2_BASE_URL=https://dillia.yuksekstudio.workers.dev \
   --dart-define=DILLIA_RC_ANDROID_API_KEY=goog_xxx \
   --dart-define=DILLIA_RC_IOS_API_KEY=appl_xxx \
   --dart-define=DILLIA_ADMOB_REWARDED_ANDROID_ID=ca-app-pub-xxx/yyy \

@@ -55,7 +55,10 @@ class AppEnvironment {
     const rawEnv = String.fromEnvironment('DILLIA_ENV');
     return AppEnvironment(
       environment: BuildEnvironment.parse(rawEnv),
-      r2BaseUrl: const String.fromEnvironment('DILLIA_R2_BASE_URL').trim(),
+      r2BaseUrl: const String.fromEnvironment(
+        'DILLIA_R2_BASE_URL',
+        defaultValue: 'https://dillia.yuksekstudio.workers.dev',
+      ).trim(),
       revenueCatAndroidApiKey:
           const String.fromEnvironment('DILLIA_RC_ANDROID_API_KEY').trim(),
       revenueCatIosApiKey:
