@@ -1,13 +1,11 @@
 import 'package:flutter/widgets.dart';
 
-/// Uygulamada seçilebilen 7 tema: Sistem, Koyu, Gece, Bordo, Bej, Krem, Açık.
+/// Uygulamada seçilebilen 5 tema: Sistem, Koyu, Gece, Bej, Açık.
 enum AppThemePreset {
   sistem('sistem', isDark: true),
   koyu('koyu', isDark: true),
   gece('gece', isDark: true),
-  bordo('bordo', isDark: true),
   bej('bej', isDark: false),
-  krem('krem', isDark: false),
   acik('acik', isDark: false);
 
   const AppThemePreset(this.id, {required this.isDark});
@@ -23,7 +21,8 @@ enum AppThemePreset {
   }
 
   static AppThemePreset fromId(String? raw) {
-    if (raw == 'orman') return AppThemePreset.bordo;
+    if (raw == 'orman' || raw == 'bordo') return AppThemePreset.koyu;
+    if (raw == 'krem') return AppThemePreset.bej;
     for (final preset in AppThemePreset.values) {
       if (preset.id == raw) return preset;
     }
@@ -99,23 +98,6 @@ class AppPalette {
     newWordsSurface: Color(0xFF17283C),
   );
 
-  /// Zengin koyu Bordo teması.
-  static const AppPalette bordo = AppPalette(
-    background: Color(0xFF231217),
-    card: Color(0xFF331B22),
-    accent: Color(0xFFF43F5E),
-    accentLight: Color(0xFFFB7185),
-    textSecondary: Color(0xFFCFAAB3),
-    textPrimary: Color(0xFFFFF1F2),
-    onAccent: Color(0xFF28060D),
-    divider: Color(0xFF4C2933),
-    correct: Color(0xFF86EFAC),
-    wrong: Color(0xFFFCA5A5),
-    reviewAccent: Color(0xFFFBBF24),
-    reviewSurface: Color(0xFF382722),
-    newWordsSurface: Color(0xFF3B1D27),
-  );
-
   /// Ferah Açık tema.
   static const AppPalette acik = AppPalette(
     background: Color(0xFFF2F6F6),
@@ -131,23 +113,6 @@ class AppPalette {
     reviewAccent: Color(0xFFD97706),
     reviewSurface: Color(0xFFFFFBEB),
     newWordsSurface: Color(0xFFF0FDFA),
-  );
-
-  /// Sıcak göz yormayan Krem (açık) tema.
-  static const AppPalette krem = AppPalette(
-    background: Color(0xFFF7F2E7),
-    card: Color(0xFFFFFDF8),
-    accent: Color(0xFF0F766E),
-    accentLight: Color(0xFF115E59),
-    textSecondary: Color(0xFF6B6255),
-    textPrimary: Color(0xFF24201A),
-    onAccent: Color(0xFFFFFFFF),
-    divider: Color(0xFFE3DBC8),
-    correct: Color(0xFF15803D),
-    wrong: Color(0xFFDC2626),
-    reviewAccent: Color(0xFFC2410C),
-    reviewSurface: Color(0xFFFFF7ED),
-    newWordsSurface: Color(0xFFECFDF5),
   );
 
   /// Doğal ve yumuşak Bej tema.
@@ -174,9 +139,7 @@ class AppPalette {
       switch (preset.resolveForBrightness(platformBrightness)) {
         AppThemePreset.sistem || AppThemePreset.koyu => koyu,
         AppThemePreset.gece => gece,
-        AppThemePreset.bordo => bordo,
         AppThemePreset.bej => bej,
-        AppThemePreset.krem => krem,
         AppThemePreset.acik => acik,
       };
 }

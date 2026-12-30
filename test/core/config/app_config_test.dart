@@ -22,7 +22,7 @@ void main() {
       expect(config.premiumGrupMin, 5);
       expect(config.premiumGrupMax, 9);
       expect(config.eslestirmeMaxCift, 5);
-      expect(config.setCalismaMinKelime, 5);
+      expect(config.setCalismaMinKelime, 2);
 
       expect(config.soruGecis, const Duration(milliseconds: 250));
       expect(config.cevapSonrasiBekleme, const Duration(milliseconds: 600));

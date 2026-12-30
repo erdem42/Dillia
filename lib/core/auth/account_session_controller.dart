@@ -133,6 +133,7 @@ class AccountSessionController {
     final manager = _ref.read(userDatabaseManagerProvider);
     final sync = _ref.read(syncServiceProvider);
     final currentDb = _ref.read(userDatabaseProvider);
+    final config = _ref.read(appConfigProvider);
 
     final outcome = await sync.prepareSignOut(
       uid: uid,
@@ -143,13 +144,22 @@ class AccountSessionController {
       return SignOutOutcome.blockedUnsynced;
     }
 
-    // Önce Firebase Auth ve Google oturumunu kapat ki uygulama herhangi bir
-    // anda kapatılırsa yarım oturum kalmasın.
-    await _ref.read(googleAuthServiceProvider).signOut();
+    // Çıkış sırasında görsel tema/ses sıçraması olmaması için kişisel olmayan
+    // cihaz görünüm tercihlerini yeni yerel veritabanına taşı.
+    final prevSettings = SettingsRepository(currentDb, config);
+    final preservedPreset = await prevSettings.getThemePreset();
+    final preservedSound = await prevSettings.isSoundEnabled();
 
     if (manager != null) {
       final dbFile = manager.fileForUid(uid);
-      final freshLocal = await manager.openForUid(null);
+      final signOutFuture = _ref.read(googleAuthServiceProvider).signOut();
+      final openLocalFuture = manager.openForUid(null);
+      await signOutFuture;
+      final freshLocal = await openLocalFuture;
+
+      final freshSettings = SettingsRepository(freshLocal.database, config);
+      await freshSettings.setThemePreset(preservedPreset);
+      await freshSettings.setSoundEnabled(preservedSound);
 
       // Önce sağlayıcıları yeni yerel DB'ye ve hesapsız duruma geçir, ardından
       // eski DB bağlantısını paused-stream deadlock'una girmeden kapatıp sil.
@@ -159,6 +169,7 @@ class AccountSessionController {
           .switchDatabase(freshLocal.database);
       await currentDb.closeForRemoval(dbFile);
     } else {
+      await _ref.read(googleAuthServiceProvider).signOut();
       _ref.read(activeAccountUidProvider.notifier).setUid(null);
     }
 

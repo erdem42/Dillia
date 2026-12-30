@@ -8,7 +8,6 @@ import '../core/error/app_error_boundary.dart';
 import '../core/navigation/navigation_providers.dart';
 import '../core/theme/app_colors.dart';
 import '../core/theme/app_theme.dart';
-import '../core/widgets/dillia_logo.dart';
 import '../features/onboarding/onboarding_flow_screen.dart';
 import '../features/shell/app_shell.dart';
 import '../features/splash/splash_screen.dart';
@@ -83,7 +82,9 @@ class _DilliaAppState extends ConsumerState<DilliaApp> {
         child: AppErrorBoundary(child: child ?? const SizedBox.shrink()),
       ),
       home: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 320),
+        duration: const Duration(milliseconds: 220),
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeInCubic,
         child: activeHome,
       ),
     );
@@ -101,14 +102,9 @@ class _OnboardingGate extends ConsumerWidget {
     }
     final onboardingDoneAsync = ref.watch(onboardingCompletedProvider);
     return onboardingDoneAsync.when(
-      loading: () => const Scaffold(
-        backgroundColor: DilliaBrandColors.splashBackground,
-        body: Center(
-          child: DilliaBrandLogo(
-            iconSize: 72,
-            textColor: Colors.white,
-          ),
-        ),
+      loading: () => Scaffold(
+        backgroundColor: AppColors.background,
+        body: const SizedBox.expand(),
       ),
       error: (_, _) => const AppShell(),
       data: (done) {

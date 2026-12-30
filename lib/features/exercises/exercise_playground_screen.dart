@@ -7,7 +7,6 @@ import '../../core/theme/app_colors.dart';
 import '../../l10n/app_localizations.dart';
 import 'fill_in_blank_screen.dart';
 import 'letter_scramble_screen.dart';
-import 'matching_screen.dart';
 import 'multiple_choice_screen.dart';
 import 'sentence_build_screen.dart';
 import 'speak_screen.dart';
@@ -77,16 +76,6 @@ class ExercisePlaygroundScreen extends ConsumerWidget {
                     options: opts3,
                     mode: MultipleChoiceMode.enToTr,
                     onCompleted: (_) => Navigator.of(context).pop(),
-                  ),
-                ),
-              ),
-              _DemoTile(
-                title: l10n.exerciseMatchingTitle,
-                onTap: () => open(
-                  l10n.exerciseMatchingTitle,
-                  MatchingExercise(
-                    words: words.take(5).toList(),
-                    onCompleted: () => Navigator.of(context).pop(),
                   ),
                 ),
               ),

@@ -13,12 +13,21 @@ enum WordValidationError {
   emptyWord,
   wordTooLong,
   sentenceTooLong,
+  noteTooLong,
   emptyListName,
+  duplicateWord,
 }
 
 class WordValidationException implements Exception {
-  const WordValidationException(this.error);
+  const WordValidationException(
+    this.error, {
+    this.duplicateWordText,
+    this.existingListName,
+  });
+
   final WordValidationError error;
+  final String? duplicateWordText;
+  final String? existingListName;
 
   @override
   String toString() => 'WordValidationException(${error.name})';
@@ -49,6 +58,8 @@ class UserListSummary {
 class UserWordsRepository {
   UserWordsRepository(this._db, this._config, {Uuid? uuid})
       : _uuid = uuid ?? const Uuid();
+
+  static const int maxNoteLength = 300;
 
   final UserDatabase _db;
   final AppConfig _config;
@@ -118,12 +129,68 @@ class UserWordsRepository {
     });
   }
 
+  /// Kelime ve anlam eşleşmelerinde Türkçe büyük/küçük harf (`İ`/`i`, `I`/`ı`)
+  /// ve fazla boşluk farklarını tekilleştirir.
+  static String normalizeWordPart(String raw) {
+    return raw
+        .trim()
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .replaceAll('İ', 'i')
+        .replaceAll('I', 'ı')
+        .toLowerCase();
+  }
+
+  /// `(İngilizce, Türkçe)` çifti için tekil anahtar üretir.
+  /// Aynı İngilizce kelimenin farklı Türkçe anlamları ayrı kayıt olarak eklenebilir.
+  static String pairKey(String rawEnglish, String rawTurkish) =>
+      '${normalizeWordPart(rawEnglish)}||${normalizeWordPart(rawTurkish)}';
+
+  /// Verilen `(İngilizce, Türkçe)` kelime-anlam çifti aktif kullanıcı kelimelerinde
+  /// zaten varsa mevcut kelime satırını ve bağlı liste adını döner.
+  /// Aynı İngilizce kelimenin farklı bir Türkçe anlamı mükerrer sayılmaz.
+  Future<({UserWordRow word, String? listName})?> findDuplicateActiveWord(
+    String rawEnglish, {
+    required String rawTurkish,
+    String? excludeWordId,
+  }) async {
+    final normEn = normalizeWordPart(rawEnglish);
+    final normTr = normalizeWordPart(rawTurkish);
+    if (normEn.isEmpty || normTr.isEmpty) return null;
+
+    final activeWords = await (_db.select(_db.userWords)
+          ..where((t) => t.silindi.equals(false)))
+        .get();
+    UserWordRow? duplicate;
+    for (final w in activeWords) {
+      if (excludeWordId != null && w.id == excludeWordId) continue;
+      if (normalizeWordPart(w.en) == normEn &&
+          normalizeWordPart(w.tr) == normTr) {
+        duplicate = w;
+        break;
+      }
+    }
+    if (duplicate == null) return null;
+
+    String? listName;
+    if (duplicate.listeId != null) {
+      final listRow = await (_db.select(_db.userLists)
+            ..where(
+              (t) =>
+                  t.id.equals(duplicate!.listeId!) & t.silindi.equals(false),
+            ))
+          .getSingleOrNull();
+      listName = listRow?.ad;
+    }
+    return (word: duplicate, listName: listName);
+  }
+
   Future<UserWordRow> addWord({
     String? listeId,
     required String en,
     required String tr,
     String? ornekEn,
     String? ornekTr,
+    String? notMetni,
     String? gorselYolu,
     String? sesYolu,
     String? sesTuru,
@@ -133,6 +200,7 @@ class UserWordsRepository {
     final cleanTr = tr.trim();
     final cleanExEn = ornekEn?.trim();
     final cleanExTr = ornekTr?.trim();
+    final cleanNote = notMetni?.trim();
 
     if (cleanEn.isEmpty || cleanTr.isEmpty) {
       throw const WordValidationException(WordValidationError.emptyWord);
@@ -144,6 +212,21 @@ class UserWordsRepository {
     if ((cleanExEn != null && cleanExEn.length > _config.cumleMaxKarakter) ||
         (cleanExTr != null && cleanExTr.length > _config.cumleMaxKarakter)) {
       throw const WordValidationException(WordValidationError.sentenceTooLong);
+    }
+    if (cleanNote != null && cleanNote.length > maxNoteLength) {
+      throw const WordValidationException(WordValidationError.noteTooLong);
+    }
+
+    final existing = await findDuplicateActiveWord(
+      cleanEn,
+      rawTurkish: cleanTr,
+    );
+    if (existing != null) {
+      throw WordValidationException(
+        WordValidationError.duplicateWord,
+        duplicateWordText: existing.word.en,
+        existingListName: existing.listName,
+      );
     }
 
     final id = _uuid.v4();
@@ -161,6 +244,9 @@ class UserWordsRepository {
             ornekTr: Value(cleanExTr != null && cleanExTr.isNotEmpty
                 ? cleanExTr
                 : null),
+            notMetni: Value(cleanNote != null && cleanNote.isNotEmpty
+                ? cleanNote
+                : null),
             gorselYolu: Value(gorselYolu),
             sesYolu: Value(sesYolu),
             sesTuru: Value(sesTuru),
@@ -177,12 +263,15 @@ class UserWordsRepository {
     required String en,
     required String tr,
     String? ornekEn,
+    String? notMetni,
+    bool updateNote = false,
     String? listeId,
     DateTime? nowUtc,
   }) async {
     final cleanEn = en.trim();
     final cleanTr = tr.trim();
     final cleanExEn = ornekEn?.trim();
+    final cleanNote = notMetni?.trim();
 
     if (cleanEn.isEmpty || cleanTr.isEmpty) {
       throw const WordValidationException(WordValidationError.emptyWord);
@@ -194,6 +283,22 @@ class UserWordsRepository {
     if (cleanExEn != null && cleanExEn.length > _config.cumleMaxKarakter) {
       throw const WordValidationException(WordValidationError.sentenceTooLong);
     }
+    if (cleanNote != null && cleanNote.length > maxNoteLength) {
+      throw const WordValidationException(WordValidationError.noteTooLong);
+    }
+
+    final existing = await findDuplicateActiveWord(
+      cleanEn,
+      rawTurkish: cleanTr,
+      excludeWordId: wordId,
+    );
+    if (existing != null) {
+      throw WordValidationException(
+        WordValidationError.duplicateWord,
+        duplicateWordText: existing.word.en,
+        existingListName: existing.listName,
+      );
+    }
 
     final nowMs = (nowUtc ?? DateTime.now().toUtc()).millisecondsSinceEpoch;
     await (_db.update(_db.userWords)..where((t) => t.id.equals(wordId))).write(
@@ -203,6 +308,9 @@ class UserWordsRepository {
         ornekEn: Value(
           cleanExEn != null && cleanExEn.isNotEmpty ? cleanExEn : null,
         ),
+        notMetni: (updateNote || notMetni != null)
+            ? Value(cleanNote != null && cleanNote.isNotEmpty ? cleanNote : null)
+            : const Value.absent(),
         listeId: listeId != null ? Value(listeId) : const Value.absent(),
         guncellemeZamani: Value(nowMs),
       ),
@@ -234,12 +342,18 @@ class UserWordsRepository {
 
   Future<void> softDeleteWord(String wordId, {DateTime? nowUtc}) async {
     final nowMs = (nowUtc ?? DateTime.now().toUtc()).millisecondsSinceEpoch;
-    await (_db.update(_db.userWords)..where((t) => t.id.equals(wordId))).write(
-      UserWordsCompanion(
-        silindi: const Value(true),
-        guncellemeZamani: Value(nowMs),
-      ),
-    );
+    await _db.transaction(() async {
+      await (_db.update(_db.userWords)..where((t) => t.id.equals(wordId)))
+          .write(
+        UserWordsCompanion(
+          silindi: const Value(true),
+          guncellemeZamani: Value(nowMs),
+        ),
+      );
+      await (_db.delete(_db.wordProgress)
+            ..where((t) => t.kelimeId.equals(wordId)))
+          .go();
+    });
   }
 
   /// Yerel ses dosyasını kelimeye bağlar (sadece telefonda kalır).

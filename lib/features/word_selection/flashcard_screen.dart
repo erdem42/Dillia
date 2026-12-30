@@ -9,13 +9,16 @@ import '../../core/database/database_providers.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../l10n/app_localizations.dart';
+import '../exercises/exercise_settings_sheet.dart';
+import '../lists/difficult_words_screen.dart';
+import '../lists/word_note_sheet.dart';
 import 'pronunciation_player.dart';
 
 /// Tek yüzlü (arkaya çevrilmeyen) flaş kart yüzeyi:
 /// - Üstte görsel (varsa)
 /// - Altta İngilizce kelime, Türkçe anlamı, örnek cümle ve örnek cümlenin anlamı
 /// - Karta dokunulduğunda (`onTap`) sola doğru kayarak bir sonraki karta geçer.
-class FlashcardSurface extends StatelessWidget {
+class FlashcardSurface extends ConsumerWidget {
   const FlashcardSurface({
     super.key,
     required this.word,
@@ -37,11 +40,15 @@ class FlashcardSurface extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
+  Widget build(BuildContext context, WidgetRef ref) {
     final hasVisual = _hasValidVisual;
     final hasExample =
         word.ornekEn != null && word.ornekEn!.trim().isNotEmpty;
+    String? noteText;
+    try {
+      noteText = ref.watch(effectiveWordNotesMapProvider)[word.id];
+    } catch (_) {}
+    final hasNote = noteText != null && noteText.trim().isNotEmpty;
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -137,15 +144,43 @@ class FlashcardSurface extends StatelessWidget {
                                 ),
                               ],
                             ],
-                            const SizedBox(height: 10),
-                            Text(
-                              l10n.flashcardTapForNextHint,
-                              style: TextStyle(
-                                color: AppColors.textSecondary
-                                    .withValues(alpha: 0.75),
-                                fontSize: 12,
+                            if (hasNote) ...[
+                              const SizedBox(height: 10),
+                              Container(
+                                key: const Key('flashcard_front_note'),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 7,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppColors.background,
+                                  borderRadius: BorderRadius.circular(11),
+                                  border: Border.all(color: AppColors.divider),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.sticky_note_2_outlined,
+                                      size: 14,
+                                      color: AppColors.accentLight,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Flexible(
+                                      child: Text(
+                                        noteText.trim(),
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          color: AppColors.textSecondary,
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
-                            ),
+                            ],
                           ],
                         ),
                       ),
@@ -162,7 +197,7 @@ class FlashcardSurface extends StatelessWidget {
 }
 
 /// Hem bağımsız [FlashcardScreen] hem de ilk öğrenme oturumu içinde kullanılan
-/// ortak Reels tarzı sonsuz döngü + Sunum modu + gösterme süresi Progress bar bileşeni.
+/// ortak Reels tarzı sonsuz döngü + kelimeye göre çalışan tek ilerleme çubuğu bileşeni.
 class ReelsFlashcardDeck extends ConsumerStatefulWidget {
   const ReelsFlashcardDeck({
     super.key,
@@ -171,8 +206,8 @@ class ReelsFlashcardDeck extends ConsumerStatefulWidget {
     required this.finishButtonLabel,
     required this.onFinish,
     this.onIndexChanged,
-    this.presentationDuration = const Duration(seconds: 4),
-    this.cardTransitionDuration = const Duration(milliseconds: 680),
+    this.showWordProgressBar = true,
+    this.cardTransitionDuration = const Duration(milliseconds: 520),
   });
 
   final List<ContentWord> words;
@@ -180,24 +215,21 @@ class ReelsFlashcardDeck extends ConsumerStatefulWidget {
   final String finishButtonLabel;
   final VoidCallback onFinish;
   final ValueChanged<int>? onIndexChanged;
-  final Duration presentationDuration;
+  final bool showWordProgressBar;
   final Duration cardTransitionDuration;
 
   @override
   ConsumerState<ReelsFlashcardDeck> createState() => _ReelsFlashcardDeckState();
 }
 
-class _ReelsFlashcardDeckState extends ConsumerState<ReelsFlashcardDeck>
-    with SingleTickerProviderStateMixin {
+class _ReelsFlashcardDeckState extends ConsumerState<ReelsFlashcardDeck> {
   static const int _kLoopSeedMultiplier = 1000;
 
   late final PageController _pageController;
-  late final AnimationController _presentationController;
   late int _virtualPage;
-  bool _presentationActive = false;
   final Set<String> _audioUnavailableWordIds = {};
 
-  int get _realIndex => _virtualPage % widget.words.length;
+  int get _realIndex => widget.words.isEmpty ? 0 : _virtualPage % widget.words.length;
   ContentWord get _activeWord => widget.words[_realIndex];
 
   @override
@@ -207,16 +239,6 @@ class _ReelsFlashcardDeckState extends ConsumerState<ReelsFlashcardDeck>
     _virtualPage =
         (widget.words.length * _kLoopSeedMultiplier) + safeInit;
     _pageController = PageController(initialPage: _virtualPage);
-    _presentationController = AnimationController(
-      vsync: this,
-      duration: widget.presentationDuration,
-    )..addStatusListener((status) {
-        if (status == AnimationStatus.completed &&
-            _presentationActive &&
-            mounted) {
-          _advanceToNextCard();
-        }
-      });
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _playWordAudio(_activeWord);
@@ -225,7 +247,6 @@ class _ReelsFlashcardDeckState extends ConsumerState<ReelsFlashcardDeck>
 
   @override
   void dispose() {
-    _presentationController.dispose();
     _pageController.dispose();
     super.dispose();
   }
@@ -247,26 +268,6 @@ class _ReelsFlashcardDeckState extends ConsumerState<ReelsFlashcardDeck>
     await ref.read(pronunciationPlayerProvider).playWord(word);
   }
 
-  void _restartPresentationTimerIfActive() {
-    if (_presentationActive) {
-      _presentationController.forward(from: 0.0);
-    } else {
-      _presentationController.reset();
-    }
-  }
-
-  void _togglePresentationMode() {
-    setState(() {
-      _presentationActive = !_presentationActive;
-      if (_presentationActive) {
-        _presentationController.forward(from: 0.0);
-      } else {
-        _presentationController.stop();
-        _presentationController.reset();
-      }
-    });
-  }
-
   void _advanceToNextCard() {
     final nextVirtual = _virtualPage + 1;
     if (_pageController.hasClients) {
@@ -279,7 +280,6 @@ class _ReelsFlashcardDeckState extends ConsumerState<ReelsFlashcardDeck>
       setState(() => _virtualPage = nextVirtual);
       widget.onIndexChanged?.call(_realIndex);
       _playWordAudio(_activeWord);
-      _restartPresentationTimerIfActive();
     }
   }
 
@@ -291,38 +291,43 @@ class _ReelsFlashcardDeckState extends ConsumerState<ReelsFlashcardDeck>
     final activeWord = _activeWord;
     final listenEnabled =
         soundEnabled && !_audioUnavailableWordIds.contains(activeWord.id);
+    final wordProgress = widget.words.isNotEmpty
+        ? ((_realIndex + 1) / widget.words.length).clamp(0.0, 1.0)
+        : 1.0;
+    final isLastWord =
+        widget.words.isEmpty || _realIndex == widget.words.length - 1;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Üst gösterme süresi Progress bar + kaçıncı kelime olduğu + Sunum butonu
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              AnimatedBuilder(
-                animation: _presentationController,
-                builder: (context, _) {
-                  return ClipRRect(
-                    borderRadius: BorderRadius.circular(4),
-                    child: LinearProgressIndicator(
-                      key: const Key('flashcard_duration_progress_bar'),
-                      value: _presentationActive
-                          ? _presentationController.value
-                          : 0.0,
-                      minHeight: 5,
-                      backgroundColor:
-                          AppColors.divider.withValues(alpha: 0.45),
-                      color: AppColors.accent,
-                    ),
-                  );
-                },
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Container(
+        if (widget.showWordProgressBar) ...[
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TweenAnimationBuilder<double>(
+                  tween: Tween<double>(end: wordProgress),
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeOutCubic,
+                  builder: (context, val, _) {
+                    return ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: LinearProgressIndicator(
+                        key: const Key('flashcard_word_progress_bar'),
+                        value: val,
+                        minHeight: 6,
+                        backgroundColor:
+                            AppColors.divider.withValues(alpha: 0.45),
+                        color: AppColors.accent,
+                      ),
+                    );
+                  },
+                ),
+                const SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 12,
                       vertical: 6,
@@ -343,52 +348,14 @@ class _ReelsFlashcardDeckState extends ConsumerState<ReelsFlashcardDeck>
                       ),
                     ),
                   ),
-                  const Spacer(),
-                  OutlinedButton.icon(
-                    key: const Key('flashcard_presentation_toggle'),
-                    onPressed: _togglePresentationMode,
-                    style: OutlinedButton.styleFrom(
-                      backgroundColor: _presentationActive
-                          ? AppColors.accent.withValues(alpha: 0.16)
-                          : Colors.transparent,
-                      foregroundColor: _presentationActive
-                          ? AppColors.accentLight
-                          : AppColors.textSecondary,
-                      side: BorderSide(
-                        color: _presentationActive
-                            ? AppColors.accent
-                            : AppColors.divider,
-                      ),
-                      minimumSize: const Size(96, 36),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 6,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                    ),
-                    icon: Icon(
-                      _presentationActive
-                          ? Icons.pause_circle_outline
-                          : Icons.slideshow_rounded,
-                      size: 17,
-                    ),
-                    label: Text(
-                      _presentationActive
-                          ? l10n.flashcardPresentationActive
-                          : l10n.flashcardPresentationMode,
-                      style: const TextStyle(fontSize: 12.5),
-                    ),
-                  ),
-                ],
-              ),
-            ],
+                ),
+              ],
+            ),
           ),
-        ),
-        const SizedBox(height: 8),
+          const SizedBox(height: 8),
+        ],
 
-        // Sonsuz döngülü yatay PageView (dokunarak veya sola kaydırarak yavaşça geçer)
+        // Sonsuz döngülü yatay PageView (dokunarak veya sola kaydırarak geçer)
         Expanded(
           child: PageView.builder(
             key: const Key('flashcard_page_view'),
@@ -401,7 +368,6 @@ class _ReelsFlashcardDeckState extends ConsumerState<ReelsFlashcardDeck>
               setState(() => _virtualPage = vPage);
               widget.onIndexChanged?.call(_realIndex);
               _playWordAudio(_activeWord);
-              _restartPresentationTimerIfActive();
             },
             itemBuilder: (context, vPage) {
               final idx = vPage % widget.words.length;
@@ -447,9 +413,18 @@ class _ReelsFlashcardDeckState extends ConsumerState<ReelsFlashcardDeck>
                 child: SizedBox(
                   height: 54,
                   child: FilledButton(
-                    key: const Key('flashcard_done_button'),
-                    onPressed: widget.onFinish,
-                    child: Text(widget.finishButtonLabel),
+                    key: Key(
+                      isLastWord
+                          ? 'flashcard_done_button'
+                          : 'flashcard_next_button',
+                    ),
+                    onPressed:
+                        isLastWord ? widget.onFinish : _advanceToNextCard,
+                    child: Text(
+                      isLastWord
+                          ? widget.finishButtonLabel
+                          : l10n.exerciseSpeakContinue,
+                    ),
                   ),
                 ),
               ),
@@ -464,7 +439,7 @@ class _ReelsFlashcardDeckState extends ConsumerState<ReelsFlashcardDeck>
 /// Bağımsız Flash kart ekranı:
 /// - Sadece ön yüz, açılışta kelime sesi, Reels tarzı dokunarak geçiş,
 ///   sonsuz döngü, kaçıncı kelime göstergesi, Sunum butonu ve süre Progress bar.
-class FlashcardScreen extends StatelessWidget {
+class FlashcardScreen extends ConsumerStatefulWidget {
   const FlashcardScreen({
     super.key,
     required this.word,
@@ -477,10 +452,24 @@ class FlashcardScreen extends StatelessWidget {
   final int initialIndex;
 
   @override
+  ConsumerState<FlashcardScreen> createState() => _FlashcardScreenState();
+}
+
+class _FlashcardScreenState extends ConsumerState<FlashcardScreen> {
+  late int _activeIndex = widget.initialIndex;
+
+  @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final deck =
-        (words != null && words!.isNotEmpty) ? words! : <ContentWord>[word];
+    final deck = (widget.words != null && widget.words!.isNotEmpty)
+        ? widget.words!
+        : <ContentWord>[widget.word];
+    final safeIdx = _activeIndex.clamp(0, deck.length - 1);
+    final activeWord = deck[safeIdx];
+    final difficultIds = ref.watch(effectiveDifficultWordIdsProvider);
+    final wordNotes = ref.watch(effectiveWordNotesMapProvider);
+    final isDifficult = difficultIds.contains(activeWord.id);
+    final hasNote = (wordNotes[activeWord.id]?.trim().isNotEmpty ?? false);
 
     return Scaffold(
       key: const Key('screen_flashcard'),
@@ -502,13 +491,57 @@ class FlashcardScreen extends StatelessWidget {
                         color: AppColors.textPrimary,
                       ),
                     ),
+                    const Spacer(),
+                    IconButton(
+                      key: const Key('flashcard_note_button'),
+                      tooltip: l10n.addOrEditNoteTooltip,
+                      onPressed: () => showWordNoteSheet(
+                        context,
+                        ref,
+                        wordId: activeWord.id,
+                        wordEn: activeWord.en,
+                        wordTr: activeWord.tr,
+                      ),
+                      icon: Icon(
+                        hasNote
+                            ? Icons.sticky_note_2_rounded
+                            : Icons.note_add_outlined,
+                        size: 20,
+                        color: hasNote
+                            ? AppColors.accentLight
+                            : AppColors.textSecondary,
+                      ),
+                    ),
+                    IconButton(
+                      key: const Key('flashcard_difficult_button'),
+                      tooltip: isDifficult
+                          ? l10n.unmarkDifficultTooltip
+                          : l10n.markDifficultTooltip,
+                      onPressed: () => toggleDifficultWordAction(
+                        context,
+                        ref,
+                        wordId: activeWord.id,
+                        wordEn: activeWord.en,
+                      ),
+                      icon: Icon(
+                        isDifficult
+                            ? Icons.bookmark_rounded
+                            : Icons.bookmark_border_rounded,
+                        size: 21,
+                        color: isDifficult
+                            ? AppColors.reviewAccent
+                            : AppColors.textSecondary,
+                      ),
+                    ),
+                    const ExerciseSettingsIconButton(),
                   ],
                 ),
               ),
               Expanded(
                 child: ReelsFlashcardDeck(
                   words: deck,
-                  initialIndex: initialIndex,
+                  initialIndex: widget.initialIndex,
+                  onIndexChanged: (idx) => setState(() => _activeIndex = idx),
                   finishButtonLabel: l10n.flashcardFinishLearning,
                   onFinish: () => Navigator.of(context).pop(),
                 ),

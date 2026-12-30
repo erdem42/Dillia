@@ -215,16 +215,6 @@ class FirstLearningProgress {
           kaynak: kaynak,
         );
       case FirstLearningRound.tur2Choice3:
-        return FirstLearningProgress(
-          groupWordIds: groupWordIds,
-          round: FirstLearningRound.tur3Matching,
-          roundQueue: const [],
-          retriedInRound: const {},
-          speechAvailable: speechAvailable,
-          exampleWordIds: exampleWordIds,
-          speakWordIds: speakWordIds,
-          kaynak: kaynak,
-        );
       case FirstLearningRound.tur3Matching:
         final speakTargets = effectiveSpeakWordIds;
         if (speechAvailable && speakTargets.isNotEmpty) {
@@ -297,28 +287,37 @@ class FirstLearningProgress {
 
   factory FirstLearningProgress.fromJson(Map<String, dynamic> json) {
     final roundName = json['round'] as String;
-    final round = FirstLearningRound.values.firstWhere(
+    final parsedRound = FirstLearningRound.values.firstWhere(
       (r) => r.name == roundName,
       orElse: () => FirstLearningRound.tur1Choice2,
     );
     final kaynakRaw = json['kaynak'] as String?;
     final rawSpeakIds = json['speakWordIds'];
-    return FirstLearningProgress(
-      groupWordIds: List<String>.from(json['groupWordIds'] as List<dynamic>),
-      round: round,
+    final groupIds =
+        List<String>.from(json['groupWordIds'] as List<dynamic>);
+    final speechOk = json['speechAvailable'] as bool? ?? false;
+    final exampleIds =
+        List<String>.from(json['exampleWordIds'] as List<dynamic>);
+    final speakIds = rawSpeakIds is List<dynamic>
+        ? List<String>.from(rawSpeakIds)
+        : null;
+    final progress = FirstLearningProgress(
+      groupWordIds: groupIds,
+      round: parsedRound,
       roundQueue: List<String>.from(json['roundQueue'] as List<dynamic>),
       retriedInRound:
           Set<String>.from(json['retriedInRound'] as List<dynamic>),
-      speechAvailable: json['speechAvailable'] as bool? ?? false,
-      exampleWordIds:
-          List<String>.from(json['exampleWordIds'] as List<dynamic>),
-      speakWordIds: rawSpeakIds is List<dynamic>
-          ? List<String>.from(rawSpeakIds)
-          : null,
+      speechAvailable: speechOk,
+      exampleWordIds: exampleIds,
+      speakWordIds: speakIds,
       kaynak: kaynakRaw == WordSource.kendi.value
           ? WordSource.kendi
           : WordSource.sistem,
     );
+    if (progress.round == FirstLearningRound.tur3Matching) {
+      return progress.advance(wasCorrect: true);
+    }
+    return progress;
   }
 
   factory FirstLearningProgress.fromJsonString(String raw) =>

@@ -206,6 +206,8 @@ class _EditWordSheetState extends ConsumerState<_EditWordSheet> {
       TextEditingController(text: widget.word.tr);
   late final TextEditingController _exampleCtrl =
       TextEditingController(text: widget.word.ornekEn ?? '');
+  late final TextEditingController _noteCtrl =
+      TextEditingController(text: widget.word.notMetni ?? '');
   late String? _selectedListId = widget.word.listeId;
   String? _errorText;
   bool _saving = false;
@@ -215,6 +217,7 @@ class _EditWordSheetState extends ConsumerState<_EditWordSheet> {
     _enCtrl.dispose();
     _trCtrl.dispose();
     _exampleCtrl.dispose();
+    _noteCtrl.dispose();
     super.dispose();
   }
 
@@ -233,11 +236,14 @@ class _EditWordSheetState extends ConsumerState<_EditWordSheet> {
             en: _enCtrl.text,
             tr: _trCtrl.text,
             ornekEn: _exampleCtrl.text,
+            notMetni: _noteCtrl.text,
+            updateNote: true,
             listeId: _selectedListId,
           );
       if (mounted) Navigator.of(context).pop<UserWordRow>(updated);
     } on WordValidationException catch (e) {
       if (!mounted) return;
+      final dupText = e.duplicateWordText ?? _enCtrl.text.trim();
       setState(() {
         _saving = false;
         _errorText = switch (e.error) {
@@ -246,7 +252,13 @@ class _EditWordSheetState extends ConsumerState<_EditWordSheet> {
             l10n.validationWordTooLong(config.kelimeMaxKarakter),
           WordValidationError.sentenceTooLong =>
             l10n.validationSentenceTooLong(config.cumleMaxKarakter),
+          WordValidationError.noteTooLong =>
+            l10n.validationNoteTooLong(UserWordsRepository.maxNoteLength),
           WordValidationError.emptyListName => l10n.validationEmptyListName,
+          WordValidationError.duplicateWord =>
+            (e.existingListName != null && e.existingListName!.isNotEmpty)
+                ? l10n.validationDuplicateWord(dupText, e.existingListName!)
+                : l10n.validationDuplicateWordSimple(dupText),
         };
       });
     }
@@ -344,6 +356,14 @@ class _EditWordSheetState extends ConsumerState<_EditWordSheet> {
               controller: _exampleCtrl,
               maxLength: config.cumleMaxKarakter,
             ),
+            const SizedBox(height: 12),
+            _EditField(
+              fieldKey: const Key('edit_word_note_input'),
+              label: l10n.fieldNoteOptional,
+              controller: _noteCtrl,
+              maxLength: UserWordsRepository.maxNoteLength,
+              maxLines: 2,
+            ),
             if (_errorText != null) ...[
               const SizedBox(height: 10),
               Text(
@@ -373,6 +393,7 @@ class _EditField extends StatelessWidget {
     required this.label,
     required this.controller,
     required this.maxLength,
+    this.maxLines = 1,
     this.autocorrect = true,
   });
 
@@ -380,6 +401,7 @@ class _EditField extends StatelessWidget {
   final String label;
   final TextEditingController controller;
   final int maxLength;
+  final int maxLines;
   final bool autocorrect;
 
   @override
@@ -400,6 +422,7 @@ class _EditField extends StatelessWidget {
           key: fieldKey,
           controller: controller,
           maxLength: maxLength,
+          maxLines: maxLines,
           autocorrect: autocorrect,
           buildCounter: (
             _, {

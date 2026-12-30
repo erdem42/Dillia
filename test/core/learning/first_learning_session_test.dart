@@ -71,12 +71,8 @@ void main() {
       p = p.advance(wasCorrect: true);
       expect(p.round, FirstLearningRound.tur2Choice3);
 
-      // Tur 2 bitince Tur 3 (Eslestirme)
+      // Tur 2 bitince eslestirme olmadan dogrudan ornek cumleye gecer (speechAvailable=false)
       p = p.advance(wasCorrect: true).advance(wasCorrect: true);
-      expect(p.round, FirstLearningRound.tur3Matching);
-
-      // speechAvailable=false oldugu icin Tur 4 atlanir, ornek cumleye gecer
-      p = p.advance(wasCorrect: true);
       expect(p.round, FirstLearningRound.finalExamples);
 
       // Ornek cumle bitince completed

@@ -138,7 +138,7 @@ void main() {
       if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
     });
 
-    test('eski semadan (v1) yeni semaya (v2) geciste kullanici verisi korunur',
+    test('eski semadan (v1) guncel semaya (v3) geciste kullanici verisi korunur',
         () async {
       final dbFile = File(p.join(tempDir.path, 'user_migrate.db'));
 
@@ -224,14 +224,21 @@ void main() {
         raw.close();
       }
 
-      // Yeni v2 UserDatabase ile ac: migration calisir ve veriler korunur.
+      // Yeni v3 UserDatabase ile ac: migration calisir ve veriler korunur.
       final upgraded = UserDatabase(NativeDatabase(dbFile));
       try {
         final version = (await upgraded
                 .customSelect('PRAGMA user_version;')
                 .getSingle())
             .read<int>('user_version');
-        expect(version, 2);
+        expect(version, 3);
+
+        final wordCols = (await upgraded
+                .customSelect('PRAGMA table_info(user_words);')
+                .get())
+            .map((r) => r.read<String>('name'))
+            .toSet();
+        expect(wordCols, contains('not_metni'));
 
         final repo = ReviewRepository(upgraded);
         final progress = await repo.getProgress('w0001');

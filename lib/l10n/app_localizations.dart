@@ -2766,6 +2766,372 @@ abstract class AppLocalizations {
   /// In tr, this message translates to:
   /// **'Başlangıç tercihleri (Onboarding)'**
   String get profileRerunOnboardingTitle;
+
+  /// No description provided for @fieldNoteOptional.
+  ///
+  /// In tr, this message translates to:
+  /// **'Not (isteğe bağlı)'**
+  String get fieldNoteOptional;
+
+  /// No description provided for @fieldNoteHint.
+  ///
+  /// In tr, this message translates to:
+  /// **'İpucu, eş anlamlı veya hatırlatıcı not...'**
+  String get fieldNoteHint;
+
+  /// No description provided for @wordNoteSectionTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Not'**
+  String get wordNoteSectionTitle;
+
+  /// No description provided for @validationNoteTooLong.
+  ///
+  /// In tr, this message translates to:
+  /// **'Not en fazla {max} karakter olabilir.'**
+  String validationNoteTooLong(int max);
+
+  /// No description provided for @validationDuplicateWord.
+  ///
+  /// In tr, this message translates to:
+  /// **'\"{word}\" kelimesi zaten ekli ({listName}).'**
+  String validationDuplicateWord(String word, String listName);
+
+  /// No description provided for @validationDuplicateWordSimple.
+  ///
+  /// In tr, this message translates to:
+  /// **'\"{word}\" kelimesi zaten ekli.'**
+  String validationDuplicateWordSimple(String word);
+
+  /// No description provided for @addWordDbSuggestionsHeader.
+  ///
+  /// In tr, this message translates to:
+  /// **'Veritabanı önerileri'**
+  String get addWordDbSuggestionsHeader;
+
+  /// No description provided for @addWordSuggestionAppliedNotice.
+  ///
+  /// In tr, this message translates to:
+  /// **'Veritabanından dolduruldu'**
+  String get addWordSuggestionAppliedNotice;
+
+  /// No description provided for @wordAddedRichTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'\"{word}\" eklendi'**
+  String wordAddedRichTitle(String word);
+
+  /// No description provided for @wordAddedRichSubtitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'{meaning} · {listName}'**
+  String wordAddedRichSubtitle(String meaning, String listName);
+
+  /// No description provided for @wordAddedViewListAction.
+  ///
+  /// In tr, this message translates to:
+  /// **'Listeyi gör'**
+  String get wordAddedViewListAction;
+
+  /// No description provided for @markDifficultTooltip.
+  ///
+  /// In tr, this message translates to:
+  /// **'Zorlanılanlara ekle'**
+  String get markDifficultTooltip;
+
+  /// No description provided for @unmarkDifficultTooltip.
+  ///
+  /// In tr, this message translates to:
+  /// **'Zorlanılanlardan çıkar'**
+  String get unmarkDifficultTooltip;
+
+  /// No description provided for @markedDifficultNotice.
+  ///
+  /// In tr, this message translates to:
+  /// **'\"{word}\" zorlanılanlara eklendi.'**
+  String markedDifficultNotice(String word);
+
+  /// No description provided for @unmarkedDifficultNotice.
+  ///
+  /// In tr, this message translates to:
+  /// **'\"{word}\" zorlanılanlardan çıkarıldı.'**
+  String unmarkedDifficultNotice(String word);
+
+  /// No description provided for @difficultWordsTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Zorlanılan kelimeler'**
+  String get difficultWordsTitle;
+
+  /// No description provided for @difficultWordsSubtitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'{count} kelime işaretli · tekrar çalış'**
+  String difficultWordsSubtitle(int count);
+
+  /// No description provided for @difficultWordsEmptyTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Henüz zorlanılan kelime yok'**
+  String get difficultWordsEmptyTitle;
+
+  /// No description provided for @difficultWordsEmptyBody.
+  ///
+  /// In tr, this message translates to:
+  /// **'Egzersizlerde veya kelime listelerinde zorlandığın kelimeleri yer imi ikonuyla işaretleyip buradan istediğin zaman tekrar çalışabilirsin.'**
+  String get difficultWordsEmptyBody;
+
+  /// No description provided for @studyDifficultWordsButton.
+  ///
+  /// In tr, this message translates to:
+  /// **'Zorlanılanları çalış ({count})'**
+  String studyDifficultWordsButton(int count);
+
+  /// No description provided for @difficultFilterLabel.
+  ///
+  /// In tr, this message translates to:
+  /// **'Zorlanılan'**
+  String get difficultFilterLabel;
+
+  /// No description provided for @deleteLearnedSystemWordConfirmTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Kelimeyi silmek istiyor musun?'**
+  String get deleteLearnedSystemWordConfirmTitle;
+
+  /// No description provided for @deleteLearnedSystemWordConfirmBody.
+  ///
+  /// In tr, this message translates to:
+  /// **'\"{word}\" öğrenilen kelimelerinden ve tekrar takviminden kaldırılacak.'**
+  String deleteLearnedSystemWordConfirmBody(String word);
+
+  /// No description provided for @wordDeletedNotice.
+  ///
+  /// In tr, this message translates to:
+  /// **'\"{word}\" silindi.'**
+  String wordDeletedNotice(String word);
+
+  /// No description provided for @reviewFoldersTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Biriken tekrarlar'**
+  String get reviewFoldersTitle;
+
+  /// No description provided for @reviewFoldersButton.
+  ///
+  /// In tr, this message translates to:
+  /// **'Klasörler'**
+  String get reviewFoldersButton;
+
+  /// No description provided for @reviewFoldersHeroSubtitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'{total} tekrar birikti · klasör seçip çalış'**
+  String reviewFoldersHeroSubtitle(int total);
+
+  /// No description provided for @reviewFoldersTabBatches.
+  ///
+  /// In tr, this message translates to:
+  /// **'Paketler'**
+  String get reviewFoldersTabBatches;
+
+  /// No description provided for @reviewFoldersTabTopics.
+  ///
+  /// In tr, this message translates to:
+  /// **'Konular'**
+  String get reviewFoldersTabTopics;
+
+  /// No description provided for @reviewFoldersTabStage.
+  ///
+  /// In tr, this message translates to:
+  /// **'Durum'**
+  String get reviewFoldersTabStage;
+
+  /// No description provided for @reviewFoldersTabCustom.
+  ///
+  /// In tr, this message translates to:
+  /// **'Özel'**
+  String get reviewFoldersTabCustom;
+
+  /// No description provided for @reviewFolderBatchName.
+  ///
+  /// In tr, this message translates to:
+  /// **'{index}. Tekrar Klasörü'**
+  String reviewFolderBatchName(int index);
+
+  /// No description provided for @reviewFolderOverdueTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Gecikmiş tekrarlar'**
+  String get reviewFolderOverdueTitle;
+
+  /// No description provided for @reviewFolderTodayDueTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Bugün gelen tekrarlar'**
+  String get reviewFolderTodayDueTitle;
+
+  /// No description provided for @reviewFolderDifficultDueTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Zorlanılan tekrarlar'**
+  String get reviewFolderDifficultDueTitle;
+
+  /// No description provided for @reviewFolderGeneralTopic.
+  ///
+  /// In tr, this message translates to:
+  /// **'Genel'**
+  String get reviewFolderGeneralTopic;
+
+  /// No description provided for @reviewFolderStartFirstButton.
+  ///
+  /// In tr, this message translates to:
+  /// **'İlk klasörden başla ({count})'**
+  String reviewFolderStartFirstButton(int count);
+
+  /// No description provided for @reviewFolderCreateCustomButton.
+  ///
+  /// In tr, this message translates to:
+  /// **'+ Özel klasör oluştur'**
+  String get reviewFolderCreateCustomButton;
+
+  /// No description provided for @reviewFolderCustomNameHint.
+  ///
+  /// In tr, this message translates to:
+  /// **'Klasör adı (ör. Sınav Öncesi)'**
+  String get reviewFolderCustomNameHint;
+
+  /// No description provided for @reviewFolderSelectWordsLabel.
+  ///
+  /// In tr, this message translates to:
+  /// **'Klasöre eklenecek tekrarları seç'**
+  String get reviewFolderSelectWordsLabel;
+
+  /// No description provided for @reviewFolderCustomEmpty.
+  ///
+  /// In tr, this message translates to:
+  /// **'Biriken kelimeleri kendi özel klasörlerine ayırıp istediğin sırayla çalışabilirsin.'**
+  String get reviewFolderCustomEmpty;
+
+  /// No description provided for @reviewFolderStudyAction.
+  ///
+  /// In tr, this message translates to:
+  /// **'Çalış'**
+  String get reviewFolderStudyAction;
+
+  /// No description provided for @exerciseSettingsTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Egzersiz ayarları'**
+  String get exerciseSettingsTitle;
+
+  /// No description provided for @exerciseSettingsTooltip.
+  ///
+  /// In tr, this message translates to:
+  /// **'Ayarlar'**
+  String get exerciseSettingsTooltip;
+
+  /// No description provided for @exerciseOpenFullSettings.
+  ///
+  /// In tr, this message translates to:
+  /// **'Tüm ayarları aç'**
+  String get exerciseOpenFullSettings;
+
+  /// No description provided for @feedbackCategorySuggestion.
+  ///
+  /// In tr, this message translates to:
+  /// **'Öneri'**
+  String get feedbackCategorySuggestion;
+
+  /// No description provided for @feedbackCategoryBug.
+  ///
+  /// In tr, this message translates to:
+  /// **'Hata bildirimi'**
+  String get feedbackCategoryBug;
+
+  /// No description provided for @feedbackCategoryContent.
+  ///
+  /// In tr, this message translates to:
+  /// **'İçerik / Kelime'**
+  String get feedbackCategoryContent;
+
+  /// No description provided for @feedbackSendViaEmailButton.
+  ///
+  /// In tr, this message translates to:
+  /// **'E-posta ile gönder'**
+  String get feedbackSendViaEmailButton;
+
+  /// No description provided for @feedbackEmptyWarning.
+  ///
+  /// In tr, this message translates to:
+  /// **'Lütfen göndermeden önce mesajını yaz.'**
+  String get feedbackEmptyWarning;
+
+  /// No description provided for @feedbackEmailFallbackNotice.
+  ///
+  /// In tr, this message translates to:
+  /// **'Önerin kaydedildi ve e-posta uygulaması açıldı.'**
+  String get feedbackEmailFallbackNotice;
+
+  /// No description provided for @addOrEditNoteTooltip.
+  ///
+  /// In tr, this message translates to:
+  /// **'Not ekle / düzenle'**
+  String get addOrEditNoteTooltip;
+
+  /// No description provided for @wordNoteSheetTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'\"{word}\" için not'**
+  String wordNoteSheetTitle(String word);
+
+  /// No description provided for @wordNoteSavedNotice.
+  ///
+  /// In tr, this message translates to:
+  /// **'Not kaydedildi.'**
+  String get wordNoteSavedNotice;
+
+  /// No description provided for @wordNoteRemovedNotice.
+  ///
+  /// In tr, this message translates to:
+  /// **'Not kaldırıldı.'**
+  String get wordNoteRemovedNotice;
+
+  /// No description provided for @addWordAlreadyAddedBadge.
+  ///
+  /// In tr, this message translates to:
+  /// **'Zaten ekli'**
+  String get addWordAlreadyAddedBadge;
+
+  /// No description provided for @datePickerSheetTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Tarih seç'**
+  String get datePickerSheetTitle;
+
+  /// No description provided for @datePickerSelectButton.
+  ///
+  /// In tr, this message translates to:
+  /// **'Tarih'**
+  String get datePickerSelectButton;
+
+  /// No description provided for @datePickerWordCount.
+  ///
+  /// In tr, this message translates to:
+  /// **'{count} kelime'**
+  String datePickerWordCount(int count);
+
+  /// No description provided for @digitalTimeDoneAction.
+  ///
+  /// In tr, this message translates to:
+  /// **'Tamam'**
+  String get digitalTimeDoneAction;
+
+  /// No description provided for @dateFilterLast7Days.
+  ///
+  /// In tr, this message translates to:
+  /// **'Son 7 gün'**
+  String get dateFilterLast7Days;
 }
 
 class _AppLocalizationsDelegate

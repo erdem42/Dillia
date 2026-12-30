@@ -7,7 +7,10 @@ import '../../core/repositories/user_words_repository.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/screen_title.dart';
 import '../../l10n/app_localizations.dart';
+import '../review/review_folders_screen.dart';
+import '../../core/repositories/review_repository.dart';
 import 'create_list_screen.dart';
+import 'difficult_words_screen.dart';
 import 'list_detail_screen.dart';
 import 'list_word_manage_sheets.dart';
 import 'system_words_list_screen.dart';
@@ -35,6 +38,10 @@ class ListsScreen extends ConsumerWidget {
     final listsAsync = ref.watch(userListSummariesProvider);
     final stats = ref.watch(homeDashboardStatsProvider).asData?.value;
     final learnedSystem = stats?.learnedSystemCount ?? 0;
+    final dueSystem = stats?.dueSystemCount ?? 0;
+    final dueOwn = stats?.dueOwnCount ?? 0;
+    final totalDue = dueSystem + dueOwn;
+    final difficultCount = ref.watch(effectiveDifficultWordIdsProvider).length;
 
     return SafeArea(
       key: const Key('screen_lists'),
@@ -116,6 +123,141 @@ class ListsScreen extends ConsumerWidget {
                         ),
                       ),
                     ),
+                    const SizedBox(height: 12),
+
+                    // Zorlanılan kelimeler akıllı klasör kartı
+                    Card(
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        key: const Key('lists_difficult_words_card'),
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const DifficultWordsScreen(),
+                          ),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.all(18),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 38,
+                                height: 38,
+                                decoration: BoxDecoration(
+                                  color: AppColors.reviewAccent
+                                      .withValues(alpha: 0.14),
+                                  borderRadius: BorderRadius.circular(11),
+                                ),
+                                child: Icon(
+                                  Icons.bookmark_rounded,
+                                  size: 20,
+                                  color: AppColors.reviewAccent,
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      l10n.difficultWordsTitle,
+                                      style: const TextStyle(
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 3),
+                                    Text(
+                                      l10n.difficultWordsSubtitle(
+                                        difficultCount,
+                                      ),
+                                      style: TextStyle(
+                                        color: AppColors.textSecondary,
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Icon(
+                                Icons.chevron_right,
+                                color: AppColors.textSecondary,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+
+                    // Biriken tekrarlar klasörü kartı
+                    if (totalDue > 0) ...[
+                      const SizedBox(height: 12),
+                      Card(
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          key: const Key('lists_review_folders_card'),
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => ReviewFoldersScreen(
+                                initialSource: dueSystem > 0
+                                    ? WordSource.sistem
+                                    : WordSource.kendi,
+                              ),
+                            ),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.all(18),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 38,
+                                  height: 38,
+                                  decoration: BoxDecoration(
+                                    color: AppColors.accent
+                                        .withValues(alpha: 0.14),
+                                    borderRadius: BorderRadius.circular(11),
+                                  ),
+                                  child: Icon(
+                                    Icons.folder_copy_outlined,
+                                    size: 20,
+                                    color: AppColors.accentLight,
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        l10n.reviewFoldersTitle,
+                                        style: const TextStyle(
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        l10n.reviewFoldersHeroSubtitle(
+                                          totalDue,
+                                        ),
+                                        style: TextStyle(
+                                          color: AppColors.textSecondary,
+                                          fontSize: 13,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Icon(
+                                  Icons.chevron_right,
+                                  color: AppColors.textSecondary,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 14),
                     if (lists.isEmpty)
                       // Boş durum kartı (çizim sayfa 29)

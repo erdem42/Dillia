@@ -961,7 +961,7 @@ void main() {
     });
 
     testWidgets(
-        'Tekrar oturumunun ortasındaki kelimede ek Cümle Kur egzersizi olsa bile ara Eşleştirme atlanmaz',
+        'Tekrar oturumunun ortasındaki kelimede Cümle Kur bonusu tamamlanınca ara Eşleştirme çıkmaz, doğrudan sonraki kelimeye geçer',
         (tester) async {
       final contentDb =
           ContentDatabase.readOnlyFile(File('assets/content/content.db'));
@@ -1049,13 +1049,13 @@ void main() {
       // Önce Oturmuş (dogruSayaci == 4) Cümle Kur bonusu açılmalı.
       expect(find.byType(SentenceBuildExercise), findsOneWidget);
 
-      // Cümle Kur'da bir kelime seçip Kontrol et ile tamamla -> hemen ardından ara Eşleştirme (MatchingExercise) açılmalı!
+      // Cümle Kur'da bir kelime seçip Kontrol et ile tamamla -> Eşleştirme ÇIKMAZ, doğrudan sonraki kelime sorulur!
       await tester.tap(find.byKey(const Key('sentence_bank_0')));
       await tester.pump();
       await tester.tap(find.byKey(const Key('sentence_check_button')));
       await tester.pump(const Duration(milliseconds: 600));
       await tester.pumpAndSettle();
-      expect(find.byType(MatchingExercise), findsOneWidget);
+      expect(find.byType(MatchingExercise), findsNothing);
     });
   });
 }

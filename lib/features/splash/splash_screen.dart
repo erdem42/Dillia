@@ -6,13 +6,13 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/widgets/dillia_logo.dart';
 
 /// Uygulama açılış (Splash) ekranı:
-/// Koyu lacivert (#010216) zemin üzerinde konuşma balonlu mavi-camgöbeği D logosu
-/// ve beyaz "Dillia" marka yazısını yumuşak animasyonla gösterir.
+/// Mat arduvaz zemin (#162123) üzerinde Dillia logosunu ve marka yazısını
+/// hiçbir ölçekleme veya konum kayması olmadan sabit yerinde aydınlatarak gösterir.
 class SplashScreen extends StatefulWidget {
   const SplashScreen({
     super.key,
     required this.onFinished,
-    this.duration = const Duration(milliseconds: 1450),
+    this.duration = const Duration(milliseconds: 1350),
   });
 
   final VoidCallback onFinished;
@@ -26,7 +26,6 @@ class _SplashScreenState extends State<SplashScreen>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
   late final Animation<double> _fadeAnimation;
-  late final Animation<double> _scaleAnimation;
   Timer? _finishTimer;
 
   @override
@@ -34,17 +33,11 @@ class _SplashScreenState extends State<SplashScreen>
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 680),
+      duration: const Duration(milliseconds: 560),
     );
     _fadeAnimation = CurvedAnimation(
       parent: _controller,
-      curve: const Interval(0.0, 0.78, curve: Curves.easeOut),
-    );
-    _scaleAnimation = Tween<double>(begin: 0.90, end: 1.0).animate(
-      CurvedAnimation(
-        parent: _controller,
-        curve: Curves.easeOutBack,
-      ),
+      curve: Curves.easeOutCubic,
     );
     _controller.forward();
 
@@ -75,44 +68,27 @@ class _SplashScreenState extends State<SplashScreen>
       child: Scaffold(
         key: const Key('screen_splash'),
         backgroundColor: DilliaBrandColors.splashBackground,
-        body: Stack(
-          fit: StackFit.expand,
-          children: [
-            // Hafif arka plan mavi ışık halesi
-            Center(
-              child: IgnorePointer(
-                child: Container(
-                  width: 300,
-                  height: 300,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: RadialGradient(
-                      colors: [
-                        DilliaBrandColors.splashGlow.withValues(alpha: 0.16),
-                        DilliaBrandColors.splashGlow.withValues(alpha: 0.04),
-                        Colors.transparent,
-                      ],
-                      stops: const [0.0, 0.55, 1.0],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            // Merkezdeki Dillia logo + isim kilidi
-            Center(
-              child: FadeTransition(
-                opacity: _fadeAnimation,
-                child: ScaleTransition(
-                  scale: _scaleAnimation,
+        resizeToAvoidBottomInset: false,
+        body: MediaQuery.removePadding(
+          context: context,
+          removeTop: true,
+          removeBottom: true,
+          removeLeft: true,
+          removeRight: true,
+          child: SizedBox.expand(
+            child: Center(
+              child: RepaintBoundary(
+                child: FadeTransition(
+                  opacity: _fadeAnimation,
                   child: const DilliaBrandLogo(
                     key: Key('splash_brand_logo'),
-                    iconSize: 72,
-                    textColor: Colors.white,
+                    iconSize: 68,
+                    textColor: Color(0xFFF3F7F6),
                   ),
                 ),
               ),
             ),
-          ],
+          ),
         ),
       ),
     );

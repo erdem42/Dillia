@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../l10n/app_localizations.dart';
 import '../theme/app_colors.dart';
 
-/// Analog kadran içermeyen, tamamen 24 saat dijital (`HH:mm`) saat seçici alt sayfası.
+/// Analog kadran içermeyen, 24 saat döngülü çift tambur (`HH  mm`) dijital saat seçici.
 Future<String?> showDigitalTimePickerSheet(
   BuildContext context, {
   required String initialHourString,
@@ -14,16 +14,20 @@ Future<String?> showDigitalTimePickerSheet(
   final initM =
       (parts.length > 1 ? (int.tryParse(parts[1]) ?? 0) : 0).clamp(0, 59);
 
+  final isLight = AppColors.background.computeLuminance() > 0.45;
+  final sheetBg = isLight ? AppColors.card : const Color(0xFF13222E);
+
   return showModalBottomSheet<String>(
     context: context,
-    backgroundColor: AppColors.card,
+    backgroundColor: sheetBg,
     isScrollControlled: true,
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
     ),
     builder: (_) => _DigitalTimePickerSheet(
       initialHour: initH,
       initialMinute: initM,
+      isLight: isLight,
     ),
   );
 }
@@ -32,10 +36,12 @@ class _DigitalTimePickerSheet extends StatefulWidget {
   const _DigitalTimePickerSheet({
     required this.initialHour,
     required this.initialMinute,
+    required this.isLight,
   });
 
   final int initialHour;
   final int initialMinute;
+  final bool isLight;
 
   @override
   State<_DigitalTimePickerSheet> createState() =>
@@ -43,6 +49,10 @@ class _DigitalTimePickerSheet extends StatefulWidget {
 }
 
 class _DigitalTimePickerSheetState extends State<_DigitalTimePickerSheet> {
+  static const int _kLoopCenterMultiplier = 200;
+  static const double _kItemExtent = 38.0;
+  static const double _kWheelHeight = 266.0;
+
   late int _hour;
   late int _minute;
   late FixedExtentScrollController _hourCtrl;
@@ -53,8 +63,12 @@ class _DigitalTimePickerSheetState extends State<_DigitalTimePickerSheet> {
     super.initState();
     _hour = widget.initialHour;
     _minute = widget.initialMinute;
-    _hourCtrl = FixedExtentScrollController(initialItem: _hour);
-    _minCtrl = FixedExtentScrollController(initialItem: _minute);
+    _hourCtrl = FixedExtentScrollController(
+      initialItem: (24 * _kLoopCenterMultiplier) + _hour,
+    );
+    _minCtrl = FixedExtentScrollController(
+      initialItem: (60 * _kLoopCenterMultiplier) + _minute,
+    );
   }
 
   @override
@@ -67,134 +81,112 @@ class _DigitalTimePickerSheetState extends State<_DigitalTimePickerSheet> {
   String get _formatted =>
       '${_hour.toString().padLeft(2, '0')}:${_minute.toString().padLeft(2, '0')}';
 
-  void _stepHour(int delta) {
-    final next = (_hour + delta) % 24;
-    final wrapped = next < 0 ? next + 24 : next;
-    setState(() => _hour = wrapped);
-    if (_hourCtrl.hasClients) {
-      _hourCtrl.jumpToItem(wrapped);
-    }
-  }
-
-  void _stepMinute(int delta) {
-    final next = (_minute + delta) % 60;
-    final wrapped = next < 0 ? next + 60 : next;
-    setState(() => _minute = wrapped);
-    if (_minCtrl.hasClients) {
-      _minCtrl.jumpToItem(wrapped);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final selectionBarColor = widget.isLight
+        ? AppColors.accent.withValues(alpha: 0.12)
+        : Colors.white.withValues(alpha: 0.11);
+    final actionColor = widget.isLight
+        ? AppColors.accent
+        : const Color(0xFF4DD0E1);
 
     return SafeArea(
       key: const Key('digital_time_picker_sheet'),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+        padding: const EdgeInsets.fromLTRB(20, 10, 20, 22),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              l10n.digitalTimePickerTitle,
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 16),
-            // Büyük dijital 24 saat göstergesi
-            Container(
-              padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 20),
-              decoration: BoxDecoration(
-                color: AppColors.background,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(
-                  color: AppColors.accent.withValues(alpha: 0.45),
-                  width: 1.4,
-                ),
-              ),
-              child: Text(
-                _formatted,
-                key: const Key('digital_time_preview_text'),
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 38,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 3,
-                  color: AppColors.accentLight,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            // Dijital tambur + hızlı artırma/azaltma düğmeleri (analog saat yok)
+            // Sağ üst aksiyon ("Tamam")
             Row(
+              mainAxisAlignment: MainAxisAlignment.end,
               children: [
-                Expanded(
-                  child: _DigitalColumnPicker(
-                    label: l10n.digitalTimeHourLabel,
-                    itemCount: 24,
-                    selectedValue: _hour,
-                    controller: _hourCtrl,
-                    minusKey: const Key('digital_hour_minus'),
-                    plusKey: const Key('digital_hour_plus'),
-                    onChanged: (v) => setState(() => _hour = v),
-                    onMinus: () => _stepHour(-1),
-                    onPlus: () => _stepHour(1),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  child: Text(
-                    ':',
-                    style: TextStyle(
-                      fontSize: 30,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.textSecondary,
+                TextButton(
+                  key: const Key('digital_time_save_button'),
+                  onPressed: () => Navigator.of(context).pop(_formatted),
+                  style: TextButton.styleFrom(
+                    foregroundColor: actionColor,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    textStyle: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
-                ),
-                Expanded(
-                  child: _DigitalColumnPicker(
-                    label: l10n.digitalTimeMinuteLabel,
-                    itemCount: 60,
-                    selectedValue: _minute,
-                    controller: _minCtrl,
-                    minusKey: const Key('digital_minute_minus'),
-                    plusKey: const Key('digital_minute_plus'),
-                    onChanged: (v) => setState(() => _minute = v),
-                    onMinus: () => _stepMinute(-5),
-                    onPlus: () => _stepMinute(5),
-                  ),
+                  child: Text(l10n.digitalTimeDoneAction),
                 ),
               ],
             ),
-            const SizedBox(height: 20),
-            Row(
-              children: [
-                Expanded(
-                  child: SizedBox(
-                    height: 52,
-                    child: OutlinedButton(
-                      key: const Key('digital_time_cancel_button'),
-                      onPressed: () => Navigator.of(context).pop(),
-                      child: Text(l10n.actionCancel),
+            const SizedBox(height: 4),
+
+            // Ortada tek parça seçili satır vurgu çubuğu + yan yana döngüsel saat/dakika çarkları
+            SizedBox(
+              height: _kWheelHeight,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  // Ortadaki birleşik yuvarlatılmış seçim çubuğu
+                  IgnorePointer(
+                    child: Container(
+                      height: 44,
+                      margin: const EdgeInsets.symmetric(horizontal: 12),
+                      decoration: BoxDecoration(
+                        color: selectionBarColor,
+                        borderRadius: BorderRadius.circular(11),
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: SizedBox(
-                    height: 52,
-                    child: FilledButton(
-                      key: const Key('digital_time_save_button'),
-                      onPressed: () => Navigator.of(context).pop(_formatted),
-                      child: Text(l10n.actionSave),
+                  // Üst ve alt kenarları yumuşakça solduran maske + çift tambur
+                  ShaderMask(
+                    shaderCallback: (rect) => const LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Colors.transparent,
+                        Colors.white,
+                        Colors.white,
+                        Colors.transparent,
+                      ],
+                      stops: [0.0, 0.22, 0.78, 1.0],
+                    ).createShader(rect),
+                    blendMode: BlendMode.dstIn,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        SizedBox(
+                          width: 72,
+                          child: _LoopingNumberWheel(
+                            wheelKey: const Key('digital_hour_wheel'),
+                            modulo: 24,
+                            selectedValue: _hour,
+                            controller: _hourCtrl,
+                            itemExtent: _kItemExtent,
+                            isLight: widget.isLight,
+                            onChanged: (v) => setState(() => _hour = v),
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+                        SizedBox(
+                          width: 72,
+                          child: _LoopingNumberWheel(
+                            wheelKey: const Key('digital_minute_wheel'),
+                            modulo: 60,
+                            selectedValue: _minute,
+                            controller: _minCtrl,
+                            itemExtent: _kItemExtent,
+                            isLight: widget.isLight,
+                            onChanged: (v) => setState(() => _minute = v),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ],
         ),
@@ -203,100 +195,65 @@ class _DigitalTimePickerSheetState extends State<_DigitalTimePickerSheet> {
   }
 }
 
-class _DigitalColumnPicker extends StatelessWidget {
-  const _DigitalColumnPicker({
-    required this.label,
-    required this.itemCount,
+class _LoopingNumberWheel extends StatelessWidget {
+  const _LoopingNumberWheel({
+    required this.wheelKey,
+    required this.modulo,
     required this.selectedValue,
     required this.controller,
-    required this.minusKey,
-    required this.plusKey,
+    required this.itemExtent,
+    required this.isLight,
     required this.onChanged,
-    required this.onMinus,
-    required this.onPlus,
   });
 
-  final String label;
-  final int itemCount;
+  final Key wheelKey;
+  final int modulo;
   final int selectedValue;
   final FixedExtentScrollController controller;
-  final Key minusKey;
-  final Key plusKey;
+  final double itemExtent;
+  final bool isLight;
   final ValueChanged<int> onChanged;
-  final VoidCallback onMinus;
-  final VoidCallback onPlus;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
-      decoration: BoxDecoration(
-        color: AppColors.background,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.divider),
-      ),
-      child: Column(
-        children: [
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              color: AppColors.textSecondary,
+    final selectedTextColor =
+        isLight ? AppColors.textPrimary : Colors.white.withValues(alpha: 0.96);
+    final unselectedTextColor = isLight
+        ? AppColors.textSecondary.withValues(alpha: 0.68)
+        : const Color(0xFF90A4B4);
+
+    return ListWheelScrollView.useDelegate(
+      key: wheelKey,
+      controller: controller,
+      itemExtent: itemExtent,
+      diameterRatio: 1.35,
+      perspective: 0.0036,
+      squeeze: 1.06,
+      physics: const FixedExtentScrollPhysics(),
+      onSelectedItemChanged: (rawIndex) {
+        final mod = ((rawIndex % modulo) + modulo) % modulo;
+        if (mod != selectedValue) {
+          onChanged(mod);
+        }
+      },
+      childDelegate: ListWheelChildBuilderDelegate(
+        builder: (context, rawIndex) {
+          if (rawIndex < 0) return null;
+          final value = rawIndex % modulo;
+          final isSelected = value == selectedValue;
+          return Center(
+            child: Text(
+              value.toString().padLeft(2, '0'),
+              style: TextStyle(
+                fontSize: isSelected ? 23.5 : 18.5,
+                fontWeight: isSelected ? FontWeight.w500 : FontWeight.w400,
+                color: isSelected ? selectedTextColor : unselectedTextColor,
+                letterSpacing: 0.4,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
-          ),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              IconButton(
-                key: minusKey,
-                visualDensity: VisualDensity.compact,
-                onPressed: onMinus,
-                icon: Icon(Icons.remove, size: 18, color: AppColors.textSecondary),
-              ),
-              Expanded(
-                child: SizedBox(
-                  height: 112,
-                  child: ListWheelScrollView.useDelegate(
-                    controller: controller,
-                    itemExtent: 38,
-                    physics: const FixedExtentScrollPhysics(),
-                    onSelectedItemChanged: onChanged,
-                    childDelegate: ListWheelChildBuilderDelegate(
-                      childCount: itemCount,
-                      builder: (context, index) {
-                        final isSelected = index == selectedValue;
-                        return Center(
-                          child: Text(
-                            index.toString().padLeft(2, '0'),
-                            style: TextStyle(
-                              fontSize: isSelected ? 22 : 16,
-                              fontWeight: isSelected
-                                  ? FontWeight.w800
-                                  : FontWeight.w500,
-                              color: isSelected
-                                  ? AppColors.accentLight
-                                  : AppColors.textSecondary.withValues(alpha: 0.6),
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                ),
-              ),
-              IconButton(
-                key: plusKey,
-                visualDensity: VisualDensity.compact,
-                onPressed: onPlus,
-                icon: Icon(Icons.add, size: 18, color: AppColors.textSecondary),
-              ),
-            ],
-          ),
-        ],
+          );
+        },
       ),
     );
   }

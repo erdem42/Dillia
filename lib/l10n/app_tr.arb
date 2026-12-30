@@ -745,5 +745,156 @@
   "onboardingPrefsSoundSubtitle": "Telaffuz seslendirmesi ve geri bildirim sesleri",
   "onboardingPrefsSavedHint": "Seçtiğin tüm bilgiler Profil ve Ayarlar bölümüne kaydedilir.",
   "onboardingStartWithoutAccount": "Şimdi değil, hemen başla",
-  "profileRerunOnboardingTitle": "Başlangıç tercihleri (Onboarding)"
+  "profileRerunOnboardingTitle": "Başlangıç tercihleri (Onboarding)",
+
+  "fieldNoteOptional": "Not (isteğe bağlı)",
+  "fieldNoteHint": "İpucu, eş anlamlı veya hatırlatıcı not...",
+  "wordNoteSectionTitle": "Not",
+  "validationNoteTooLong": "Not en fazla {max} karakter olabilir.",
+  "@validationNoteTooLong": {
+    "placeholders": {
+      "max": { "type": "int" }
+    }
+  },
+  "validationDuplicateWord": "\"{word}\" kelimesi zaten ekli ({listName}).",
+  "@validationDuplicateWord": {
+    "placeholders": {
+      "word": { "type": "String" },
+      "listName": { "type": "String" }
+    }
+  },
+  "validationDuplicateWordSimple": "\"{word}\" kelimesi zaten ekli.",
+  "@validationDuplicateWordSimple": {
+    "placeholders": {
+      "word": { "type": "String" }
+    }
+  },
+  "addWordDbSuggestionsHeader": "Veritabanı önerileri",
+  "addWordSuggestionAppliedNotice": "Veritabanından dolduruldu",
+  "wordAddedRichTitle": "\"{word}\" eklendi",
+  "@wordAddedRichTitle": {
+    "placeholders": {
+      "word": { "type": "String" }
+    }
+  },
+  "wordAddedRichSubtitle": "{meaning} · {listName}",
+  "@wordAddedRichSubtitle": {
+    "placeholders": {
+      "meaning": { "type": "String" },
+      "listName": { "type": "String" }
+    }
+  },
+  "wordAddedViewListAction": "Listeyi gör",
+
+  "markDifficultTooltip": "Zorlanılanlara ekle",
+  "unmarkDifficultTooltip": "Zorlanılanlardan çıkar",
+  "markedDifficultNotice": "\"{word}\" zorlanılanlara eklendi.",
+  "@markedDifficultNotice": {
+    "placeholders": {
+      "word": { "type": "String" }
+    }
+  },
+  "unmarkedDifficultNotice": "\"{word}\" zorlanılanlardan çıkarıldı.",
+  "@unmarkedDifficultNotice": {
+    "placeholders": {
+      "word": { "type": "String" }
+    }
+  },
+  "difficultWordsTitle": "Zorlanılan kelimeler",
+  "difficultWordsSubtitle": "{count} kelime işaretli · tekrar çalış",
+  "@difficultWordsSubtitle": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "difficultWordsEmptyTitle": "Henüz zorlanılan kelime yok",
+  "difficultWordsEmptyBody": "Egzersizlerde veya kelime listelerinde zorlandığın kelimeleri yer imi ikonuyla işaretleyip buradan istediğin zaman tekrar çalışabilirsin.",
+  "studyDifficultWordsButton": "Zorlanılanları çalış ({count})",
+  "@studyDifficultWordsButton": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "difficultFilterLabel": "Zorlanılan",
+
+  "deleteLearnedSystemWordConfirmTitle": "Kelimeyi silmek istiyor musun?",
+  "deleteLearnedSystemWordConfirmBody": "\"{word}\" öğrenilen kelimelerinden ve tekrar takviminden kaldırılacak.",
+  "@deleteLearnedSystemWordConfirmBody": {
+    "placeholders": {
+      "word": { "type": "String" }
+    }
+  },
+  "wordDeletedNotice": "\"{word}\" silindi.",
+  "@wordDeletedNotice": {
+    "placeholders": {
+      "word": { "type": "String" }
+    }
+  },
+
+  "reviewFoldersTitle": "Biriken tekrarlar",
+  "reviewFoldersButton": "Klasörler",
+  "reviewFoldersHeroSubtitle": "{total} tekrar birikti · klasör seçip çalış",
+  "@reviewFoldersHeroSubtitle": {
+    "placeholders": {
+      "total": { "type": "int" }
+    }
+  },
+  "reviewFoldersTabBatches": "Paketler",
+  "reviewFoldersTabTopics": "Konular",
+  "reviewFoldersTabStage": "Durum",
+  "reviewFoldersTabCustom": "Özel",
+  "reviewFolderBatchName": "{index}. Tekrar Klasörü",
+  "@reviewFolderBatchName": {
+    "placeholders": {
+      "index": { "type": "int" }
+    }
+  },
+  "reviewFolderOverdueTitle": "Gecikmiş tekrarlar",
+  "reviewFolderTodayDueTitle": "Bugün gelen tekrarlar",
+  "reviewFolderDifficultDueTitle": "Zorlanılan tekrarlar",
+  "reviewFolderGeneralTopic": "Genel",
+  "reviewFolderStartFirstButton": "İlk klasörden başla ({count})",
+  "@reviewFolderStartFirstButton": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "reviewFolderCreateCustomButton": "+ Özel klasör oluştur",
+  "reviewFolderCustomNameHint": "Klasör adı (ör. Sınav Öncesi)",
+  "reviewFolderSelectWordsLabel": "Klasöre eklenecek tekrarları seç",
+  "reviewFolderCustomEmpty": "Biriken kelimeleri kendi özel klasörlerine ayırıp istediğin sırayla çalışabilirsin.",
+  "reviewFolderStudyAction": "Çalış",
+
+  "exerciseSettingsTitle": "Egzersiz ayarları",
+  "exerciseSettingsTooltip": "Ayarlar",
+  "exerciseOpenFullSettings": "Tüm ayarları aç",
+
+  "feedbackCategorySuggestion": "Öneri",
+  "feedbackCategoryBug": "Hata bildirimi",
+  "feedbackCategoryContent": "İçerik / Kelime",
+  "feedbackSendViaEmailButton": "E-posta ile gönder",
+  "feedbackEmptyWarning": "Lütfen göndermeden önce mesajını yaz.",
+  "feedbackEmailFallbackNotice": "Önerin kaydedildi ve e-posta uygulaması açıldı.",
+
+  "addOrEditNoteTooltip": "Not ekle / düzenle",
+  "wordNoteSheetTitle": "\"{word}\" için not",
+  "@wordNoteSheetTitle": {
+    "placeholders": {
+      "word": { "type": "String" }
+    }
+  },
+  "wordNoteSavedNotice": "Not kaydedildi.",
+  "wordNoteRemovedNotice": "Not kaldırıldı.",
+
+  "addWordAlreadyAddedBadge": "Zaten ekli",
+  "datePickerSheetTitle": "Tarih seç",
+  "datePickerSelectButton": "Tarih",
+  "datePickerWordCount": "{count} kelime",
+  "@datePickerWordCount": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "digitalTimeDoneAction": "Tamam",
+  "dateFilterLast7Days": "Son 7 gün"
 }

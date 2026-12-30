@@ -275,4 +275,29 @@ class ReviewRepository {
   Future<List<SyncQueueRow>> getPendingSyncQueue() =>
       (_db.select(_db.syncQueue)..where((t) => t.durum.equals('bekliyor')))
           .get();
+
+  /// Kullanıcının öğrenilen kelimelerinden sildiği bir kelimenin önbellek
+  /// ilerlemesini (`word_progress`) kaldırır.
+  Future<void> deleteLearnedWordProgress(String kelimeId) async {
+    await (_db.delete(_db.wordProgress)
+          ..where((t) => t.kelimeId.equals(kelimeId)))
+        .go();
+  }
+
+  /// Kelimenin `word_progress` satırı varsa `zor` bayrağını günceller.
+  Future<void> setWordDifficultFlag(
+    String kelimeId, {
+    required bool zor,
+    DateTime? nowUtc,
+  }) async {
+    final ms = (nowUtc ?? DateTime.now().toUtc()).millisecondsSinceEpoch;
+    await (_db.update(_db.wordProgress)
+          ..where((t) => t.kelimeId.equals(kelimeId)))
+        .write(
+      WordProgressCompanion(
+        zor: Value(zor),
+        guncellemeZamani: Value(ms),
+      ),
+    );
+  }
 }

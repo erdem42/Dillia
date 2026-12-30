@@ -67,22 +67,32 @@ class _FillInBlankExerciseState extends ConsumerState<FillInBlankExercise> {
     return LayoutBuilder(
       key: const Key('exercise_fill_blank'),
       builder: (context, constraints) {
-        final compact = constraints.maxHeight < 560;
+        final maxH = constraints.maxHeight;
+        final maxW = constraints.maxWidth;
+        final hPad = (maxW * 0.055).clamp(18.0, 44.0);
+        final sentenceVPad = (maxH * 0.038).clamp(20.0, 34.0);
+
+        final optionHeight = (maxH * 0.098).clamp(66.0, 82.0);
+        final optionGap = (maxH * 0.016).clamp(10.0, 14.0);
+        final optionFontSize = (optionHeight * 0.275).clamp(19.5, 22.5);
+        final optionRadius = (optionHeight * 0.24).clamp(17.0, 20.0);
+        final promptToOptionsGap = (maxH * 0.034).clamp(18.0, 30.0);
+
         return SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+          padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 16),
           child: ConstrainedBox(
             constraints: BoxConstraints(
-              minHeight:
-                  (constraints.maxHeight - 32).clamp(0.0, double.infinity),
+              minHeight: (maxH - 28).clamp(0.0, double.infinity),
             ),
             child: IntrinsicHeight(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  const Spacer(flex: 1),
                   Container(
-                    padding: const EdgeInsets.symmetric(
+                    padding: EdgeInsets.symmetric(
                       horizontal: 20,
-                      vertical: 28,
+                      vertical: sentenceVPad,
                     ),
                     decoration: BoxDecoration(
                       color: AppColors.card,
@@ -153,12 +163,12 @@ class _FillInBlankExerciseState extends ConsumerState<FillInBlankExercise> {
                                   .read(pronunciationPlayerProvider)
                                   .playSentence(widget.target),
                               child: SizedBox(
-                                width: 44,
-                                height: 44,
+                                width: 46,
+                                height: 46,
                                 child: Icon(
                                   Icons.volume_up_outlined,
                                   color: AppColors.accentLight,
-                                  size: 20,
+                                  size: 22,
                                 ),
                               ),
                             ),
@@ -166,19 +176,21 @@ class _FillInBlankExerciseState extends ConsumerState<FillInBlankExercise> {
                         ],
                       ],
                     ),
-                  const Spacer(),
-                  const SizedBox(height: 16),
+                  SizedBox(height: promptToOptionsGap),
                   for (var i = 0; i < widget.options.length; i++) ...[
-                    if (i > 0) SizedBox(height: compact ? 10 : 14),
+                    if (i > 0) SizedBox(height: optionGap),
                     _BlankOption(
                       option: widget.options[i],
-                      compact: compact,
+                      optionHeight: optionHeight,
+                      fontSize: optionFontSize,
+                      borderRadius: optionRadius,
                       isAnswered: _selectedId != null,
                       isSelected: _selectedId == widget.options[i].id,
                       isCorrectOption: widget.options[i].id == widget.target.id,
                       onTap: () => _select(widget.options[i]),
                     ),
                   ],
+                  const Spacer(flex: 1),
                 ],
               ),
             ),
@@ -192,7 +204,9 @@ class _FillInBlankExerciseState extends ConsumerState<FillInBlankExercise> {
 class _BlankOption extends StatelessWidget {
   const _BlankOption({
     required this.option,
-    this.compact = false,
+    required this.optionHeight,
+    required this.fontSize,
+    required this.borderRadius,
     required this.isAnswered,
     required this.isSelected,
     required this.isCorrectOption,
@@ -200,7 +214,9 @@ class _BlankOption extends StatelessWidget {
   });
 
   final ContentWord option;
-  final bool compact;
+  final double optionHeight;
+  final double fontSize;
+  final double borderRadius;
   final bool isAnswered;
   final bool isSelected;
   final bool isCorrectOption;
@@ -208,9 +224,6 @@ class _BlankOption extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final double optionHeight = compact ? 64 : 72;
-    final double fontSize = compact ? 19.5 : 21;
-
     Color bg = AppColors.card;
     Color fg = AppColors.textPrimary;
     Color border = AppColors.divider;
@@ -230,8 +243,8 @@ class _BlankOption extends StatelessWidget {
     return Material(
       color: bg,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: BorderSide(color: border, width: 1.3),
+        borderRadius: BorderRadius.circular(borderRadius),
+        side: BorderSide(color: border, width: 1.4),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -240,7 +253,7 @@ class _BlankOption extends StatelessWidget {
         child: ConstrainedBox(
           constraints: BoxConstraints(minHeight: optionHeight),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
             child: Center(
               child: Text(
                 option.en,

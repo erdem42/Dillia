@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -12,6 +14,7 @@ import '../../core/error/error_reporter.dart';
 import '../../core/notifications/reminder_notification_service.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/digital_time_picker_sheet.dart';
+import '../../core/widgets/dillia_logo.dart';
 import '../../l10n/app_localizations.dart';
 import '../profile/profile_widgets.dart';
 
@@ -80,6 +83,7 @@ class _OnboardingFlowScreenState extends ConsumerState<OnboardingFlowScreen> {
 
   late _Step _step;
   _Step _returnAfterOffline = _Step.createAccount;
+  bool _authBusy = false;
 
   // Kullanıcı onboarding seçimleri (Ayarlar'a kaydedilir)
   String _selectedLanguage = 'tr';
@@ -119,7 +123,11 @@ class _OnboardingFlowScreenState extends ConsumerState<OnboardingFlowScreen> {
     };
     _themePreset = AppColors.currentPreset;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _loadInitialSettingsIfAvailable();
+      if (!mounted) return;
+      _loadInitialSettingsIfAvailable();
+      try {
+        unawaited(ref.read(googleAuthServiceProvider).warmUp());
+      } catch (_) {}
     });
   }
 
@@ -248,43 +256,53 @@ class _OnboardingFlowScreenState extends ConsumerState<OnboardingFlowScreen> {
   }
 
   Future<void> _trySignUp() async {
-    await _persistSelectedPreferences();
-    final signUpAction = widget.onGoogleSignUp ??
-        () => ref.read(accountSessionControllerProvider).signUpAndMerge();
+    if (_authBusy) return;
+    setState(() => _authBusy = true);
     try {
+      await _persistSelectedPreferences();
+      final signUpAction = widget.onGoogleSignUp ??
+          () => ref.read(accountSessionControllerProvider).signUpAndMerge();
       final created = await signUpAction();
       if (!mounted) return;
       if (created) {
+        setState(() => _authBusy = false);
         await _finishFlow();
       } else {
-        setState(() => _step = _Step.accountExists);
+        setState(() {
+          _authBusy = false;
+          _step = _Step.accountExists;
+        });
       }
     } on GoogleSignInCancelledException {
       // Kullanıcı iptalinde hata penceresi gösterilmez (debug log GoogleAuthService'te yazılır).
+      if (mounted) setState(() => _authBusy = false);
     } catch (e, st) {
       if (!mounted) return;
       if (GoogleAuthService.isNetworkOrOfflineError(e)) {
         setState(() {
+          _authBusy = false;
           _returnAfterOffline = _Step.createAccount;
           _step = _Step.offlineAccount;
         });
       } else {
+        setState(() => _authBusy = false);
         _showSignInErrorSnack(e, st);
       }
     }
   }
 
   Future<void> _trySignIn() async {
-    final prevStep = _step;
+    if (_authBusy) return;
     final fallbackStep =
-        prevStep == _Step.loadingProgress ? _Step.signIn : prevStep;
-    setState(() => _step = _Step.loadingProgress);
+        _step == _Step.loadingProgress ? _Step.signIn : _step;
+    setState(() => _authBusy = true);
     final signInAction = widget.onGoogleSignIn ??
         () => ref.read(accountSessionControllerProvider).signInExistingAndLoad();
     try {
       final found = await signInAction();
       if (!mounted) return;
       if (found) {
+        setState(() => _authBusy = false);
         try {
           await ref
               .read(settingsRepositoryProvider)
@@ -292,20 +310,27 @@ class _OnboardingFlowScreenState extends ConsumerState<OnboardingFlowScreen> {
         } catch (_) {}
         widget.onComplete();
       } else {
-        setState(() => _step = _Step.accountNotFound);
+        setState(() {
+          _authBusy = false;
+          _step = _Step.accountNotFound;
+        });
       }
     } on GoogleSignInCancelledException {
-      // Kullanıcı iptalinde hata penceresi gösterilmez, önceki adıma dönülür.
-      if (mounted) setState(() => _step = fallbackStep);
+      // Kullanıcı iptalinde hata penceresi gösterilmez, aynı ekranda kalınır.
+      if (mounted) setState(() => _authBusy = false);
     } catch (e, st) {
       if (!mounted) return;
       if (GoogleAuthService.isNetworkOrOfflineError(e)) {
         setState(() {
+          _authBusy = false;
           _returnAfterOffline = fallbackStep;
           _step = _Step.offlineAccount;
         });
       } else {
-        setState(() => _step = fallbackStep);
+        setState(() {
+          _authBusy = false;
+          _step = fallbackStep;
+        });
         _showSignInErrorSnack(e, st);
       }
     }
@@ -323,26 +348,36 @@ class _OnboardingFlowScreenState extends ConsumerState<OnboardingFlowScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final stepContent = switch (_step) {
+      _Step.welcome => _buildWelcome(context),
+      _Step.language => _buildLanguage(context),
+      _Step.level => _buildLevel(context),
+      _Step.dailyGoal => _buildDailyGoal(context),
+      _Step.preferences => _buildPreferences(context),
+      _Step.reminder => _buildReminder(context),
+      _Step.howItWorks => _buildHowItWorks(context),
+      _Step.createAccount => _buildCreateAccount(context),
+      _Step.accountExists => _buildAccountExists(context),
+      _Step.signIn => _buildSignIn(context),
+      _Step.accountNotFound => _buildAccountNotFound(context),
+      _Step.offlineAccount => _buildOfflineAccount(context),
+      _Step.loadingProgress => _buildLoading(context),
+    };
+
     return Scaffold(
       key: Key('onboarding_${_step.name}'),
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 14, 20, 22),
-          child: switch (_step) {
-            _Step.welcome => _buildWelcome(context),
-            _Step.language => _buildLanguage(context),
-            _Step.level => _buildLevel(context),
-            _Step.dailyGoal => _buildDailyGoal(context),
-            _Step.preferences => _buildPreferences(context),
-            _Step.reminder => _buildReminder(context),
-            _Step.howItWorks => _buildHowItWorks(context),
-            _Step.createAccount => _buildCreateAccount(context),
-            _Step.accountExists => _buildAccountExists(context),
-            _Step.signIn => _buildSignIn(context),
-            _Step.accountNotFound => _buildAccountNotFound(context),
-            _Step.offlineAccount => _buildOfflineAccount(context),
-            _Step.loadingProgress => _buildLoading(context),
-          },
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 180),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            child: KeyedSubtree(
+              key: ValueKey<_Step>(_step),
+              child: stepContent,
+            ),
+          ),
         ),
       ),
     );
@@ -768,9 +803,7 @@ class _OnboardingFlowScreenState extends ConsumerState<OnboardingFlowScreen> {
                                 (AppThemePreset.sistem, l10n.themeSystemName),
                                 (AppThemePreset.koyu, l10n.themeDarkName),
                                 (AppThemePreset.gece, l10n.themeMidnightName),
-                                (AppThemePreset.bordo, l10n.themeBordoName),
                                 (AppThemePreset.bej, l10n.themeBeigeName),
-                                (AppThemePreset.krem, l10n.themeCreamName),
                                 (AppThemePreset.acik, l10n.themeLightName),
                               ])
                                 ThemeCircleOption(
@@ -1052,26 +1085,17 @@ class _OnboardingFlowScreenState extends ConsumerState<OnboardingFlowScreen> {
           style: TextStyle(color: AppColors.textSecondary, height: 1.45),
         ),
         const Spacer(),
-        SizedBox(
-          height: 56,
-          child: OutlinedButton(
-            key: const Key('onboarding_google_signup'),
-            onPressed: _trySignUp,
-            style: OutlinedButton.styleFrom(
-              backgroundColor: AppColors.card.withValues(alpha: 0.45),
-              foregroundColor: AppColors.textPrimary,
-              overlayColor: Colors.transparent,
-              splashFactory: NoSplash.splashFactory,
-              side: BorderSide(color: AppColors.divider),
-            ),
-            child: Text(l10n.onboardingContinueWithGoogle),
-          ),
+        _GoogleAuthButton(
+          buttonKey: const Key('onboarding_google_signup'),
+          label: l10n.onboardingContinueWithGoogle,
+          busy: _authBusy,
+          onPressed: _trySignUp,
         ),
         const SizedBox(height: 12),
         if (widget.skipPostAuthOnboarding)
           TextButton(
             key: const Key('onboarding_skip_account'),
-            onPressed: () => Navigator.of(context).pop(),
+            onPressed: _authBusy ? null : () => Navigator.of(context).pop(),
             child: Text(
               l10n.actionNotNow,
               style: TextStyle(color: AppColors.textSecondary),
@@ -1080,7 +1104,7 @@ class _OnboardingFlowScreenState extends ConsumerState<OnboardingFlowScreen> {
         else
           FilledButton(
             key: const Key('onboarding_finish_button'),
-            onPressed: () => _finishFlow(),
+            onPressed: _authBusy ? null : () => _finishFlow(),
             child: Text(l10n.onboardingStartWithoutAccount),
           ),
       ],
@@ -1117,16 +1141,20 @@ class _OnboardingFlowScreenState extends ConsumerState<OnboardingFlowScreen> {
           style: TextStyle(color: AppColors.textSecondary, height: 1.45),
         ),
         const Spacer(),
-        FilledButton(
-          key: const Key('account_exists_signin'),
+        _GoogleAuthButton(
+          buttonKey: const Key('account_exists_signin'),
+          label: l10n.onboardingSignInButton,
+          busy: _authBusy,
+          filled: true,
           onPressed: _trySignIn,
-          child: Text(l10n.onboardingSignInButton),
         ),
         const SizedBox(height: 12),
         SizedBox(
           height: 56,
           child: OutlinedButton(
-            onPressed: () => setState(() => _step = _Step.createAccount),
+            onPressed: _authBusy
+                ? null
+                : () => setState(() => _step = _Step.createAccount),
             style: OutlinedButton.styleFrom(
               foregroundColor: AppColors.textPrimary,
               overlayColor: Colors.transparent,
@@ -1176,24 +1204,16 @@ class _OnboardingFlowScreenState extends ConsumerState<OnboardingFlowScreen> {
           style: TextStyle(color: AppColors.textSecondary, height: 1.4),
         ),
         const Spacer(),
-        SizedBox(
-          height: 56,
-          child: OutlinedButton(
-            key: const Key('onboarding_google_signin'),
-            onPressed: _trySignIn,
-            style: OutlinedButton.styleFrom(
-              backgroundColor: AppColors.card.withValues(alpha: 0.45),
-              foregroundColor: AppColors.textPrimary,
-              overlayColor: Colors.transparent,
-              splashFactory: NoSplash.splashFactory,
-              side: BorderSide(color: AppColors.divider),
-            ),
-            child: Text(l10n.onboardingSignInWithGoogle),
-          ),
+        _GoogleAuthButton(
+          buttonKey: const Key('onboarding_google_signin'),
+          label: l10n.onboardingSignInWithGoogle,
+          busy: _authBusy,
+          onPressed: _trySignIn,
         ),
         const SizedBox(height: 12),
         TextButton(
-          onPressed: () => setState(() => _step = _Step.language),
+          onPressed:
+              _authBusy ? null : () => setState(() => _step = _Step.language),
           child: Text(
             l10n.onboardingNoAccountStartLearn,
             style: TextStyle(color: AppColors.textSecondary),
@@ -1288,21 +1308,10 @@ class _OnboardingFlowScreenState extends ConsumerState<OnboardingFlowScreen> {
           style: TextStyle(color: AppColors.textSecondary, height: 1.45),
         ),
         const Spacer(),
-        SizedBox(
-          height: 56,
-          child: OutlinedButton(
-            onPressed: null,
-            style: OutlinedButton.styleFrom(
-              overlayColor: Colors.transparent,
-              splashFactory: NoSplash.splashFactory,
-              disabledForegroundColor:
-                  AppColors.textSecondary.withValues(alpha: 0.6),
-              side: BorderSide(
-                color: AppColors.divider.withValues(alpha: 0.6),
-              ),
-            ),
-            child: Text(l10n.onboardingContinueWithGoogle),
-          ),
+        _GoogleAuthButton(
+          label: l10n.onboardingContinueWithGoogle,
+          busy: false,
+          onPressed: null,
         ),
         const SizedBox(height: 12),
         TextButton(
@@ -1716,6 +1725,104 @@ class _HowCard extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _GoogleAuthButton extends StatelessWidget {
+  const _GoogleAuthButton({
+    this.buttonKey,
+    required this.label,
+    required this.busy,
+    this.filled = false,
+    required this.onPressed,
+  });
+
+  final Key? buttonKey;
+  final String label;
+  final bool busy;
+  final bool filled;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final disabled = onPressed == null;
+    final leading = busy
+        ? SizedBox(
+            width: 19,
+            height: 19,
+            child: CircularProgressIndicator(
+              strokeWidth: 2.2,
+              color: filled ? AppColors.onAccent : AppColors.accentLight,
+            ),
+          )
+        : Container(
+            width: 28,
+            height: 28,
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: disabled ? 0.55 : 0.96),
+              shape: BoxShape.circle,
+            ),
+            child: GoogleLogoMark(
+              size: 20,
+              opacity: disabled ? 0.45 : 1.0,
+            ),
+          );
+
+    final content = Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        leading,
+        const SizedBox(width: 12),
+        Flexible(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 15.5,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      ],
+    );
+
+    if (filled) {
+      return SizedBox(
+        height: 56,
+        child: FilledButton(
+          key: buttonKey,
+          onPressed: busy ? null : onPressed,
+          child: content,
+        ),
+      );
+    }
+
+    return SizedBox(
+      height: 56,
+      child: OutlinedButton(
+        key: buttonKey,
+        onPressed: busy ? null : onPressed,
+        style: OutlinedButton.styleFrom(
+          backgroundColor: disabled
+              ? Colors.transparent
+              : AppColors.card.withValues(alpha: 0.45),
+          foregroundColor: AppColors.textPrimary,
+          disabledForegroundColor:
+              AppColors.textSecondary.withValues(alpha: 0.6),
+          overlayColor: Colors.transparent,
+          splashFactory: NoSplash.splashFactory,
+          side: BorderSide(
+            color: disabled
+                ? AppColors.divider.withValues(alpha: 0.6)
+                : AppColors.divider,
+          ),
+        ),
+        child: content,
       ),
     );
   }

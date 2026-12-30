@@ -66,7 +66,7 @@ service cloud.firestore {
 
     function isValidUserWord(data) {
       let allowed = [
-        'id', 'liste_id', 'en', 'tr', 'ornek_en', 'ornek_tr',
+        'id', 'liste_id', 'en', 'tr', 'ornek_en', 'ornek_tr', 'not_metni',
         'olusturma_zamani', 'guncelleme_zamani', 'silindi'
       ];
       return data.keys().hasOnly(allowed)
@@ -76,8 +76,24 @@ service cloud.firestore {
           && data.tr is string && data.tr.size() > 0 && data.tr.size() <= 60
           && (!('ornek_en' in data) || data.ornek_en == null || (data.ornek_en is string && data.ornek_en.size() <= 200))
           && (!('ornek_tr' in data) || data.ornek_tr == null || (data.ornek_tr is string && data.ornek_tr.size() <= 200))
+          && (!('not_metni' in data) || data.not_metni == null || (data.not_metni is string && data.not_metni.size() <= 300))
           && data.guncelleme_zamani is int
           && data.silindi is bool;
+    }
+
+    function isValidFeedback(data, feedbackId) {
+      let allowed = [
+        'id', 'kategori', 'mesaj', 'uid', 'cihaz_id', 'surum', 'olusturma_zamani'
+      ];
+      return data.keys().hasOnly(allowed)
+          && hasNoForbiddenFields(data)
+          && data.id is string && data.id == feedbackId && data.id.size() <= 64
+          && data.kategori is string && data.kategori in ['oneri', 'hata', 'icerik']
+          && data.mesaj is string && data.mesaj.size() > 0 && data.mesaj.size() <= 1000
+          && (!('uid' in data) || data.uid == null || (data.uid is string && data.uid.size() <= 64))
+          && data.cihaz_id is string && data.cihaz_id.size() <= 64
+          && data.surum is string && data.surum.size() <= 32
+          && data.olusturma_zamani is int;
     }
 
     function isValidUserList(data) {
@@ -124,6 +140,12 @@ service cloud.firestore {
             && request.resource.data.deger is string
             && request.resource.data.deger.size() <= 500;
       }
+    }
+
+    // İyileştirme önerisi ve geri bildirimler (sadece ekleme; başkası okuyamaz/değiştiremez)
+    match /geribildirimler/{feedbackId} {
+      allow create: if isValidFeedback(request.resource.data, feedbackId);
+      allow read, update, delete: if false;
     }
 
     // Diğer tüm yollar kapalı

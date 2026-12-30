@@ -19,6 +19,7 @@ import '../monetization/monetization_navigation.dart';
 import '../review/review_session_screen.dart';
 import '../word_selection/pronunciation_player.dart';
 import 'create_list_screen.dart';
+import 'difficult_words_screen.dart';
 import 'list_word_manage_sheets.dart';
 import 'word_detail_screen.dart';
 
@@ -39,6 +40,7 @@ class _ListDetailScreenState extends ConsumerState<ListDetailScreen> {
   final TextEditingController _searchCtrl = TextEditingController();
   String _query = '';
   WordStage? _stageFilter;
+  bool _onlyDifficult = false;
 
   @override
   void dispose() {
@@ -61,6 +63,14 @@ class _ListDetailScreenState extends ConsumerState<ListDetailScreen> {
         await ref.read(userWordsRepositoryProvider).getAllActiveWords();
     final exercisePool =
         allOwnWords.map(UserWordsRepository.toExerciseWord).toList();
+    if (exercisePool.length < 4) {
+      try {
+        final fallback = await ref
+            .read(contentRepositoryProvider)
+            .getWordsPage(limit: 12, offset: 0);
+        exercisePool.addAll(fallback);
+      } catch (_) {}
+    }
 
     final unlearnedIds = [
       for (final w in words)
@@ -143,6 +153,7 @@ class _ListDetailScreenState extends ConsumerState<ListDetailScreen> {
     final wordsAsync = ref.watch(listWordsProvider(widget.summary.list.id));
     final progressMap =
         ref.watch(allWordProgressMapProvider).asData?.value ?? const {};
+    final difficultIds = ref.watch(effectiveDifficultWordIdsProvider);
     final liveSummaries =
         ref.watch(userListSummariesProvider).asData?.value ?? const [];
     final soundEnabled =
@@ -302,17 +313,26 @@ class _ListDetailScreenState extends ConsumerState<ListDetailScreen> {
                     }
 
                     final needle = _query.trim().toLowerCase();
+                    final difficultWordsInList = words
+                        .where((w) => difficultIds.contains(w.id))
+                        .toList();
                     final filtered = words.where((w) {
                       final stage = WordStage.fromDogruSayaci(
                         progressMap[w.id]?.dogruSayaci ?? 0,
                       );
-                      if (_stageFilter != null && stage != _stageFilter) {
+                      if (_onlyDifficult) {
+                        if (!difficultIds.contains(w.id)) return false;
+                      } else if (_stageFilter != null &&
+                          stage != _stageFilter) {
                         return false;
                       }
                       if (needle.isNotEmpty) {
                         final matchEn = w.en.toLowerCase().contains(needle);
                         final matchTr = w.tr.toLowerCase().contains(needle);
-                        if (!matchEn && !matchTr) return false;
+                        final matchNote = (w.notMetni ?? '')
+                            .toLowerCase()
+                            .contains(needle);
+                        if (!matchEn && !matchTr && !matchNote) return false;
                       }
                       return true;
                     }).toList();
@@ -397,15 +417,54 @@ class _ListDetailScreenState extends ConsumerState<ListDetailScreen> {
                                 _FilterChipPill(
                                   key: Key('list_stage_filter_$keyName'),
                                   label: label,
-                                  selected: _stageFilter == stage,
-                                  onTap: () =>
-                                      setState(() => _stageFilter = stage),
+                                  selected:
+                                      !_onlyDifficult && _stageFilter == stage,
+                                  onTap: () => setState(() {
+                                    _onlyDifficult = false;
+                                    _stageFilter = stage;
+                                  }),
                                 ),
                                 const SizedBox(width: 8),
                               ],
+                              _FilterChipPill(
+                                key: const Key('list_stage_filter_hard'),
+                                label: difficultWordsInList.isNotEmpty
+                                    ? '${l10n.difficultFilterLabel} (${difficultWordsInList.length})'
+                                    : l10n.difficultFilterLabel,
+                                selected: _onlyDifficult,
+                                onTap: () => setState(() {
+                                  _onlyDifficult = !_onlyDifficult;
+                                  if (_onlyDifficult) _stageFilter = null;
+                                }),
+                              ),
                             ],
                           ),
                         ),
+                        if (_onlyDifficult &&
+                            difficultWordsInList.isNotEmpty &&
+                            !keyboardOpen) ...[
+                          const SizedBox(height: 8),
+                          OutlinedButton.icon(
+                            key: const Key('list_study_difficult_button'),
+                            onPressed: () => launchDifficultWordsSession(
+                              context,
+                              ref,
+                              targetWords: difficultWordsInList
+                                  .map(UserWordsRepository.toExerciseWord)
+                                  .toList(),
+                              sourceByWordId: {
+                                for (final w in difficultWordsInList)
+                                  w.id: WordSource.kendi,
+                              },
+                            ),
+                            icon: const Icon(Icons.replay_rounded, size: 18),
+                            label: Text(
+                              l10n.studyDifficultWordsButton(
+                                difficultWordsInList.length,
+                              ),
+                            ),
+                          ),
+                        ],
                         const SizedBox(height: 10),
                         Expanded(
                           child: filtered.isEmpty
@@ -430,15 +489,31 @@ class _ListDetailScreenState extends ConsumerState<ListDetailScreen> {
                                       final stage = WordStage.fromDogruSayaci(
                                         progressMap[item.id]?.dogruSayaci ?? 0,
                                       );
+                                      final isDifficult =
+                                          difficultIds.contains(item.id);
                                       return _WordRow(
                                         word: item,
                                         stage: stage,
+                                        isDifficult: isDifficult,
                                         soundEnabled: soundEnabled,
                                         onSpeak: () => ref
                                             .read(pronunciationPlayerProvider)
                                             .playWord(
                                               UserWordsRepository
                                                   .toExerciseWord(item),
+                                            ),
+                                        onToggleDifficult: () =>
+                                            toggleDifficultWordAction(
+                                              context,
+                                              ref,
+                                              wordId: item.id,
+                                              wordEn: item.en,
+                                            ),
+                                        onDelete: () =>
+                                            confirmAndDeleteUserWord(
+                                              context,
+                                              ref,
+                                              item,
                                             ),
                                         onTap: () async {
                                           await Navigator.of(context).push(
@@ -540,20 +615,28 @@ class _WordRow extends StatelessWidget {
   const _WordRow({
     required this.word,
     required this.stage,
+    required this.isDifficult,
     required this.soundEnabled,
     required this.onSpeak,
+    required this.onToggleDifficult,
+    required this.onDelete,
     required this.onTap,
   });
 
   final UserWordRow word;
   final WordStage stage;
+  final bool isDifficult;
   final bool soundEnabled;
   final VoidCallback onSpeak;
+  final VoidCallback onToggleDifficult;
+  final VoidCallback onDelete;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final hasNote =
+        word.notMetni != null && word.notMetni!.trim().isNotEmpty;
     final (label, dotColor) = switch (stage) {
       WordStage.oturmus => (l10n.sessionStageMastered, AppColors.correct),
       WordStage.pekisiyor => (
@@ -567,7 +650,7 @@ class _WordRow extends StatelessWidget {
       key: Key('list_word_row_${word.id}'),
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         child: Row(
           children: [
             if (soundEnabled)
@@ -576,7 +659,7 @@ class _WordRow extends StatelessWidget {
                 behavior: HitTestBehavior.opaque,
                 onTap: onSpeak,
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(2, 4, 10, 4),
+                  padding: const EdgeInsets.fromLTRB(2, 6, 10, 6),
                   child: Icon(
                     Icons.volume_up_outlined,
                     size: 18,
@@ -585,41 +668,71 @@ class _WordRow extends StatelessWidget {
                 ),
               ),
             Expanded(
-              child: Row(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Flexible(
-                    child: Text(
-                      word.en,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 15.5,
-                        fontWeight: FontWeight.w700,
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          word.en,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        '  ·  ',
+                        style: TextStyle(
+                          color: AppColors.textSecondary,
+                          fontSize: 14,
+                        ),
+                      ),
+                      Flexible(
+                        child: Text(
+                          word.tr,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: AppColors.textSecondary,
+                            fontSize: 14,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (hasNote)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.sticky_note_2_outlined,
+                            size: 12.5,
+                            color: AppColors.accentLight,
+                          ),
+                          const SizedBox(width: 4),
+                          Expanded(
+                            child: Text(
+                              word.notMetni!.trim(),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: AppColors.textSecondary,
+                                fontSize: 11.5,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ),
-                  Text(
-                    '  ·  ',
-                    style: TextStyle(
-                      color: AppColors.textSecondary,
-                      fontSize: 14,
-                    ),
-                  ),
-                  Flexible(
-                    child: Text(
-                      word.tr,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: AppColors.textSecondary,
-                        fontSize: 14,
-                      ),
-                    ),
-                  ),
                 ],
               ),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 6),
             Container(
               width: 7,
               height: 7,
@@ -628,13 +741,44 @@ class _WordRow extends StatelessWidget {
                 shape: BoxShape.circle,
               ),
             ),
-            const SizedBox(width: 5),
+            const SizedBox(width: 4),
             Text(
               label,
               style: TextStyle(
                 color: dotColor,
-                fontSize: 12,
+                fontSize: 11.5,
                 fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(width: 4),
+            GestureDetector(
+              key: Key('list_word_difficult_${word.id}'),
+              behavior: HitTestBehavior.opaque,
+              onTap: onToggleDifficult,
+              child: Padding(
+                padding: const EdgeInsets.all(6),
+                child: Icon(
+                  isDifficult
+                      ? Icons.bookmark_rounded
+                      : Icons.bookmark_border_rounded,
+                  size: 19,
+                  color: isDifficult
+                      ? AppColors.reviewAccent
+                      : AppColors.textSecondary,
+                ),
+              ),
+            ),
+            GestureDetector(
+              key: Key('list_word_delete_${word.id}'),
+              behavior: HitTestBehavior.opaque,
+              onTap: onDelete,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(4, 6, 2, 6),
+                child: Icon(
+                  Icons.delete_outline,
+                  size: 19,
+                  color: AppColors.wrong.withValues(alpha: 0.85),
+                ),
               ),
             ),
           ],

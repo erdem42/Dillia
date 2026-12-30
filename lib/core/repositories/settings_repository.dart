@@ -4,6 +4,42 @@ import '../config/app_config.dart';
 import '../database/user_database.dart';
 import '../theme/app_colors.dart';
 
+/// Kullanıcının biriken tekrarlar için oluşturduğu özel klasör modeli.
+class CustomReviewFolder {
+  const CustomReviewFolder({
+    required this.id,
+    required this.name,
+    required this.kaynak,
+    required this.wordIds,
+    required this.createdAtMs,
+  });
+
+  final String id;
+  final String name;
+  final String kaynak; // 'sistem' veya 'kendi'
+  final List<String> wordIds;
+  final int createdAtMs;
+
+  Map<String, Object?> toJson() => {
+        'id': id,
+        'name': name,
+        'kaynak': kaynak,
+        'wordIds': wordIds,
+        'createdAtMs': createdAtMs,
+      };
+
+  factory CustomReviewFolder.fromJson(Map<String, dynamic> json) =>
+      CustomReviewFolder(
+        id: (json['id'] as String?) ?? '',
+        name: (json['name'] as String?) ?? '',
+        kaynak: (json['kaynak'] as String?) ?? 'sistem',
+        wordIds: (json['wordIds'] as List<dynamic>? ?? const [])
+            .whereType<String>()
+            .toList(),
+        createdAtMs: (json['createdAtMs'] as int?) ?? 0,
+      );
+}
+
 /// Kullanıcı tercihleri ve yerel uygulama durumu (`user.db` `app_settings` tablosu).
 /// Ekranlar veritabanına doğrudan erişmez; bu repository'yi kullanır.
 class SettingsRepository {
@@ -20,6 +56,14 @@ class SettingsRepository {
   static const String keyAppLanguage = 'uygulama_dili';
   static const String keyOnboardingDone = 'onboarding_v2_tamam';
   static const String keyKnownSystemWords = 'bilinen_sistem_kelimeleri';
+  static const String keyMarkedDifficultWords = 'isaretli_zor_kelimeler';
+  static const String keyUnmarkedAutoDifficultWords =
+      'cikarilan_oto_zor_kelimeler';
+  static const String keyDeletedLearnedSystemWords =
+      'silinen_sistem_kelimeleri';
+  static const String keySystemWordNotes = 'sistem_kelime_notlari';
+  static const String keyCustomReviewFolders = 'ozel_tekrar_klasorleri';
+  static const String keyFeedbackHistory = 'iyilestirme_onerileri_gecmisi';
   static const String keyBackupCardDismissedMs = 'yedekle_karti_kapatildi_ms';
   static const String keyLocalMediaNoticeShown =
       'yerel_medya_uyarisi_gosterildi';
@@ -39,6 +83,9 @@ class SettingsRepository {
     keyDailyWordGoal,
     keyPreferredNewWordsCount,
     keyPreferredReviewWordsCount,
+    keyMarkedDifficultWords,
+    keyDeletedLearnedSystemWords,
+    keySystemWordNotes,
   };
 
   Future<String?> getString(String key) async {
@@ -51,7 +98,8 @@ class SettingsRepository {
   Stream<String?> watchString(String key) => (_db.select(_db.appSettings)
         ..where((t) => t.anahtar.equals(key)))
       .watchSingleOrNull()
-      .map((row) => row?.deger);
+      .map((row) => row?.deger)
+      .distinct();
 
   Future<void> setString(String key, String value, {DateTime? nowUtc}) async {
     final ms = (nowUtc ?? DateTime.now().toUtc()).millisecondsSinceEpoch;
@@ -212,6 +260,186 @@ class SettingsRepository {
     if (current.remove(wordId)) {
       await setString(keyKnownSystemWords, jsonEncode(current.toList()));
     }
+  }
+
+  /// Kullanıcının elle "Zorlanılan" olarak işaretlediği kelime kimlikleri.
+  Future<Set<String>> getMarkedDifficultWordIds() async =>
+      _parseKnownSystemWordIds(await getString(keyMarkedDifficultWords));
+
+  Stream<Set<String>> watchMarkedDifficultWordIds() =>
+      watchString(keyMarkedDifficultWords).map(_parseKnownSystemWordIds);
+
+  Future<Set<String>> getUnmarkedAutoDifficultWordIds() async =>
+      _parseKnownSystemWordIds(await getString(keyUnmarkedAutoDifficultWords));
+
+  Stream<Set<String>> watchUnmarkedAutoDifficultWordIds() =>
+      watchString(keyUnmarkedAutoDifficultWords).map(_parseKnownSystemWordIds);
+
+  Future<void> setWordDifficultMarked(
+    String wordId, {
+    required bool marked,
+  }) async {
+    final markedSet = await getMarkedDifficultWordIds();
+    final unmarkedAutoSet = await getUnmarkedAutoDifficultWordIds();
+    if (marked) {
+      markedSet.add(wordId);
+      unmarkedAutoSet.remove(wordId);
+    } else {
+      markedSet.remove(wordId);
+      unmarkedAutoSet.add(wordId);
+    }
+    await setString(keyMarkedDifficultWords, jsonEncode(markedSet.toList()));
+    await setString(
+      keyUnmarkedAutoDifficultWords,
+      jsonEncode(unmarkedAutoSet.toList()),
+    );
+  }
+
+  /// Kullanıcının öğrenilen listesinden sildiği sistem kelimeleri (`wordId -> deletedAtMs`).
+  Future<Map<String, int>> getDeletedLearnedSystemWords() async =>
+      _parseDeletedMap(await getString(keyDeletedLearnedSystemWords));
+
+  Stream<Map<String, int>> watchDeletedLearnedSystemWords() =>
+      watchString(keyDeletedLearnedSystemWords).map(_parseDeletedMap);
+
+  static Map<String, int> _parseDeletedMap(String? raw) {
+    if (raw == null || raw.isEmpty) return <String, int>{};
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map) {
+        return {
+          for (final entry in decoded.entries)
+            if (entry.key is String && entry.value is int)
+              entry.key as String: entry.value as int,
+        };
+      }
+    } catch (_) {}
+    return <String, int>{};
+  }
+
+  Future<void> recordDeletedLearnedSystemWord(
+    String wordId, {
+    DateTime? nowUtc,
+  }) async {
+    final ms = (nowUtc ?? DateTime.now().toUtc()).millisecondsSinceEpoch;
+    final current = await getDeletedLearnedSystemWords();
+    current[wordId] = ms;
+    await setString(keyDeletedLearnedSystemWords, jsonEncode(current));
+  }
+
+  Future<void> clearDeletedLearnedSystemWord(String wordId) async {
+    final current = await getDeletedLearnedSystemWords();
+    if (current.remove(wordId) != null) {
+      await setString(keyDeletedLearnedSystemWords, jsonEncode(current));
+    }
+  }
+
+  /// Öğrenilen sistem kelimelerine eklenen kullanıcı notları (`wordId -> note`).
+  Future<Map<String, String>> getSystemWordNotes() async =>
+      _parseStringMap(await getString(keySystemWordNotes));
+
+  Stream<Map<String, String>> watchSystemWordNotes() =>
+      watchString(keySystemWordNotes).map(_parseStringMap);
+
+  static Map<String, String> _parseStringMap(String? raw) {
+    if (raw == null || raw.isEmpty) return <String, String>{};
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map) {
+        return {
+          for (final entry in decoded.entries)
+            if (entry.key is String &&
+                entry.value is String &&
+                (entry.value as String).trim().isNotEmpty)
+              entry.key as String: (entry.value as String).trim(),
+        };
+      }
+    } catch (_) {}
+    return <String, String>{};
+  }
+
+  Future<void> setSystemWordNote(String wordId, String? note) async {
+    final current = Map<String, String>.from(await getSystemWordNotes());
+    final clean = note?.trim() ?? '';
+    if (clean.isEmpty) {
+      current.remove(wordId);
+    } else {
+      final clipped = clean.length > 300 ? clean.substring(0, 300) : clean;
+      current[wordId] = clipped;
+    }
+    await setString(keySystemWordNotes, jsonEncode(current));
+  }
+
+  /// Biriken tekrarlar için özel kullanıcı klasörleri.
+  Future<List<CustomReviewFolder>> getCustomReviewFolders() async =>
+      _parseCustomFolders(await getString(keyCustomReviewFolders));
+
+  Stream<List<CustomReviewFolder>> watchCustomReviewFolders() =>
+      watchString(keyCustomReviewFolders).map(_parseCustomFolders);
+
+  static List<CustomReviewFolder> _parseCustomFolders(String? raw) {
+    if (raw == null || raw.isEmpty) return const [];
+    try {
+      final list = jsonDecode(raw) as List<dynamic>;
+      return list
+          .whereType<Map<String, dynamic>>()
+          .map(CustomReviewFolder.fromJson)
+          .where((f) => f.id.isNotEmpty && f.name.isNotEmpty)
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> saveCustomReviewFolder(CustomReviewFolder folder) async {
+    final current = List<CustomReviewFolder>.from(
+      await getCustomReviewFolders(),
+    );
+    final idx = current.indexWhere((f) => f.id == folder.id);
+    if (idx >= 0) {
+      current[idx] = folder;
+    } else {
+      current.insert(0, folder);
+    }
+    await setString(
+      keyCustomReviewFolders,
+      jsonEncode([for (final f in current) f.toJson()]),
+    );
+  }
+
+  Future<void> deleteCustomReviewFolder(String folderId) async {
+    final current = (await getCustomReviewFolders())
+        .where((f) => f.id != folderId)
+        .toList();
+    await setString(
+      keyCustomReviewFolders,
+      jsonEncode([for (final f in current) f.toJson()]),
+    );
+  }
+
+  /// İyileştirme önerisi kaydını yerel geçmişe ekler ve son öneriyi günceller.
+  Future<void> appendFeedbackRecord(Map<String, Object?> record) async {
+    final message = (record['mesaj'] as String?) ?? '';
+    if (message.isNotEmpty) {
+      await setString('son_iyilestirme_onerisi', message);
+    }
+    final raw = await getString(keyFeedbackHistory);
+    final history = <Map<String, Object?>>[];
+    if (raw != null && raw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(raw) as List<dynamic>;
+        for (final item in decoded) {
+          if (item is Map<String, dynamic>) {
+            history.add(Map<String, Object?>.from(item));
+          }
+        }
+      } catch (_) {}
+    }
+    history.insert(0, record);
+    if (history.length > 30) {
+      history.removeRange(30, history.length);
+    }
+    await setString(keyFeedbackHistory, jsonEncode(history));
   }
 
   /// "İlerlemeni yedekle" kartı kapatılınca zamanını kaydeder (spec bölüm 21, P15).

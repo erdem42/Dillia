@@ -7,7 +7,6 @@ import '../../core/config/app_config_provider.dart';
 import '../../core/database/content_database.dart';
 import '../../core/database/database_providers.dart';
 import '../../core/theme/app_colors.dart';
-import '../../l10n/app_localizations.dart';
 import '../word_selection/pronunciation_player.dart';
 import 'word_visual_widget.dart';
 
@@ -88,7 +87,6 @@ class _MultipleChoiceExerciseState
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
     final soundOn = ref.watch(soundEnabledProvider).asData?.value ?? true;
     final effectiveShowAudio = widget.showAudio && soundOn;
     final effectiveShowOptionAudio = widget.showOptionAudio && soundOn;
@@ -96,39 +94,49 @@ class _MultipleChoiceExerciseState
     final promptText = widget.mode == MultipleChoiceMode.enToTr
         ? widget.target.en
         : widget.target.tr;
-    final subtitleText = isEnglishOptions
-        ? l10n.exerciseWhichEnglish
-        : l10n.exerciseWhichTurkish;
 
     return LayoutBuilder(
       key: const Key('exercise_multiple_choice'),
       builder: (context, constraints) {
-        final compact = constraints.maxHeight < 560;
+        final maxH = constraints.maxHeight;
+        final maxW = constraints.maxWidth;
+        final compact = maxH < 560;
+        final optionCount = widget.options.length.clamp(2, 6);
+        final hasVisual = widget.showVisual &&
+            widget.target.gorselTip != null &&
+            widget.target.gorsel != null;
+
+        final hPad = (maxW * 0.055).clamp(18.0, 44.0);
         final visualHeight = compact
             ? 172.0
-            : (constraints.maxHeight *
-                    (widget.options.length >= 4 ? 0.31 : 0.36))
-                .clamp(212.0, 280.0);
+            : (maxH * (optionCount >= 4 ? 0.25 : 0.27)).clamp(174.0, 240.0);
+
+        // Tüm seçmeli egzersizlerde (2, 3 veya 4 şık) diğer egzersizlerle tutarlı,
+        // ekran yüksekliğine orantılı tek tip şık boyutu.
+        final optionHeight = (maxH * 0.098).clamp(66.0, 82.0);
+        final optionGap = (maxH * 0.016).clamp(10.0, 14.0);
+        final optionFontSize = (optionHeight * 0.275).clamp(19.5, 22.5);
+        final optionRadius = (optionHeight * 0.24).clamp(17.0, 20.0);
+        final promptToOptionsGap = (maxH * 0.034).clamp(16.0, 28.0);
+
         return SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+          padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 16),
           child: ConstrainedBox(
             constraints: BoxConstraints(
-              minHeight: (constraints.maxHeight - 28).clamp(0.0, double.infinity),
+              minHeight: (maxH - 24).clamp(0.0, double.infinity),
             ),
             child: IntrinsicHeight(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (widget.showVisual &&
-                      widget.target.gorselTip != null &&
-                      widget.target.gorsel != null) ...[
+                  const Spacer(flex: 1),
+                  if (hasVisual) ...[
                     WordVisualCard(
                       word: widget.target,
                       height: visualHeight,
                     ),
-                    SizedBox(height: compact ? 14 : 20),
-                  ] else
-                    SizedBox(height: compact ? 18 : 32),
+                    SizedBox(height: compact ? 12 : 16),
+                  ],
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
@@ -155,24 +163,17 @@ class _MultipleChoiceExerciseState
                       ],
                     ],
                   ),
-                  const SizedBox(height: 8),
-                  Text(
-                    subtitleText,
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: AppColors.textSecondary,
-                        ),
-                  ),
-                  const Spacer(),
-                  const SizedBox(height: 14),
+                  SizedBox(height: promptToOptionsGap),
                   for (var i = 0; i < widget.options.length; i++) ...[
-                    if (i > 0) SizedBox(height: compact ? 10 : 14),
+                    if (i > 0) SizedBox(height: optionGap),
                     _OptionRow(
                       option: widget.options[i],
                       label: isEnglishOptions
                           ? widget.options[i].en
                           : widget.options[i].tr,
-                      compact: compact,
+                      optionHeight: optionHeight,
+                      fontSize: optionFontSize,
+                      borderRadius: optionRadius,
                       showAudio: effectiveShowOptionAudio && isEnglishOptions,
                       isAnswered: _selectedId != null,
                       isSelected: _selectedId == widget.options[i].id,
@@ -183,6 +184,7 @@ class _MultipleChoiceExerciseState
                       onTap: () => _select(widget.options[i]),
                     ),
                   ],
+                  Spacer(flex: hasVisual ? 2 : 1),
                 ],
               ),
             ),
@@ -197,7 +199,9 @@ class _OptionRow extends StatelessWidget {
   const _OptionRow({
     required this.option,
     required this.label,
-    this.compact = false,
+    required this.optionHeight,
+    required this.fontSize,
+    required this.borderRadius,
     required this.showAudio,
     required this.isAnswered,
     required this.isSelected,
@@ -208,7 +212,9 @@ class _OptionRow extends StatelessWidget {
 
   final ContentWord option;
   final String label;
-  final bool compact;
+  final double optionHeight;
+  final double fontSize;
+  final double borderRadius;
   final bool showAudio;
   final bool isAnswered;
   final bool isSelected;
@@ -218,8 +224,8 @@ class _OptionRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final double optionHeight = compact ? 66 : 74;
-    final double fontSize = compact ? 19.5 : 21.5;
+    final audioWidth = (optionHeight * 0.92).clamp(66.0, 102.0);
+    final iconSize = (optionHeight * 0.31).clamp(24.0, 31.0);
 
     Color bg = AppColors.card;
     Color fg = AppColors.textPrimary;
@@ -246,19 +252,19 @@ class _OptionRow extends StatelessWidget {
           Material(
             color: AppColors.card,
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(18),
-              side: BorderSide(color: AppColors.divider, width: 1.3),
+              borderRadius: BorderRadius.circular(borderRadius),
+              side: BorderSide(color: AppColors.divider, width: 1.4),
             ),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
               key: Key('mc_option_audio_${option.id}'),
               onTap: onSpeak,
               child: SizedBox(
-                width: compact ? 62 : 70,
+                width: audioWidth,
                 height: optionHeight,
                 child: Icon(
                   Icons.volume_up_outlined,
-                  size: 24,
+                  size: iconSize,
                   color: AppColors.accentLight,
                 ),
               ),
@@ -270,8 +276,8 @@ class _OptionRow extends StatelessWidget {
           child: Material(
             color: bg,
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(18),
-              side: BorderSide(color: border, width: 1.3),
+              borderRadius: BorderRadius.circular(borderRadius),
+              side: BorderSide(color: border, width: 1.4),
             ),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
@@ -281,8 +287,8 @@ class _OptionRow extends StatelessWidget {
                 constraints: BoxConstraints(minHeight: optionHeight),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 12,
+                    horizontal: 18,
+                    vertical: 14,
                   ),
                   child: Center(
                     child: Row(
@@ -301,7 +307,7 @@ class _OptionRow extends StatelessWidget {
                         ),
                         if (trailingIcon != null) ...[
                           const SizedBox(width: 10),
-                          Icon(trailingIcon, color: fg, size: 24),
+                          Icon(trailingIcon, color: fg, size: iconSize),
                         ],
                       ],
                     ),

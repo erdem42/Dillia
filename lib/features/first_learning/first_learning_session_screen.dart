@@ -6,8 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/analytics/analytics_service.dart';
-
-import '../../core/config/app_config_provider.dart';
 import '../../core/database/content_database.dart';
 import '../../core/database/database_providers.dart';
 import '../../core/learning/distractor_picker.dart';
@@ -16,10 +14,12 @@ import '../../core/repositories/review_repository.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/photo_slide_switcher.dart';
 import '../../l10n/app_localizations.dart';
-import '../exercises/matching_screen.dart';
+import '../exercises/exercise_settings_sheet.dart';
 import '../exercises/multiple_choice_screen.dart';
 import '../exercises/speak_screen.dart';
 import '../exercises/speech_service.dart';
+import '../lists/difficult_words_screen.dart';
+import '../lists/word_note_sheet.dart';
 import '../word_selection/flashcard_screen.dart';
 import '../word_selection/pronunciation_player.dart';
 import '../word_selection/word_selection_controller.dart';
@@ -58,11 +58,18 @@ class _FirstLearningSessionScreenState
   bool _savingCompletion = false;
   bool _showSummary = false;
 
+  /// Aktif soru adımı için kilitlenmiş şıklar (ekran yeniden çizilse de şıklar değişmez).
+  String? _lockedOptionsKey;
+  List<ContentWord>? _lockedOptions;
+
   @override
   void initState() {
     super.initState();
     _progress = widget.initialProgress;
     _wordMap = {for (final w in widget.allWords) w.id: w};
+    if (_progress.round == FirstLearningRound.tur3Matching) {
+      _progress = _progress.advance(wasCorrect: true);
+    }
     if (_progress.round == FirstLearningRound.tur0Flashcards &&
         _progress.currentWordId != null) {
       final idx = _progress.groupWordIds.indexOf(_progress.currentWordId!);
@@ -180,45 +187,28 @@ class _FirstLearningSessionScreenState
     if (mounted) Navigator.of(context).pop();
   }
 
-  /// Tüm egzersiz turlarını kapsayan genel ilerleme oranı (`0.0` – `1.0`).
-  double _computeOverallExerciseProgress() {
+  /// Aktif tur içindeki kelimeye göre çalışan tek ilerleme oranı (`0.0` – `1.0`).
+  double _computeWordProgress() {
     final n = _progress.groupWordIds.length;
     if (n <= 0) return 1.0;
 
-    final hasSpeak = _progress.speechAvailable;
-    final exCount = _progress.exampleWordIds.length;
-    final totalUnits =
-        1 + // Flashcards
-        n + // Tur 1
-        n + // Tur 2
-        1 + // Tur 3 Matching
-        (hasSpeak ? n : 0) + // Tur 4 Speak
-        exCount; // Final examples
-
-    int completedUnits = 0;
     switch (_progress.round) {
       case FirstLearningRound.tur0Flashcards:
-        return ((_flashcardActiveIndex + 1) / n).clamp(0.0, 1.0) *
-            (1 / totalUnits);
+        return (((_flashcardActiveIndex % n) + 1) / n).clamp(0.0, 1.0);
       case FirstLearningRound.tur1Choice2:
-        completedUnits = 1 + (_progress.currentStepIndex - 1).clamp(0, n);
       case FirstLearningRound.tur2Choice3:
-        completedUnits = 1 + n + (_progress.currentStepIndex - 1).clamp(0, n);
-      case FirstLearningRound.tur3Matching:
-        completedUnits = 1 + (2 * n);
       case FirstLearningRound.tur4Speak:
-        completedUnits =
-            1 + (2 * n) + 1 + (_progress.currentStepIndex - 1).clamp(0, n);
+        final total = _progress.totalStepsInRound;
+        if (total <= 0) return 1.0;
+        return (_progress.currentStepIndex / total).clamp(0.0, 1.0);
       case FirstLearningRound.finalExamples:
-        completedUnits = 1 +
-            (2 * n) +
-            1 +
-            (hasSpeak ? n : 0) +
-            (_examplePageIndex + 1).clamp(0, exCount);
+        final exTotal = _progress.exampleWordIds.length;
+        if (exTotal <= 0) return 1.0;
+        return ((_examplePageIndex + 1) / exTotal).clamp(0.0, 1.0);
+      case FirstLearningRound.tur3Matching:
       case FirstLearningRound.completed:
         return 1.0;
     }
-    return ((completedUnits + 0.5) / totalUnits).clamp(0.05, 1.0);
   }
 
   @override
@@ -238,7 +228,25 @@ class _FirstLearningSessionScreenState
     }
 
     final l10n = AppLocalizations.of(context);
+    final difficultIds = ref.watch(effectiveDifficultWordIdsProvider);
+    final wordNotes = ref.watch(effectiveWordNotesMapProvider);
     final n = _progress.groupWordIds.length;
+
+    final String? activeWordId = switch (_progress.round) {
+      FirstLearningRound.tur0Flashcards => n > 0
+          ? _progress.groupWordIds[_flashcardActiveIndex % n]
+          : null,
+      FirstLearningRound.tur1Choice2 ||
+      FirstLearningRound.tur2Choice3 ||
+      FirstLearningRound.tur4Speak =>
+        _progress.currentWordId,
+      FirstLearningRound.finalExamples =>
+        _examplePageIndex < _progress.exampleWordIds.length
+            ? _progress.exampleWordIds[_examplePageIndex]
+            : null,
+      FirstLearningRound.tur3Matching || FirstLearningRound.completed => null,
+    };
+    final activeWord = activeWordId != null ? _wordMap[activeWordId] : null;
 
     final headerText = switch (_progress.round) {
       FirstLearningRound.tur0Flashcards => l10n.sessionFlashcardsRoundTitle(
@@ -255,16 +263,16 @@ class _FirstLearningSessionScreenState
           _progress.currentStepIndex,
           _progress.totalStepsInRound,
         ),
-      FirstLearningRound.tur3Matching =>
-        l10n.sessionRoundNamed(3, l10n.exerciseMatchingTitle),
-      FirstLearningRound.tur4Speak =>
-        l10n.sessionRoundNamed(4, l10n.exerciseSpeakTitle),
+      FirstLearningRound.tur3Matching || FirstLearningRound.tur4Speak =>
+        l10n.sessionRoundNamed(3, l10n.exerciseSpeakTitle),
       FirstLearningRound.finalExamples =>
         '${l10n.sessionExamplesTitle} · ${_examplePageIndex + 1} / ${_progress.exampleWordIds.length}',
       FirstLearningRound.completed => '',
     };
 
-    final progressRatio = _computeOverallExerciseProgress();
+    final progressRatio = _computeWordProgress();
+    final hasActiveNote = activeWord != null &&
+        (wordNotes[activeWord.id]?.trim().isNotEmpty ?? false);
 
     return Scaffold(
       key: const Key('screen_first_learning'),
@@ -272,7 +280,7 @@ class _FirstLearningSessionScreenState
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+              padding: const EdgeInsets.fromLTRB(12, 8, 8, 6),
               child: Row(
                 children: [
                   IconButton(
@@ -291,22 +299,74 @@ class _FirstLearningSessionScreenState
                           ),
                     ),
                   ),
-                  const SizedBox(width: 48),
+                  if (activeWord != null) ...[
+                    IconButton(
+                      key: const Key('first_learning_note_button'),
+                      visualDensity: VisualDensity.compact,
+                      tooltip: l10n.addOrEditNoteTooltip,
+                      onPressed: () => showWordNoteSheet(
+                        context,
+                        ref,
+                        wordId: activeWord.id,
+                        wordEn: activeWord.en,
+                        wordTr: activeWord.tr,
+                      ),
+                      icon: Icon(
+                        hasActiveNote
+                            ? Icons.sticky_note_2_rounded
+                            : Icons.note_add_outlined,
+                        size: 20,
+                        color: hasActiveNote
+                            ? AppColors.accentLight
+                            : AppColors.textSecondary,
+                      ),
+                    ),
+                    IconButton(
+                      key: const Key('first_learning_difficult_button'),
+                      visualDensity: VisualDensity.compact,
+                      tooltip: difficultIds.contains(activeWord.id)
+                          ? l10n.unmarkDifficultTooltip
+                          : l10n.markDifficultTooltip,
+                      onPressed: () => toggleDifficultWordAction(
+                        context,
+                        ref,
+                        wordId: activeWord.id,
+                        wordEn: activeWord.en,
+                      ),
+                      icon: Icon(
+                        difficultIds.contains(activeWord.id)
+                            ? Icons.bookmark_rounded
+                            : Icons.bookmark_border_rounded,
+                        size: 21,
+                        color: difficultIds.contains(activeWord.id)
+                            ? AppColors.reviewAccent
+                            : AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                  const ExerciseSettingsIconButton(),
                 ],
               ),
             ),
-            // Egzersizlerin ilerlemesini gösteren genel Progress bar
+            // Kelimeye göre ilerleyen tek Progress bar
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: LinearProgressIndicator(
-                  key: const Key('first_learning_progress_bar'),
-                  value: progressRatio.clamp(0.0, 1.0),
-                  minHeight: 6,
-                  backgroundColor: AppColors.card,
-                  color: AppColors.accent,
-                ),
+              child: TweenAnimationBuilder<double>(
+                tween: Tween<double>(end: progressRatio.clamp(0.0, 1.0)),
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOutCubic,
+                builder: (context, val, _) {
+                  return ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: LinearProgressIndicator(
+                      key: const Key('first_learning_progress_bar'),
+                      value: val,
+                      minHeight: 6,
+                      backgroundColor: AppColors.card,
+                      color: AppColors.accent,
+                    ),
+                  );
+                },
               ),
             ),
             const SizedBox(height: 8),
@@ -329,6 +389,27 @@ class _FirstLearningSessionScreenState
     );
   }
 
+  List<ContentWord> _optionsForCurrentStep({
+    required ContentWord target,
+    required int distractorCount,
+  }) {
+    final stepKey =
+        '${_progress.round.name}_${target.id}_${_progress.roundQueue.length}_$_stepNonce';
+    if (_lockedOptionsKey != stepKey || _lockedOptions == null) {
+      final distractors = pickDistractors(
+        target: target,
+        allWords: widget.allWords,
+        count: distractorCount,
+        random: _rng,
+      );
+      _lockedOptions = List<ContentWord>.unmodifiable(
+        [target, ...distractors]..shuffle(_rng),
+      );
+      _lockedOptionsKey = stepKey;
+    }
+    return _lockedOptions!;
+  }
+
   Widget _buildCurrentExercise() {
     final l10n = AppLocalizations.of(context);
     final soundEnabled =
@@ -345,6 +426,7 @@ class _FirstLearningSessionScreenState
           child: ReelsFlashcardDeck(
             words: deckWords,
             initialIndex: _flashcardActiveIndex,
+            showWordProgressBar: false,
             finishButtonLabel: l10n.flashcardFinishLearning,
             onIndexChanged: _onFlashcardIndexChanged,
             onFinish: _finishFlashcardsAndStartExercises,
@@ -353,13 +435,10 @@ class _FirstLearningSessionScreenState
 
       case FirstLearningRound.tur1Choice2:
         final word = _wordMap[_progress.currentWordId]!;
-        final distractors = pickDistractors(
+        final options = _optionsForCurrentStep(
           target: word,
-          allWords: widget.allWords,
-          count: 1,
-          random: _rng,
+          distractorCount: 1,
         );
-        final options = [word, ...distractors]..shuffle(_rng);
         final hasAudio =
             widget.kaynak == WordSource.sistem || word.sesKelime.isNotEmpty;
         return MultipleChoiceExercise(
@@ -373,13 +452,10 @@ class _FirstLearningSessionScreenState
 
       case FirstLearningRound.tur2Choice3:
         final word = _wordMap[_progress.currentWordId]!;
-        final distractors = pickDistractors(
+        final options = _optionsForCurrentStep(
           target: word,
-          allWords: widget.allWords,
-          count: 2,
-          random: _rng,
+          distractorCount: 2,
         );
-        final options = [word, ...distractors]..shuffle(_rng);
         final hasAudio =
             widget.kaynak == WordSource.sistem || word.sesKelime.isNotEmpty;
         return MultipleChoiceExercise(
@@ -392,39 +468,7 @@ class _FirstLearningSessionScreenState
         );
 
       case FirstLearningRound.tur3Matching:
-        final maxPairs = ref.read(appConfigProvider).eslestirmeMaxCift;
-        final groupSet = _progress.groupWordIds.toSet();
-        final matchingWords = _progress.groupWordIds
-            .map((id) => _wordMap[id])
-            .whereType<ContentWord>()
-            .toList();
-
-        // Spec bölüm 3 & 13: Grup 5'ten küçükse eşleştirme daha önce öğrenilmiş
-        // kelimelerle tamamlanır (bu kelimeler yalnızca çift olur, puan vermez).
-        if (matchingWords.length < maxPairs) {
-          final progressMap =
-              ref.read(allWordProgressMapProvider).asData?.value ?? const {};
-          for (final entry in progressMap.entries) {
-            if (matchingWords.length >= maxPairs) break;
-            if (!entry.value.ilkOgrenmeBitti) continue;
-            if (entry.value.kaynak != widget.kaynak.value) continue;
-            if (groupSet.contains(entry.key)) continue;
-            final extraWord = _wordMap[entry.key];
-            if (extraWord != null) {
-              matchingWords.add(extraWord);
-            }
-          }
-        }
-
-        // Spec bölüm 13: Eşleştirmenin sesli hâli sadece kelimelerin hepsinde ses varsa açılır.
-        final allHaveAudio = widget.kaynak == WordSource.sistem ||
-            matchingWords.every((w) => w.sesKelime.isNotEmpty);
-
-        return MatchingExercise(
-          words: matchingWords,
-          audioEnabled: soundEnabled && allHaveAudio,
-          onCompleted: () => _advance(wasCorrect: true),
-        );
+        return const SizedBox.shrink();
 
       case FirstLearningRound.tur4Speak:
         final word = _wordMap[_progress.currentWordId]!;
@@ -523,19 +567,6 @@ class _SwipeableExampleReviewCarouselState
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (widget.words.length > 1)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: Text(
-                l10n.exampleSwipeHint,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: AppColors.textSecondary,
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
           Expanded(
             child: PageView.builder(
               key: const Key('examples_horizontal_page_view'),

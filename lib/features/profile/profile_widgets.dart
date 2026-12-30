@@ -151,16 +151,11 @@ class ThemeCircleOption extends StatelessWidget {
     final fillColor = switch (preset) {
       AppThemePreset.koyu => AppPalette.koyu.background,
       AppThemePreset.gece => AppPalette.gece.background,
-      AppThemePreset.bordo => AppPalette.bordo.accent,
       AppThemePreset.bej => AppPalette.bej.background,
-      AppThemePreset.krem => AppPalette.krem.background,
       AppThemePreset.acik => AppPalette.acik.background,
       AppThemePreset.sistem => palette.accent,
     };
-    final checkColor =
-        preset.isDark || preset == AppThemePreset.bordo
-            ? Colors.white
-            : Colors.black87;
+    final checkColor = preset.isDark ? Colors.white : Colors.black87;
 
     return Semantics(
       button: true,

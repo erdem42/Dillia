@@ -17,11 +17,12 @@ import '../../core/repositories/user_words_repository.dart';
 import '../../core/theme/app_colors.dart';
 import '../../l10n/app_localizations.dart';
 import '../first_learning/first_learning_session_screen.dart';
+import '../lists/difficult_words_screen.dart';
 import '../lists/list_detail_screen.dart';
 import '../lists/system_words_list_screen.dart';
+import '../lists/word_note_sheet.dart';
 import '../monetization/monetization_navigation.dart';
 import '../onboarding/onboarding_flow_screen.dart';
-import '../play/play_screen.dart';
 import '../profile/profile_screen.dart';
 import '../review/review_session_screen.dart';
 import '../word_selection/flashcard_screen.dart';
@@ -56,7 +57,7 @@ final _homeActiveOwnWordsProvider = StreamProvider<List<UserWordRow>>(
   (ref) => ref.watch(userWordsRepositoryProvider).watchAllActiveWords(),
 );
 
-enum _LearnedWordsPeriod { today, yesterday, all, customDay }
+enum _LearnedWordsPeriod { today, yesterday, last7Days, all }
 
 /// Sade, modern ve ticari UX odaklı Ana Sayfa:
 /// - Üstte marka başlığı, kompakt günlük hak kapsülü ve profil ikonu
@@ -75,7 +76,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   static const int _kCollapsedLearnedLimit = 5;
 
   _LearnedWordsPeriod _learnedPeriod = _LearnedWordsPeriod.today;
-  String? _customLearnedDayIso;
   bool _learnedExpanded = false;
 
   void _clearAnyStrayFocus() {
@@ -98,7 +98,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     }
     final userWords =
         await ref.read(userWordsRepositoryProvider).getAllActiveWords();
-    return userWords.map(UserWordsRepository.toExerciseWord).toList();
+    final pool = userWords.map(UserWordsRepository.toExerciseWord).toList();
+    if (pool.length < 4) {
+      try {
+        final fallback = await ref
+            .read(contentRepositoryProvider)
+            .getWordsPage(limit: 12, offset: 0);
+        pool.addAll(fallback);
+      } catch (_) {}
+    }
+    return pool;
   }
 
   Future<void> _handleSystemNewWordsTap() async {
@@ -272,36 +281,44 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ref.watch(contentWordsProvider).asData?.value ?? const [];
     final activeOwnWords =
         ref.watch(_homeActiveOwnWordsProvider).asData?.value ?? const [];
+    final deletedSystemMap =
+        ref.watch(deletedLearnedSystemWordsProvider).asData?.value ?? const {};
+    final difficultIds = ref.watch(effectiveDifficultWordIdsProvider);
+    final wordNotesMap = ref.watch(effectiveWordNotesMapProvider);
 
+    final ownRowById = {for (final uw in activeOwnWords) uw.id: uw};
     final wordLookup = <String, ContentWord>{
       for (final w in systemWords) w.id: w,
       for (final uw in activeOwnWords)
         uw.id: UserWordsRepository.toExerciseWord(uw),
     };
 
-    final todayIso = LocalDay.fromDateTime(DateTime.now()).iso;
-    final yesterdayIso = LocalDay.fromDateTime(DateTime.now()).addDays(-1).iso;
+    bool isDeletedSystemEvent(TekrarOlayiRow e) {
+      final wid = e.kelimeId;
+      if (wid == null) return true;
+      final deletedAt = deletedSystemMap[wid];
+      if (deletedAt != null && e.cihazZamani <= deletedAt) return true;
+      return false;
+    }
 
-    final extraDays = <String>{
-      for (final e in learnedEvents)
-        if (e.yerelGun != todayIso &&
-            e.yerelGun != yesterdayIso &&
-            e.kelimeId != null &&
-            wordLookup.containsKey(e.kelimeId))
-          e.yerelGun,
-    }.toList()
-      ..sort((a, b) => b.compareTo(a));
+    final todayDay = LocalDay.fromDateTime(DateTime.now());
+    final todayIso = todayDay.iso;
+    final yesterdayIso = todayDay.addDays(-1).iso;
+    final last7StartIso = todayDay.addDays(-6).iso;
 
     final seenLearnedIds = <String>{};
     final filteredLearnedWords = <ContentWord>[];
     for (final e in learnedEvents.reversed) {
+      if (isDeletedSystemEvent(e)) continue;
       final wid = e.kelimeId;
       if (wid == null) continue;
       final matchesPeriod = switch (_learnedPeriod) {
         _LearnedWordsPeriod.today => e.yerelGun == todayIso,
         _LearnedWordsPeriod.yesterday => e.yerelGun == yesterdayIso,
+        _LearnedWordsPeriod.last7Days =>
+          e.yerelGun.compareTo(last7StartIso) >= 0 &&
+              e.yerelGun.compareTo(todayIso) <= 0,
         _LearnedWordsPeriod.all => true,
-        _LearnedWordsPeriod.customDay => e.yerelGun == _customLearnedDayIso,
       };
       if (!matchesPeriod) continue;
       final resolved = wordLookup[wid];
@@ -903,6 +920,85 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             ),
           ),
 
+          // ZORLANILAN KELİMELER HIZLI ÇALIŞMA KARTI (işaretli/zor kelime varsa)
+          if (difficultIds.isNotEmpty) ...[
+            const SizedBox(height: 18),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: AppColors.card,
+                borderRadius: BorderRadius.circular(20),
+                boxShadow: cardShadows,
+                border: Border.all(
+                  color: AppColors.reviewAccent.withValues(alpha: 0.5),
+                ),
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(20),
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    key: const Key('home_difficult_words_card'),
+                    onTap: () => _pushClean<void>(const DifficultWordsScreen()),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 14,
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 38,
+                            height: 38,
+                            decoration: BoxDecoration(
+                              color: AppColors.reviewAccent
+                                  .withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(11),
+                            ),
+                            child: Icon(
+                              Icons.bookmark_rounded,
+                              size: 20,
+                              color: AppColors.reviewAccent,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  l10n.difficultWordsTitle,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 15,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  l10n.difficultWordsSubtitle(
+                                    difficultIds.length,
+                                  ),
+                                  style: TextStyle(
+                                    color: AppColors.textSecondary,
+                                    fontSize: 12.5,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Icon(
+                            Icons.chevron_right_rounded,
+                            size: 20,
+                            color: AppColors.textSecondary,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+
           // 3. DİZİ PAKETLERİ — Yalnızca ücretlendirme aktif sürümlerde gösterilir
           if (monetizationEnabled) ...[
             const SizedBox(height: 18),
@@ -1059,14 +1155,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               ),
               const SizedBox(height: 10),
 
-              // Birleşik Segment Sekmesi (Bugün | Dün | Tümü)
+              // Birleşik 4'lü Tarih Filtresi (Bugün | Dün | Son 7 gün | Tümü)
               Container(
                 padding: const EdgeInsets.all(4),
                 decoration: BoxDecoration(
                   color: AppColors.card,
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(
-                    color: AppColors.divider.withValues(alpha: 0.6),
+                    color: AppColors.divider.withValues(alpha: 0.65),
                   ),
                 ),
                 child: Row(
@@ -1078,7 +1174,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         selected: _learnedPeriod == _LearnedWordsPeriod.today,
                         onTap: () => setState(() {
                           _learnedPeriod = _LearnedWordsPeriod.today;
-                          _customLearnedDayIso = null;
                           _learnedExpanded = false;
                         }),
                       ),
@@ -1091,7 +1186,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             _learnedPeriod == _LearnedWordsPeriod.yesterday,
                         onTap: () => setState(() {
                           _learnedPeriod = _LearnedWordsPeriod.yesterday;
-                          _customLearnedDayIso = null;
+                          _learnedExpanded = false;
+                        }),
+                      ),
+                    ),
+                    Expanded(
+                      child: _SegmentedFilterTab(
+                        key: const Key('home_learned_filter_last7'),
+                        label: l10n.dateFilterLast7Days,
+                        selected:
+                            _learnedPeriod == _LearnedWordsPeriod.last7Days,
+                        onTap: () => setState(() {
+                          _learnedPeriod = _LearnedWordsPeriod.last7Days;
                           _learnedExpanded = false;
                         }),
                       ),
@@ -1103,7 +1209,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         selected: _learnedPeriod == _LearnedWordsPeriod.all,
                         onTap: () => setState(() {
                           _learnedPeriod = _LearnedWordsPeriod.all;
-                          _customLearnedDayIso = null;
                           _learnedExpanded = false;
                         }),
                       ),
@@ -1111,34 +1216,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   ],
                 ),
               ),
-
-              if (extraDays.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      for (var i = 0;
-                          i < extraDays.length && i < 5;
-                          i++) ...[
-                        if (i > 0) const SizedBox(width: 6),
-                        _CompactDayChip(
-                          key: Key('home_learned_filter_${extraDays[i]}'),
-                          label: formatTurkishDayLabel(extraDays[i], l10n),
-                          selected:
-                              _learnedPeriod == _LearnedWordsPeriod.customDay &&
-                                  _customLearnedDayIso == extraDays[i],
-                          onTap: () => setState(() {
-                            _learnedPeriod = _LearnedWordsPeriod.customDay;
-                            _customLearnedDayIso = extraDays[i];
-                            _learnedExpanded = false;
-                          }),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ],
 
               const SizedBox(height: 10),
               DecoratedBox(
@@ -1177,10 +1254,46 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                 ),
                               _LearnedWordRow(
                                 word: filteredLearnedWords[i],
+                                noteText:
+                                    wordNotesMap[filteredLearnedWords[i].id],
+                                isDifficult: difficultIds.contains(
+                                  filteredLearnedWords[i].id,
+                                ),
                                 soundEnabled: soundEnabled,
                                 onSpeak: () => ref
                                     .read(pronunciationPlayerProvider)
                                     .playWord(filteredLearnedWords[i]),
+                                onNote: () => showWordNoteSheet(
+                                  context,
+                                  ref,
+                                  wordId: filteredLearnedWords[i].id,
+                                  wordEn: filteredLearnedWords[i].en,
+                                  wordTr: filteredLearnedWords[i].tr,
+                                ),
+                                onToggleDifficult: () =>
+                                    toggleDifficultWordAction(
+                                      context,
+                                      ref,
+                                      wordId: filteredLearnedWords[i].id,
+                                      wordEn: filteredLearnedWords[i].en,
+                                    ),
+                                onDelete: () {
+                                  final target = filteredLearnedWords[i];
+                                  final ownRow = ownRowById[target.id];
+                                  if (ownRow != null) {
+                                    confirmAndDeleteUserWord(
+                                      context,
+                                      ref,
+                                      ownRow,
+                                    );
+                                  } else {
+                                    confirmAndDeleteLearnedSystemWord(
+                                      context,
+                                      ref,
+                                      target,
+                                    );
+                                  }
+                                },
                                 onTap: () => _pushClean<void>(
                                   FlashcardScreen(
                                     word: filteredLearnedWords[i],
@@ -1384,53 +1497,12 @@ class _SegmentedFilterTab extends StatelessWidget {
         alignment: Alignment.center,
         child: Text(
           label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: TextStyle(
             color: selected ? AppColors.onAccent : AppColors.textSecondary,
             fontWeight: FontWeight.w700,
-            fontSize: 13,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _CompactDayChip extends StatelessWidget {
-  const _CompactDayChip({
-    super.key,
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-        decoration: BoxDecoration(
-          color: selected
-              ? AppColors.accent.withValues(alpha: 0.16)
-              : AppColors.card,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: selected
-                ? AppColors.accent
-                : AppColors.divider.withValues(alpha: 0.6),
-          ),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            color: selected ? AppColors.accentLight : AppColors.textSecondary,
-            fontWeight: FontWeight.w700,
-            fontSize: 12,
+            fontSize: 12.5,
           ),
         ),
       ),
@@ -1441,25 +1513,36 @@ class _CompactDayChip extends StatelessWidget {
 class _LearnedWordRow extends StatelessWidget {
   const _LearnedWordRow({
     required this.word,
+    this.noteText,
+    required this.isDifficult,
     required this.soundEnabled,
     required this.onSpeak,
+    required this.onNote,
+    required this.onToggleDifficult,
+    required this.onDelete,
     required this.onTap,
   });
 
   final ContentWord word;
+  final String? noteText;
+  final bool isDifficult;
   final bool soundEnabled;
   final VoidCallback onSpeak;
+  final VoidCallback onNote;
+  final VoidCallback onToggleDifficult;
+  final VoidCallback onDelete;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
+    final hasNote = noteText != null && noteText!.trim().isNotEmpty;
     return Material(
       color: Colors.transparent,
       child: InkWell(
         key: Key('home_learned_word_${word.id}'),
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
           child: Row(
             children: [
               if (soundEnabled)
@@ -1476,34 +1559,95 @@ class _LearnedWordRow extends StatelessWidget {
                   ),
                 ),
               Expanded(
-                child: Text.rich(
-                  TextSpan(
-                    children: [
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text.rich(
                       TextSpan(
-                        text: word.en,
-                        style: TextStyle(
-                          color: AppColors.textPrimary,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
+                        children: [
+                          TextSpan(
+                            text: word.en,
+                            style: TextStyle(
+                              color: AppColors.textPrimary,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          TextSpan(
+                            text: '  ·  ${word.tr}',
+                            style: TextStyle(
+                              color: AppColors.textSecondary,
+                              fontSize: 14,
+                            ),
+                          ),
+                        ],
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    if (hasNote)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Text(
+                          noteText!.trim(),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: AppColors.accentLight,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
-                      TextSpan(
-                        text: '  ·  ${word.tr}',
-                        style: TextStyle(
-                          color: AppColors.textSecondary,
-                          fontSize: 14,
-                        ),
-                      ),
-                    ],
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  ],
                 ),
               ),
-              Icon(
-                Icons.chevron_right_rounded,
-                size: 18,
-                color: AppColors.textSecondary,
+              GestureDetector(
+                key: Key('home_learned_note_${word.id}'),
+                behavior: HitTestBehavior.opaque,
+                onTap: onNote,
+                child: Padding(
+                  padding: const EdgeInsets.all(6),
+                  child: Icon(
+                    hasNote
+                        ? Icons.sticky_note_2_rounded
+                        : Icons.note_add_outlined,
+                    size: 18,
+                    color: hasNote
+                        ? AppColors.accentLight
+                        : AppColors.textSecondary,
+                  ),
+                ),
+              ),
+              GestureDetector(
+                key: Key('home_learned_difficult_${word.id}'),
+                behavior: HitTestBehavior.opaque,
+                onTap: onToggleDifficult,
+                child: Padding(
+                  padding: const EdgeInsets.all(6),
+                  child: Icon(
+                    isDifficult
+                        ? Icons.bookmark_rounded
+                        : Icons.bookmark_border_rounded,
+                    size: 18,
+                    color: isDifficult
+                        ? AppColors.reviewAccent
+                        : AppColors.textSecondary,
+                  ),
+                ),
+              ),
+              GestureDetector(
+                key: Key('home_learned_delete_${word.id}'),
+                behavior: HitTestBehavior.opaque,
+                onTap: onDelete,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 6, 2, 6),
+                  child: Icon(
+                    Icons.delete_outline,
+                    size: 18,
+                    color: AppColors.wrong.withValues(alpha: 0.82),
+                  ),
+                ),
               ),
             ],
           ),

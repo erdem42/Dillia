@@ -10,7 +10,6 @@ import '../../core/database/database_providers.dart';
 import '../../core/learning/answer_normalizer.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/dashed_rounded_box.dart';
-import '../../l10n/app_localizations.dart';
 import '../word_selection/pronunciation_player.dart';
 
 /// Harf sırala egzersizi (spec bölüm 7, çizim: Harf sırala).
@@ -72,6 +71,9 @@ class _LetterScrambleExerciseState
   void _pickFromBank(int index) {
     if (_isCorrect != null || _selectedIndices.contains(index)) return;
     setState(() => _selectedIndices.add(index));
+    if (_selectedIndices.length == _bank.length) {
+      _check();
+    }
   }
 
   void _removeFromSlot(int slotIndex) {
@@ -93,7 +95,6 @@ class _LetterScrambleExerciseState
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
     final soundOn = ref.watch(soundEnabledProvider).asData?.value ?? true;
     final effectiveShowAudio = widget.showAudio && soundOn;
     final answered = _isCorrect != null;
@@ -101,17 +102,26 @@ class _LetterScrambleExerciseState
     return LayoutBuilder(
       key: const Key('exercise_letter_scramble'),
       builder: (context, constraints) {
+        final maxH = constraints.maxHeight;
+        final maxW = constraints.maxWidth;
+        final hPad = (maxW * 0.055).clamp(18.0, 44.0);
+        final tileSize =
+            min(maxW / 5.8, maxH * 0.105).clamp(58.0, 76.0);
+        final slotWidth = (tileSize * 0.84).clamp(50.0, 66.0);
+        final slotHeight = (tileSize * 1.02).clamp(60.0, 78.0);
+        final tileFontSize = (tileSize * 0.41).clamp(24.0, 30.0);
+
         return SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+          padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 20),
           child: ConstrainedBox(
             constraints: BoxConstraints(
-              minHeight:
-                  (constraints.maxHeight - 32).clamp(0.0, double.infinity),
+              minHeight: (maxH - 32).clamp(0.0, double.infinity),
             ),
             child: IntrinsicHeight(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  const Spacer(),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
@@ -151,14 +161,6 @@ class _LetterScrambleExerciseState
                       ],
                     ],
                   ),
-                  const SizedBox(height: 8),
-                  Text(
-                    l10n.exerciseScrambleHint,
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: AppColors.textSecondary,
-                        ),
-                  ),
                   const SizedBox(height: 24),
                   Wrap(
                     alignment: WrapAlignment.center,
@@ -170,12 +172,12 @@ class _LetterScrambleExerciseState
                           key: Key('scramble_slot_$i'),
                           onTap: () => _removeFromSlot(i),
                           child: Container(
-                            width: 48,
-                            height: 58,
+                            width: slotWidth,
+                            height: slotHeight,
                             alignment: Alignment.center,
                             decoration: BoxDecoration(
                               color: AppColors.card,
-                              borderRadius: BorderRadius.circular(14),
+                              borderRadius: BorderRadius.circular(15),
                               border: Border.all(
                                 color: answered
                                     ? (_isCorrect!
@@ -193,8 +195,8 @@ class _LetterScrambleExerciseState
                               i < _selectedIndices.length
                                   ? _bank[_selectedIndices[i]]
                                   : '',
-                              style: const TextStyle(
-                                fontSize: 24,
+                              style: TextStyle(
+                                fontSize: tileFontSize,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
@@ -217,26 +219,21 @@ class _LetterScrambleExerciseState
                   const SizedBox(height: 32),
                   Wrap(
                     alignment: WrapAlignment.center,
-                    spacing: 10,
-                    runSpacing: 10,
+                    spacing: 12,
+                    runSpacing: 12,
                     children: [
                       for (var i = 0; i < _bank.length; i++)
                         _BankTile(
                           key: Key('scramble_bank_$i'),
                           letter: _bank[i],
+                          tileSize: tileSize,
+                          fontSize: tileFontSize,
                           used: _selectedIndices.contains(i),
                           onTap: () => _pickFromBank(i),
                         ),
                     ],
                   ),
                   const Spacer(),
-                  const SizedBox(height: 16),
-                  FilledButton(
-                    key: const Key('scramble_check_button'),
-                    onPressed:
-                        answered || _selectedIndices.isEmpty ? null : _check,
-                    child: Text(l10n.exerciseCheck),
-                  ),
                 ],
               ),
             ),
@@ -251,40 +248,45 @@ class _BankTile extends StatelessWidget {
   const _BankTile({
     super.key,
     required this.letter,
+    required this.tileSize,
+    required this.fontSize,
     required this.used,
     required this.onTap,
   });
 
   final String letter;
+  final double tileSize;
+  final double fontSize;
   final bool used;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
+    final radius = (tileSize * 0.27).clamp(16.0, 20.0);
     if (used) {
       return DashedRoundedBox(
         borderColor: AppColors.divider.withValues(alpha: 0.55),
-        radius: 16,
-        child: const SizedBox(width: 58, height: 58),
+        radius: radius,
+        child: SizedBox(width: tileSize, height: tileSize),
       );
     }
 
     return Material(
       color: AppColors.card,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: AppColors.divider, width: 1.3),
+        borderRadius: BorderRadius.circular(radius),
+        side: BorderSide(color: AppColors.divider, width: 1.4),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         child: SizedBox(
-          width: 58,
-          height: 58,
+          width: tileSize,
+          height: tileSize,
           child: Center(
             child: Text(
               letter,
-              style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
+              style: TextStyle(fontSize: fontSize, fontWeight: FontWeight.w700),
             ),
           ),
         ),

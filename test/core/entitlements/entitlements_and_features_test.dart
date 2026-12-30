@@ -159,6 +159,10 @@ void main() {
       await tester.pumpAndSettle();
 
       // Ücretsizken photoExtraction kilitlidir -> tıklayınca PaywallScreen açılır.
+      await tester.ensureVisible(
+        find.byKey(const Key('add_word_photo_extraction_button')),
+      );
+      await tester.pumpAndSettle();
       await tester.tap(
         find.byKey(const Key('add_word_photo_extraction_button')),
       );
@@ -330,7 +334,7 @@ void main() {
     });
 
     testWidgets(
-        'Flaş kart Sunum modu otomatik geçer ve Son egzersiz örnek cümleler sağa-sola kayar',
+        'Flaş kartta Sunum modu yoktur; kelimeye göre tek ilerleme çubuğu çalışır ve örnek cümleler sağa-sola kayar',
         (tester) async {
       final config = _loadConfig();
       final contentDb =
@@ -368,43 +372,51 @@ void main() {
               body: ReelsFlashcardDeck(
                 words: words,
                 finishButtonLabel: 'Bitir',
-                presentationDuration: const Duration(milliseconds: 600),
                 onFinish: () => finished = true,
               ),
             ),
           ),
         ),
       );
-      await tester.pump();
+      await tester.pumpAndSettle();
       expect(find.text('1 / 2'), findsOneWidget);
       expect(
-        find.byKey(const Key('flashcard_duration_progress_bar')),
-        findsOneWidget,
+        find.byKey(const Key('flashcard_presentation_toggle')),
+        findsNothing,
       );
+
+      var bar = tester.widget<LinearProgressIndicator>(
+        find.byKey(const Key('flashcard_word_progress_bar')),
+      );
+      expect(bar.value, closeTo(0.5, 0.01));
 
       final flashPager = tester.widget<PageView>(
         find.byKey(const Key('flashcard_page_view')),
       );
       expect(flashPager.scrollDirection, Axis.horizontal);
 
-      // Sunum modunu aç -> 600ms bekleme + yavaş sola kayma geçişi (680ms) sonunda 2. karta geçer!
-      await tester.tap(find.byKey(const Key('flashcard_presentation_toggle')));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 650));
-      // Yavaş geçiş: 250ms'de henüz tamamlanmaz, 750ms sonunda 2. karta ulaşır.
-      await tester.pump(const Duration(milliseconds: 250));
-      expect(find.text('1 / 2'), findsOneWidget);
-      await tester.pump(const Duration(milliseconds: 500));
-      expect(find.text('2 / 2'), findsOneWidget);
+      // İlk kelimede (1 / 2) bitirme yazısı görünmez, Devam yazar.
+      expect(find.text('Bitir'), findsNothing);
+      expect(find.byKey(const Key('flashcard_next_button')), findsOneWidget);
 
-      // Bir tur daha geçince sonsuz döngüyle 1 / 2'ye döner!
-      await tester.pump(const Duration(milliseconds: 650));
-      await tester.pump(const Duration(milliseconds: 750));
-      expect(find.text('1 / 2'), findsOneWidget);
-
-      // Sunumu kapat ve öğrenmeyi bitir
-      await tester.tap(find.byKey(const Key('flashcard_presentation_toggle')));
+      // Karta dokununca 2. (son) kelimeye geçer, ilerleme çubuğu 1.0 olur ve bitirme yazısı görünür!
+      await tester.tap(find.byKey(const Key('flashcard_card')));
       await tester.pumpAndSettle();
+      expect(find.text('2 / 2'), findsOneWidget);
+      expect(find.text('Bitir'), findsOneWidget);
+      bar = tester.widget<LinearProgressIndicator>(
+        find.byKey(const Key('flashcard_word_progress_bar')),
+      );
+      expect(bar.value, closeTo(1.0, 0.01));
+
+      // Bir tur daha dokununca sonsuz döngüyle 1 / 2'ye döner; son kelimeye geçip bitirilir!
+      await tester.tap(find.byKey(const Key('flashcard_card')));
+      await tester.pumpAndSettle();
+      expect(find.text('1 / 2'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('flashcard_next_button')));
+      await tester.pumpAndSettle();
+      expect(find.text('2 / 2'), findsOneWidget);
       await tester.tap(find.byKey(const Key('flashcard_done_button')));
       await tester.pumpAndSettle();
       expect(finished, isTrue);

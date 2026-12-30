@@ -4,11 +4,14 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/database/content_database.dart';
 import '../../core/database/database_providers.dart';
 import '../../core/learning/word_state.dart';
+import '../../core/repositories/review_repository.dart';
 import '../../core/theme/app_colors.dart';
 import '../../l10n/app_localizations.dart';
 import '../word_selection/flashcard_screen.dart';
 import '../word_selection/pronunciation_player.dart';
 import '../word_selection/word_selection_screen.dart';
+import 'difficult_words_screen.dart';
+import 'word_note_sheet.dart';
 
 enum _SystemStageFilter { all, yeni, pekisiyor, oturmus, zor }
 
@@ -51,17 +54,21 @@ class _SystemWordsListScreenState extends ConsumerState<SystemWordsListScreen> {
     final learnedAsync = ref.watch(_learnedSystemWordsProvider);
     final progressMap =
         ref.watch(allWordProgressMapProvider).asData?.value ?? const {};
+    final difficultIds = ref.watch(effectiveDifficultWordIdsProvider);
+    final wordNotesMap = ref.watch(effectiveWordNotesMapProvider);
     final soundEnabled =
         ref.watch(soundEnabledProvider).asData?.value ?? true;
     final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 80;
 
     final learnedWords = learnedAsync.asData?.value ?? const [];
+    final difficultSystemWords =
+        learnedWords.where((w) => difficultIds.contains(w.id)).toList();
     final needle = _query.trim().toLowerCase();
 
     final visibleWords = learnedWords.where((w) {
       final row = progressMap[w.id];
       final stage = WordStage.fromDogruSayaci(row?.dogruSayaci ?? 0);
-      final isDifficult = row?.zor ?? false;
+      final isDifficult = difficultIds.contains(w.id);
       final matchesFilter = switch (_filter) {
         _SystemStageFilter.all => true,
         _SystemStageFilter.yeni => stage == WordStage.yeni,
@@ -73,7 +80,9 @@ class _SystemWordsListScreenState extends ConsumerState<SystemWordsListScreen> {
       if (needle.isNotEmpty) {
         final matchEn = w.en.toLowerCase().contains(needle);
         final matchTr = w.tr.toLowerCase().contains(needle);
-        if (!matchEn && !matchTr) return false;
+        final matchNote =
+            (wordNotesMap[w.id] ?? '').toLowerCase().contains(needle);
+        if (!matchEn && !matchTr && !matchNote) return false;
       }
       return true;
     }).toList();
@@ -192,7 +201,13 @@ class _SystemWordsListScreenState extends ConsumerState<SystemWordsListScreen> {
                           l10n.sessionStageMastered,
                           'mastered',
                         ),
-                        (_SystemStageFilter.zor, l10n.difficultBadge, 'hard'),
+                        (
+                          _SystemStageFilter.zor,
+                          difficultSystemWords.isNotEmpty
+                              ? '${l10n.difficultFilterLabel} (${difficultSystemWords.length})'
+                              : l10n.difficultFilterLabel,
+                          'hard',
+                        ),
                       ]) ...[
                         _SystemFilterPill(
                           key: Key('system_stage_filter_$keyName'),
@@ -205,6 +220,29 @@ class _SystemWordsListScreenState extends ConsumerState<SystemWordsListScreen> {
                     ],
                   ),
                 ),
+                if (_filter == _SystemStageFilter.zor &&
+                    difficultSystemWords.isNotEmpty &&
+                    !keyboardOpen) ...[
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    key: const Key('system_words_study_difficult_button'),
+                    onPressed: () => launchDifficultWordsSession(
+                      context,
+                      ref,
+                      targetWords: difficultSystemWords,
+                      sourceByWordId: {
+                        for (final w in difficultSystemWords)
+                          w.id: WordSource.sistem,
+                      },
+                    ),
+                    icon: const Icon(Icons.replay_rounded, size: 18),
+                    label: Text(
+                      l10n.studyDifficultWordsButton(
+                        difficultSystemWords.length,
+                      ),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 10),
               ],
               Expanded(
@@ -246,7 +284,11 @@ class _SystemWordsListScreenState extends ConsumerState<SystemWordsListScreen> {
                                     final stage = WordStage.fromDogruSayaci(
                                       row?.dogruSayaci ?? 0,
                                     );
-                                    final isDifficult = row?.zor ?? false;
+                                    final isDifficult =
+                                        difficultIds.contains(w.id);
+                                    final noteText = wordNotesMap[w.id];
+                                    final hasNote = noteText != null &&
+                                        noteText.trim().isNotEmpty;
                                     final (label, dotColor) = switch (stage) {
                                       WordStage.oturmus => (
                                           l10n.sessionStageMastered,
@@ -263,16 +305,20 @@ class _SystemWordsListScreenState extends ConsumerState<SystemWordsListScreen> {
                                     };
 
                                     return InkWell(
+                                      key: Key('system_word_row_${w.id}'),
                                       onTap: () => Navigator.of(context).push(
                                         MaterialPageRoute<void>(
-                                          builder: (_) =>
-                                              FlashcardScreen(word: w),
+                                          builder: (_) => FlashcardScreen(
+                                            word: w,
+                                            words: visibleWords,
+                                            initialIndex: index,
+                                          ),
                                         ),
                                       ),
                                       child: Padding(
                                         padding: const EdgeInsets.symmetric(
-                                          horizontal: 14,
-                                          vertical: 11,
+                                          horizontal: 12,
+                                          vertical: 9,
                                         ),
                                         child: Row(
                                           children: [
@@ -290,7 +336,7 @@ class _SystemWordsListScreenState extends ConsumerState<SystemWordsListScreen> {
                                                     .playWord(w),
                                                 child: Padding(
                                                   padding: const EdgeInsets
-                                                      .fromLTRB(2, 4, 10, 4),
+                                                      .fromLTRB(2, 6, 10, 6),
                                                   child: Icon(
                                                     Icons.volume_up_outlined,
                                                     size: 18,
@@ -301,47 +347,64 @@ class _SystemWordsListScreenState extends ConsumerState<SystemWordsListScreen> {
                                               ),
                                             ],
                                             Expanded(
-                                              child: Text.rich(
-                                                TextSpan(
-                                                  children: [
+                                              child: Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  Text.rich(
                                                     TextSpan(
-                                                      text: w.en,
-                                                      style: TextStyle(
-                                                        color: AppColors
-                                                            .textPrimary,
-                                                        fontSize: 15.5,
-                                                        fontWeight:
-                                                            FontWeight.w700,
+                                                      children: [
+                                                        TextSpan(
+                                                          text: w.en,
+                                                          style: TextStyle(
+                                                            color: AppColors
+                                                                .textPrimary,
+                                                            fontSize: 15.5,
+                                                            fontWeight:
+                                                                FontWeight.w700,
+                                                          ),
+                                                        ),
+                                                        TextSpan(
+                                                          text:
+                                                              '  ·  ${w.tr}',
+                                                          style: TextStyle(
+                                                            color: AppColors
+                                                                .textSecondary,
+                                                            fontSize: 14,
+                                                            fontWeight:
+                                                                FontWeight.w500,
+                                                          ),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                  ),
+                                                  if (hasNote)
+                                                    Padding(
+                                                      padding:
+                                                          const EdgeInsets.only(
+                                                            top: 2,
+                                                          ),
+                                                      child: Text(
+                                                        noteText.trim(),
+                                                        maxLines: 1,
+                                                        overflow: TextOverflow
+                                                            .ellipsis,
+                                                        style: TextStyle(
+                                                          color: AppColors
+                                                              .accentLight,
+                                                          fontSize: 11.5,
+                                                          fontWeight:
+                                                              FontWeight.w600,
+                                                        ),
                                                       ),
                                                     ),
-                                                    TextSpan(
-                                                      text: '  ·  ${w.tr}',
-                                                      style: TextStyle(
-                                                        color: AppColors
-                                                            .textSecondary,
-                                                        fontSize: 14,
-                                                        fontWeight:
-                                                            FontWeight.w500,
-                                                      ),
-                                                    ),
-                                                  ],
-                                                ),
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
+                                                ],
                                               ),
                                             ),
-                                            if (isDifficult) ...[
-                                              const SizedBox(width: 6),
-                                              Text(
-                                                l10n.difficultBadge,
-                                                style: TextStyle(
-                                                  color: AppColors.wrong,
-                                                  fontSize: 11.5,
-                                                  fontWeight: FontWeight.w700,
-                                                ),
-                                              ),
-                                            ],
-                                            const SizedBox(width: 8),
+                                            const SizedBox(width: 6),
                                             Container(
                                               width: 7,
                                               height: 7,
@@ -350,13 +413,95 @@ class _SystemWordsListScreenState extends ConsumerState<SystemWordsListScreen> {
                                                 shape: BoxShape.circle,
                                               ),
                                             ),
-                                            const SizedBox(width: 5),
+                                            const SizedBox(width: 4),
                                             Text(
                                               label,
                                               style: TextStyle(
                                                 color: dotColor,
-                                                fontSize: 12,
+                                                fontSize: 11.5,
                                                 fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                            const SizedBox(width: 4),
+                                            GestureDetector(
+                                              key: Key(
+                                                'system_word_note_${w.id}',
+                                              ),
+                                              behavior: HitTestBehavior.opaque,
+                                              onTap: () => showWordNoteSheet(
+                                                context,
+                                                ref,
+                                                wordId: w.id,
+                                                wordEn: w.en,
+                                                wordTr: w.tr,
+                                              ),
+                                              child: Padding(
+                                                padding:
+                                                    const EdgeInsets.all(6),
+                                                child: Icon(
+                                                  hasNote
+                                                      ? Icons
+                                                          .sticky_note_2_rounded
+                                                      : Icons.note_add_outlined,
+                                                  size: 18,
+                                                  color: hasNote
+                                                      ? AppColors.accentLight
+                                                      : AppColors.textSecondary,
+                                                ),
+                                              ),
+                                            ),
+                                            GestureDetector(
+                                              key: Key(
+                                                'system_word_difficult_${w.id}',
+                                              ),
+                                              behavior: HitTestBehavior.opaque,
+                                              onTap: () =>
+                                                  toggleDifficultWordAction(
+                                                    context,
+                                                    ref,
+                                                    wordId: w.id,
+                                                    wordEn: w.en,
+                                                  ),
+                                              child: Padding(
+                                                padding:
+                                                    const EdgeInsets.all(6),
+                                                child: Icon(
+                                                  isDifficult
+                                                      ? Icons.bookmark_rounded
+                                                      : Icons
+                                                          .bookmark_border_rounded,
+                                                  size: 19,
+                                                  color: isDifficult
+                                                      ? AppColors.reviewAccent
+                                                      : AppColors.textSecondary,
+                                                ),
+                                              ),
+                                            ),
+                                            GestureDetector(
+                                              key: Key(
+                                                'system_word_delete_${w.id}',
+                                              ),
+                                              behavior: HitTestBehavior.opaque,
+                                              onTap: () =>
+                                                  confirmAndDeleteLearnedSystemWord(
+                                                    context,
+                                                    ref,
+                                                    w,
+                                                  ),
+                                              child: Padding(
+                                                padding:
+                                                    const EdgeInsets.fromLTRB(
+                                                      4,
+                                                      6,
+                                                      2,
+                                                      6,
+                                                    ),
+                                                child: Icon(
+                                                  Icons.delete_outline,
+                                                  size: 19,
+                                                  color: AppColors.wrong
+                                                      .withValues(alpha: 0.85),
+                                                ),
                                               ),
                                             ),
                                           ],

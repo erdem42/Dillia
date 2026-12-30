@@ -101,18 +101,16 @@ void main() {
   });
 
   group('P12 Kendi kelimeleri, liste esigi ve medya guvenligi', () {
-    test('4 kelimelik listede Calis kapali, 5 kelimede acilir', () async {
+    test('1 kelimelik listede Calis kapali, 2 kelimede acilir', () async {
       final repo = UserWordsRepository(db, config);
       final list = await repo.createList('Mutfak');
 
-      for (var i = 1; i <= 4; i++) {
-        await repo.addWord(listeId: list.id, en: 'word$i', tr: 'kelime$i');
-      }
+      await repo.addWord(listeId: list.id, en: 'word1', tr: 'kelime1');
       var summaries = await repo.getListSummaries();
       expect(summaries.single.canStudy, isFalse);
       expect(summaries.single.missingForStudy, 1);
 
-      await repo.addWord(listeId: list.id, en: 'word5', tr: 'kelime5');
+      await repo.addWord(listeId: list.id, en: 'word2', tr: 'kelime2');
       summaries = await repo.getListSummaries();
       expect(summaries.single.canStudy, isTrue);
       expect(summaries.single.missingForStudy, 0);

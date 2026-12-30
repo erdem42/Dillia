@@ -438,6 +438,17 @@ class $UserWordsTable extends UserWords
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _notMetniMeta = const VerificationMeta(
+    'notMetni',
+  );
+  @override
+  late final GeneratedColumn<String> notMetni = GeneratedColumn<String>(
+    'not_metni',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _gorselYoluMeta = const VerificationMeta(
     'gorselYolu',
   );
@@ -516,6 +527,7 @@ class $UserWordsTable extends UserWords
     tr,
     ornekEn,
     ornekTr,
+    notMetni,
     gorselYolu,
     sesYolu,
     sesTuru,
@@ -566,6 +578,12 @@ class $UserWordsTable extends UserWords
       context.handle(
         _ornekTrMeta,
         ornekTr.isAcceptableOrUnknown(data['ornek_tr']!, _ornekTrMeta),
+      );
+    }
+    if (data.containsKey('not_metni')) {
+      context.handle(
+        _notMetniMeta,
+        notMetni.isAcceptableOrUnknown(data['not_metni']!, _notMetniMeta),
       );
     }
     if (data.containsKey('gorsel_yolu')) {
@@ -647,6 +665,10 @@ class $UserWordsTable extends UserWords
         DriftSqlType.string,
         data['${effectivePrefix}ornek_tr'],
       ),
+      notMetni: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}not_metni'],
+      ),
       gorselYolu: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}gorsel_yolu'],
@@ -687,6 +709,7 @@ class UserWordRow extends DataClass implements Insertable<UserWordRow> {
   final String tr;
   final String? ornekEn;
   final String? ornekTr;
+  final String? notMetni;
   final String? gorselYolu;
   final String? sesYolu;
   final String? sesTuru;
@@ -700,6 +723,7 @@ class UserWordRow extends DataClass implements Insertable<UserWordRow> {
     required this.tr,
     this.ornekEn,
     this.ornekTr,
+    this.notMetni,
     this.gorselYolu,
     this.sesYolu,
     this.sesTuru,
@@ -721,6 +745,9 @@ class UserWordRow extends DataClass implements Insertable<UserWordRow> {
     }
     if (!nullToAbsent || ornekTr != null) {
       map['ornek_tr'] = Variable<String>(ornekTr);
+    }
+    if (!nullToAbsent || notMetni != null) {
+      map['not_metni'] = Variable<String>(notMetni);
     }
     if (!nullToAbsent || gorselYolu != null) {
       map['gorsel_yolu'] = Variable<String>(gorselYolu);
@@ -751,6 +778,9 @@ class UserWordRow extends DataClass implements Insertable<UserWordRow> {
       ornekTr: ornekTr == null && nullToAbsent
           ? const Value.absent()
           : Value(ornekTr),
+      notMetni: notMetni == null && nullToAbsent
+          ? const Value.absent()
+          : Value(notMetni),
       gorselYolu: gorselYolu == null && nullToAbsent
           ? const Value.absent()
           : Value(gorselYolu),
@@ -778,6 +808,7 @@ class UserWordRow extends DataClass implements Insertable<UserWordRow> {
       tr: serializer.fromJson<String>(json['tr']),
       ornekEn: serializer.fromJson<String?>(json['ornekEn']),
       ornekTr: serializer.fromJson<String?>(json['ornekTr']),
+      notMetni: serializer.fromJson<String?>(json['notMetni']),
       gorselYolu: serializer.fromJson<String?>(json['gorselYolu']),
       sesYolu: serializer.fromJson<String?>(json['sesYolu']),
       sesTuru: serializer.fromJson<String?>(json['sesTuru']),
@@ -796,6 +827,7 @@ class UserWordRow extends DataClass implements Insertable<UserWordRow> {
       'tr': serializer.toJson<String>(tr),
       'ornekEn': serializer.toJson<String?>(ornekEn),
       'ornekTr': serializer.toJson<String?>(ornekTr),
+      'notMetni': serializer.toJson<String?>(notMetni),
       'gorselYolu': serializer.toJson<String?>(gorselYolu),
       'sesYolu': serializer.toJson<String?>(sesYolu),
       'sesTuru': serializer.toJson<String?>(sesTuru),
@@ -812,6 +844,7 @@ class UserWordRow extends DataClass implements Insertable<UserWordRow> {
     String? tr,
     Value<String?> ornekEn = const Value.absent(),
     Value<String?> ornekTr = const Value.absent(),
+    Value<String?> notMetni = const Value.absent(),
     Value<String?> gorselYolu = const Value.absent(),
     Value<String?> sesYolu = const Value.absent(),
     Value<String?> sesTuru = const Value.absent(),
@@ -825,6 +858,7 @@ class UserWordRow extends DataClass implements Insertable<UserWordRow> {
     tr: tr ?? this.tr,
     ornekEn: ornekEn.present ? ornekEn.value : this.ornekEn,
     ornekTr: ornekTr.present ? ornekTr.value : this.ornekTr,
+    notMetni: notMetni.present ? notMetni.value : this.notMetni,
     gorselYolu: gorselYolu.present ? gorselYolu.value : this.gorselYolu,
     sesYolu: sesYolu.present ? sesYolu.value : this.sesYolu,
     sesTuru: sesTuru.present ? sesTuru.value : this.sesTuru,
@@ -840,6 +874,7 @@ class UserWordRow extends DataClass implements Insertable<UserWordRow> {
       tr: data.tr.present ? data.tr.value : this.tr,
       ornekEn: data.ornekEn.present ? data.ornekEn.value : this.ornekEn,
       ornekTr: data.ornekTr.present ? data.ornekTr.value : this.ornekTr,
+      notMetni: data.notMetni.present ? data.notMetni.value : this.notMetni,
       gorselYolu: data.gorselYolu.present
           ? data.gorselYolu.value
           : this.gorselYolu,
@@ -864,6 +899,7 @@ class UserWordRow extends DataClass implements Insertable<UserWordRow> {
           ..write('tr: $tr, ')
           ..write('ornekEn: $ornekEn, ')
           ..write('ornekTr: $ornekTr, ')
+          ..write('notMetni: $notMetni, ')
           ..write('gorselYolu: $gorselYolu, ')
           ..write('sesYolu: $sesYolu, ')
           ..write('sesTuru: $sesTuru, ')
@@ -882,6 +918,7 @@ class UserWordRow extends DataClass implements Insertable<UserWordRow> {
     tr,
     ornekEn,
     ornekTr,
+    notMetni,
     gorselYolu,
     sesYolu,
     sesTuru,
@@ -899,6 +936,7 @@ class UserWordRow extends DataClass implements Insertable<UserWordRow> {
           other.tr == this.tr &&
           other.ornekEn == this.ornekEn &&
           other.ornekTr == this.ornekTr &&
+          other.notMetni == this.notMetni &&
           other.gorselYolu == this.gorselYolu &&
           other.sesYolu == this.sesYolu &&
           other.sesTuru == this.sesTuru &&
@@ -914,6 +952,7 @@ class UserWordsCompanion extends UpdateCompanion<UserWordRow> {
   final Value<String> tr;
   final Value<String?> ornekEn;
   final Value<String?> ornekTr;
+  final Value<String?> notMetni;
   final Value<String?> gorselYolu;
   final Value<String?> sesYolu;
   final Value<String?> sesTuru;
@@ -928,6 +967,7 @@ class UserWordsCompanion extends UpdateCompanion<UserWordRow> {
     this.tr = const Value.absent(),
     this.ornekEn = const Value.absent(),
     this.ornekTr = const Value.absent(),
+    this.notMetni = const Value.absent(),
     this.gorselYolu = const Value.absent(),
     this.sesYolu = const Value.absent(),
     this.sesTuru = const Value.absent(),
@@ -943,6 +983,7 @@ class UserWordsCompanion extends UpdateCompanion<UserWordRow> {
     required String tr,
     this.ornekEn = const Value.absent(),
     this.ornekTr = const Value.absent(),
+    this.notMetni = const Value.absent(),
     this.gorselYolu = const Value.absent(),
     this.sesYolu = const Value.absent(),
     this.sesTuru = const Value.absent(),
@@ -962,6 +1003,7 @@ class UserWordsCompanion extends UpdateCompanion<UserWordRow> {
     Expression<String>? tr,
     Expression<String>? ornekEn,
     Expression<String>? ornekTr,
+    Expression<String>? notMetni,
     Expression<String>? gorselYolu,
     Expression<String>? sesYolu,
     Expression<String>? sesTuru,
@@ -977,6 +1019,7 @@ class UserWordsCompanion extends UpdateCompanion<UserWordRow> {
       if (tr != null) 'tr': tr,
       if (ornekEn != null) 'ornek_en': ornekEn,
       if (ornekTr != null) 'ornek_tr': ornekTr,
+      if (notMetni != null) 'not_metni': notMetni,
       if (gorselYolu != null) 'gorsel_yolu': gorselYolu,
       if (sesYolu != null) 'ses_yolu': sesYolu,
       if (sesTuru != null) 'ses_turu': sesTuru,
@@ -994,6 +1037,7 @@ class UserWordsCompanion extends UpdateCompanion<UserWordRow> {
     Value<String>? tr,
     Value<String?>? ornekEn,
     Value<String?>? ornekTr,
+    Value<String?>? notMetni,
     Value<String?>? gorselYolu,
     Value<String?>? sesYolu,
     Value<String?>? sesTuru,
@@ -1009,6 +1053,7 @@ class UserWordsCompanion extends UpdateCompanion<UserWordRow> {
       tr: tr ?? this.tr,
       ornekEn: ornekEn ?? this.ornekEn,
       ornekTr: ornekTr ?? this.ornekTr,
+      notMetni: notMetni ?? this.notMetni,
       gorselYolu: gorselYolu ?? this.gorselYolu,
       sesYolu: sesYolu ?? this.sesYolu,
       sesTuru: sesTuru ?? this.sesTuru,
@@ -1039,6 +1084,9 @@ class UserWordsCompanion extends UpdateCompanion<UserWordRow> {
     }
     if (ornekTr.present) {
       map['ornek_tr'] = Variable<String>(ornekTr.value);
+    }
+    if (notMetni.present) {
+      map['not_metni'] = Variable<String>(notMetni.value);
     }
     if (gorselYolu.present) {
       map['gorsel_yolu'] = Variable<String>(gorselYolu.value);
@@ -1073,6 +1121,7 @@ class UserWordsCompanion extends UpdateCompanion<UserWordRow> {
           ..write('tr: $tr, ')
           ..write('ornekEn: $ornekEn, ')
           ..write('ornekTr: $ornekTr, ')
+          ..write('notMetni: $notMetni, ')
           ..write('gorselYolu: $gorselYolu, ')
           ..write('sesYolu: $sesYolu, ')
           ..write('sesTuru: $sesTuru, ')

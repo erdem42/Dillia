@@ -277,6 +277,75 @@ final knownSystemWordIdsProvider = StreamProvider<Set<String>>(
   (ref) => ref.watch(settingsRepositoryProvider).watchKnownSystemWordIds(),
 );
 
+final markedDifficultWordIdsProvider = StreamProvider<Set<String>>(
+  (ref) => ref.watch(settingsRepositoryProvider).watchMarkedDifficultWordIds(),
+);
+
+final unmarkedAutoDifficultWordIdsProvider = StreamProvider<Set<String>>(
+  (ref) => ref
+      .watch(settingsRepositoryProvider)
+      .watchUnmarkedAutoDifficultWordIds(),
+);
+
+final deletedLearnedSystemWordsProvider = StreamProvider<Map<String, int>>(
+  (ref) =>
+      ref.watch(settingsRepositoryProvider).watchDeletedLearnedSystemWords(),
+);
+
+final systemWordNotesProvider = StreamProvider<Map<String, String>>(
+  (ref) => ref.watch(settingsRepositoryProvider).watchSystemWordNotes(),
+);
+
+final allActiveOwnWordsStreamProvider = StreamProvider<List<UserWordRow>>(
+  (ref) => ref.watch(userWordsRepositoryProvider).watchAllActiveWords(),
+);
+
+/// Hem sistem kelimelerine hem de kullanıcının kendi kelimelerine eklenmiş
+/// tüm aktif notları (`kelimeId -> notMetni`) tek haritada sunar.
+final effectiveWordNotesMapProvider = Provider<Map<String, String>>((ref) {
+  final sysNotes =
+      ref.watch(systemWordNotesProvider).asData?.value ?? const {};
+  final ownWords =
+      ref.watch(allActiveOwnWordsStreamProvider).asData?.value ?? const [];
+  final map = <String, String>{...sysNotes};
+  for (final w in ownWords) {
+    final note = w.notMetni?.trim();
+    if (note != null && note.isNotEmpty) {
+      map[w.id] = note;
+    } else {
+      map.remove(w.id);
+    }
+  }
+  return map;
+});
+
+final customReviewFoldersProvider = StreamProvider<List<CustomReviewFolder>>(
+  (ref) => ref.watch(settingsRepositoryProvider).watchCustomReviewFolders(),
+);
+
+/// Hem kullanıcının elle işaretlediği hem de sistemin otomatik `zor` işaretlediği
+/// (kullanıcı tarafından kaldırılmamış) tüm aktif zorlanılan kelime kimlikleri.
+final effectiveDifficultWordIdsProvider = Provider<Set<String>>((ref) {
+  final manual =
+      ref.watch(markedDifficultWordIdsProvider).asData?.value ?? const {};
+  final unmarkedAuto =
+      ref.watch(unmarkedAutoDifficultWordIdsProvider).asData?.value ??
+          const {};
+  final progressMap =
+      ref.watch(allWordProgressMapProvider).asData?.value ?? const {};
+  final deletedSys =
+      ref.watch(deletedLearnedSystemWordsProvider).asData?.value ?? const {};
+
+  final result = <String>{...manual};
+  for (final entry in progressMap.entries) {
+    if (entry.value.zor && !unmarkedAuto.contains(entry.key)) {
+      result.add(entry.key);
+    }
+  }
+  result.removeWhere(deletedSys.containsKey);
+  return result;
+});
+
 final dailyWordGoalProvider = StreamProvider<int>(
   (ref) => ref.watch(settingsRepositoryProvider).watchDailyWordGoal(),
 );

@@ -51,14 +51,8 @@ class ReviewSessionState {
     return null;
   }
 
-  /// Oturumda 5+ kelime varsa ve ortasına gelindiyse bir kez puansız
-  /// ara eşleştirme gösterilir (spec bölüm 5).
-  bool shouldShowMidMatching(AppConfig config) {
-    if (matchingShown) return false;
-    if (totalOriginalCount < config.oturumMinKelime) return false;
-    return completedWordIds.length >= (totalOriginalCount ~/ 2) &&
-        queueWordIds.isNotEmpty;
-  }
+  /// Eşleştirme egzersizi tekrar oturumlarından kaldırıldı.
+  bool shouldShowMidMatching(AppConfig config) => false;
 
   ReviewSessionState markMatchingShown() => ReviewSessionState(
         kaynak: kaynak,

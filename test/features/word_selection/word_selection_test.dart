@@ -110,7 +110,7 @@ void main() {
     expect(pager.controller!.viewportFraction, lessThan(0.85));
     expect(find.text('Seçilen 0 / 10  •  Önerilen 5'), findsOneWidget);
 
-    // 1. kelime (w0001 coffee) -> Ogren basinca flash kart ACILMAZ, Ogren isaretli olur!
+    // 1. kelime (w0001 coffee) -> Ogren basinca flash kart ACILMAZ, Ogren isaretli olur ve otomatik 2. kelimeye (w0002) gecer!
     await tester.tap(find.byKey(const Key('learn_btn_w0001')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('screen_flashcard')), findsNothing);
@@ -118,6 +118,7 @@ void main() {
       container.read(wordSelectionProvider).choiceFor('w0001'),
       WordChoice.learn,
     );
+    expect(pager.controller!.page!.round(), 1);
 
     // En az 2 kelime kurali: 1 kelime seciliyken Basla (1) pasif ve uyari gorunur.
     expect(find.byKey(const Key('word_selection_min_hint')), findsOneWidget);
@@ -125,15 +126,20 @@ void main() {
         .widget<FilledButton>(find.byKey(const Key('word_selection_done_button')));
     expect(startBtnWithOne.onPressed, isNull);
 
-    // Biliyorum'a basinca aktif Ogren iptal olur ve Biliyorum aktif olur!
+    // Yukari kaydirip 1. karta (w0001) don; Biliyorum'a basinca aktif Ogren iptal olur, Biliyorum aktif olur ve tekrar 2. karta gecer!
+    pager.controller!.jumpToPage(0);
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('know_btn_w0001')));
     await tester.pumpAndSettle();
     expect(
       container.read(wordSelectionProvider).choiceFor('w0001'),
       WordChoice.known,
     );
+    expect(pager.controller!.page!.round(), 1);
 
-    // Biliyorum'a tekrar basinca pasif (isaretsiz) olur!
+    // Tekrar 1. karta donup Biliyorum'a basinca pasif (isaretsiz) olur!
+    pager.controller!.jumpToPage(0);
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('know_btn_w0001')));
     await tester.pumpAndSettle();
     expect(container.read(wordSelectionProvider).choiceFor('w0001'), isNull);
@@ -159,6 +165,16 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Kartlar · 1 / 2'), findsOneWidget);
+    // Sunum butonu ve ikinci ilerleme barı yok; tek bar kelimeye göre 0.5'tedir.
+    expect(
+      find.byKey(const Key('flashcard_presentation_toggle')),
+      findsNothing,
+    );
+    expect(find.byKey(const Key('flashcard_word_progress_bar')), findsNothing);
+    var topBar = tester.widget<LinearProgressIndicator>(
+      find.byKey(const Key('first_learning_progress_bar')),
+    );
+    expect(topBar.value, closeTo(0.5, 0.01));
 
     // Flash kart sadece on yuz: hem kelime hem Turkce anlami hem ornek cumle dogrudan gorunur ve ses calar!
     expect(find.text('kahve'), findsOneWidget);
@@ -171,10 +187,14 @@ void main() {
     expect((visualRect.height - wordRect.height).abs(), lessThanOrEqualTo(2.0));
     expect((wordRect.top - visualRect.bottom).abs(), lessThanOrEqualTo(2.0));
 
-    // Reels gibi karta dokununca 2. karta gecer; tekrar dokununca sonsuz donguyle 1. karta doner!
+    // Reels gibi karta dokununca 2. karta gecer ve tek ilerleme bari 1.0 olur; tekrar dokununca sonsuz donguyle 1. karta doner!
     await tester.tap(find.byKey(const Key('flashcard_card')));
     await tester.pumpAndSettle();
     expect(find.text('Kartlar · 2 / 2'), findsOneWidget);
+    topBar = tester.widget<LinearProgressIndicator>(
+      find.byKey(const Key('first_learning_progress_bar')),
+    );
+    expect(topBar.value, closeTo(1.0, 0.01));
 
     await tester.tap(find.byKey(const Key('flashcard_card')));
     await tester.pumpAndSettle();

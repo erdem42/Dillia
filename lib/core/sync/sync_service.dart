@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -81,6 +82,9 @@ abstract class CloudSyncStore {
 
   /// Başka bir cihazda "İlerlemeyi sil" yapıldıysa sıfırlama zaman damgasını döner.
   Future<int?> fetchProgressResetTimestamp(String uid) async => null;
+
+  /// Kullanıcı iyileştirme önerisi / geri bildirimini buluta gönderir.
+  Future<bool> submitFeedback(Map<String, Object?> feedbackData) async => false;
 
   Future<void> deleteUserTree(String uid);
 }
@@ -263,10 +267,17 @@ class SyncService {
               ? eventsCursor - 60000
               : null;
 
-      final remoteEvents = await cloud.fetchEventsSince(
-        uid,
-        sinceServerMs: querySince,
-      );
+      final fetchResults = await Future.wait<Object?>([
+        cloud.fetchEventsSince(uid, sinceServerMs: querySince),
+        cloud.fetchUserLists(uid),
+        cloud.fetchUserWords(uid),
+        cloud.fetchSettings(uid),
+      ]);
+      final remoteEvents = fetchResults[0]! as List<Map<String, Object?>>;
+      final remoteLists = fetchResults[1]! as List<Map<String, Object?>>;
+      final remoteWords = fetchResults[2]! as List<Map<String, Object?>>;
+      final remoteSettings = fetchResults[3]! as List<Map<String, Object?>>;
+
       final maxRemoteEventServerMs = await _mergeRemoteEvents(
         db,
         remoteEvents,
@@ -285,13 +296,8 @@ class SyncService {
         );
       }
 
-      final remoteLists = await cloud.fetchUserLists(uid);
       await _mergeRemoteLists(db, remoteLists);
-
-      final remoteWords = await cloud.fetchUserWords(uid);
       await _mergeRemoteWords(db, remoteWords);
-
-      final remoteSettings = await cloud.fetchSettings(uid);
       await _mergeRemoteSettings(db, remoteSettings);
     } catch (_) {
       allUploaded = false;
@@ -339,6 +345,7 @@ class SyncService {
           'tr': w.tr,
           'ornek_en': w.ornekEn,
           'ornek_tr': w.ornekTr,
+          if (w.notMetni != null) 'not_metni': w.notMetni,
           'olusturma_zamani': w.olusturmaZamani,
           'guncelleme_zamani': w.guncellemeZamani,
           'silindi': w.silindi,
@@ -393,49 +400,71 @@ class SyncService {
 
     int? latestServerMs;
 
-    // 1. Önce yerel olayları buluta yükle (olay_id belge kimliği -> çift olmaz).
-    for (final e in localEvents) {
-      final sMs = await cloud.putEvent(uid, _eventToMap(e));
-      if (sMs > 0) {
-        latestServerMs = math.max(latestServerMs ?? 0, sMs);
+    // 1. Önce yerel olayları paralel gruplar halinde buluta yükle (olay_id belge kimliği -> çift olmaz).
+    const eventChunkSize = 8;
+    for (var i = 0; i < localEvents.length; i += eventChunkSize) {
+      final end = math.min(i + eventChunkSize, localEvents.length);
+      final chunk = localEvents.sublist(i, end);
+      final times = await Future.wait<int>([
+        for (final e in chunk) cloud.putEvent(uid, _eventToMap(e)),
+      ]);
+      for (final sMs in times) {
+        if (sMs > 0) {
+          latestServerMs = math.max(latestServerMs ?? 0, sMs);
+        }
       }
     }
 
-    await cloud.putUserListsBatch(
-      uid,
-      [
-        for (final l in localLists)
-          {
-            'id': l.id,
-            'ad': l.ad,
-            'olusturma_zamani': l.olusturmaZamani,
-            'guncelleme_zamani': l.guncellemeZamani,
-            'silindi': l.silindi,
-          },
-      ],
-    );
+    await Future.wait<void>([
+      if (localLists.isNotEmpty)
+        cloud.putUserListsBatch(
+          uid,
+          [
+            for (final l in localLists)
+              {
+                'id': l.id,
+                'ad': l.ad,
+                'olusturma_zamani': l.olusturmaZamani,
+                'guncelleme_zamani': l.guncellemeZamani,
+                'silindi': l.silindi,
+              },
+          ],
+        ),
+      if (localWords.isNotEmpty)
+        cloud.putUserWordsBatch(
+          uid,
+          [
+            for (final w in localWords)
+              {
+                'id': w.id,
+                'liste_id': w.listeId,
+                'en': w.en,
+                'tr': w.tr,
+                'ornek_en': w.ornekEn,
+                'ornek_tr': w.ornekTr,
+                if (w.notMetni != null) 'not_metni': w.notMetni,
+                'olusturma_zamani': w.olusturmaZamani,
+                'guncelleme_zamani': w.guncellemeZamani,
+                'silindi': w.silindi,
+              },
+          ],
+        ),
+    ]);
 
-    await cloud.putUserWordsBatch(
-      uid,
-      [
-        for (final w in localWords)
-          {
-            'id': w.id,
-            'liste_id': w.listeId,
-            'en': w.en,
-            'tr': w.tr,
-            'ornek_en': w.ornekEn,
-            'ornek_tr': w.ornekTr,
-            'olusturma_zamani': w.olusturmaZamani,
-            'guncelleme_zamani': w.guncellemeZamani,
-            'silindi': w.silindi,
-          },
-      ],
-    );
+    // 2. Hesabın tüm bulut verisini tek paralel turda indirip accountDb'ye birleştir.
+    final remoteResults = await Future.wait<Object?>([
+      cloud.fetchProgressResetTimestamp(uid),
+      cloud.fetchEvents(uid),
+      cloud.fetchUserLists(uid),
+      cloud.fetchUserWords(uid),
+      cloud.fetchSettings(uid),
+    ]);
+    final remoteResetMs = remoteResults[0] as int?;
+    final remoteEvents = remoteResults[1]! as List<Map<String, Object?>>;
+    final remoteLists = remoteResults[2]! as List<Map<String, Object?>>;
+    final remoteWords = remoteResults[3]! as List<Map<String, Object?>>;
+    final remoteSettings = remoteResults[4]! as List<Map<String, Object?>>;
 
-    // 2. Hesabın tüm bulut verisini indirip accountDb'ye birleştir.
-    final remoteResetMs = await cloud.fetchProgressResetTimestamp(uid);
-    final remoteEvents = await cloud.fetchEvents(uid);
     final maxEventServerMs = await _mergeRemoteEvents(
       accountDb,
       remoteEvents,
@@ -451,10 +480,7 @@ class SyncService {
       latestServerMs = math.max(latestServerMs ?? 0, maxEventServerMs);
     }
 
-    final remoteLists = await cloud.fetchUserLists(uid);
     await _mergeRemoteLists(accountDb, remoteLists);
-
-    final remoteWords = await cloud.fetchUserWords(uid);
     await _mergeRemoteWords(accountDb, remoteWords);
 
     // Yerel medya yollarını aynı kelime id'si için koru.
@@ -474,7 +500,6 @@ class SyncService {
 
     // Spec bölüm 22: "Ayarlar: giriş yapılan hesabın ayarları korunur,
     // telefondaki ayarlar onu ezmez." Yalnızca bulutta olmayan ayarlar yüklenir.
-    final remoteSettings = await cloud.fetchSettings(uid);
     final remoteSettingKeys = {
       for (final m in remoteSettings) m['anahtar'] as String,
     };
@@ -671,47 +696,53 @@ class SyncService {
 
     if (!networkAborted) {
       try {
-        await cloud.putUserListsBatch(
-          uid,
-          [
-            for (final l in unpushedLists)
-              {
-                'id': l.id,
-                'ad': l.ad,
-                'olusturma_zamani': l.olusturmaZamani,
-                'guncelleme_zamani': l.guncellemeZamani,
-                'silindi': l.silindi,
-              },
-          ],
-        );
-        await cloud.putUserWordsBatch(
-          uid,
-          [
-            for (final w in unpushedWords)
-              {
-                'id': w.id,
-                'liste_id': w.listeId,
-                'en': w.en,
-                'tr': w.tr,
-                'ornek_en': w.ornekEn,
-                'ornek_tr': w.ornekTr,
-                'olusturma_zamani': w.olusturmaZamani,
-                'guncelleme_zamani': w.guncellemeZamani,
-                'silindi': w.silindi,
-              },
-          ],
-        );
-        await cloud.putSettingsBatch(
-          uid,
-          [
-            for (final s in unpushedSettings)
-              {
-                'anahtar': s.anahtar,
-                'deger': s.deger,
-                'guncelleme_zamani': s.guncellemeZamani,
-              },
-          ],
-        );
+        await Future.wait<void>([
+          if (unpushedLists.isNotEmpty)
+            cloud.putUserListsBatch(
+              uid,
+              [
+                for (final l in unpushedLists)
+                  {
+                    'id': l.id,
+                    'ad': l.ad,
+                    'olusturma_zamani': l.olusturmaZamani,
+                    'guncelleme_zamani': l.guncellemeZamani,
+                    'silindi': l.silindi,
+                  },
+              ],
+            ),
+          if (unpushedWords.isNotEmpty)
+            cloud.putUserWordsBatch(
+              uid,
+              [
+                for (final w in unpushedWords)
+                  {
+                    'id': w.id,
+                    'liste_id': w.listeId,
+                    'en': w.en,
+                    'tr': w.tr,
+                    'ornek_en': w.ornekEn,
+                    'ornek_tr': w.ornekTr,
+                    if (w.notMetni != null) 'not_metni': w.notMetni,
+                    'olusturma_zamani': w.olusturmaZamani,
+                    'guncelleme_zamani': w.guncellemeZamani,
+                    'silindi': w.silindi,
+                  },
+              ],
+            ),
+          if (unpushedSettings.isNotEmpty)
+            cloud.putSettingsBatch(
+              uid,
+              [
+                for (final s in unpushedSettings)
+                  {
+                    'anahtar': s.anahtar,
+                    'deger': s.deger,
+                    'guncelleme_zamani': s.guncellemeZamani,
+                  },
+              ],
+            ),
+        ]);
       } catch (_) {}
     }
 
@@ -795,6 +826,16 @@ class SyncService {
     int? maxServerMs;
 
     await db.transaction(() async {
+      final existingRows = await db
+          .customSelect(
+            'SELECT olay_id FROM tekrar_olaylari;',
+            readsFrom: {db.tekrarOlaylari},
+          )
+          .get();
+      final existingIds = {
+        for (final r in existingRows) r.read<String>('olay_id'),
+      };
+
       for (final map in remoteEvents) {
         final cihazZamani = map['cihaz_zamani'] as int;
         if (ignoreBeforeOrAtMs != null && cihazZamani <= ignoreBeforeOrAtMs) {
@@ -807,10 +848,7 @@ class SyncService {
         }
 
         final olayId = map['olay_id'] as String;
-        final exists = await (db.select(db.tekrarOlaylari)
-              ..where((t) => t.olayId.equals(olayId)))
-            .getSingleOrNull();
-        if (exists != null) continue;
+        if (!existingIds.add(olayId)) continue;
 
         await db.into(db.tekrarOlaylari).insert(
               TekrarOlaylariCompanion.insert(
@@ -840,12 +878,41 @@ class SyncService {
       }
 
       // Etkilenen kelimelerin durumunu olaylardan P3 motoruyla yeniden kur.
+      final delSysRow = await (db.select(db.appSettings)
+            ..where(
+              (t) => t.anahtar.equals(
+                SettingsRepository.keyDeletedLearnedSystemWords,
+              ),
+            ))
+          .getSingleOrNull();
+      final deletedSysMap = <String, int>{};
+      if (delSysRow != null && delSysRow.deger.isNotEmpty) {
+        try {
+          final parsed = jsonDecode(delSysRow.deger);
+          if (parsed is Map) {
+            for (final e in parsed.entries) {
+              if (e.key is String && e.value is int) {
+                deletedSysMap[e.key as String] = e.value as int;
+              }
+            }
+          }
+        } catch (_) {}
+      }
+
       for (final entry in affectedWords.entries) {
         final kelimeId = entry.key;
         final kaynak = entry.value;
         final rows = await (db.select(db.tekrarOlaylari)
               ..where((t) => t.kelimeId.equals(kelimeId)))
             .get();
+
+        if (kaynak == WordSource.sistem && deletedSysMap.containsKey(kelimeId)) {
+          final deletedAt = deletedSysMap[kelimeId]!;
+          final hasNewerEvent = rows.any((r) => r.cihazZamani > deletedAt);
+          if (!hasNewerEvent) {
+            continue;
+          }
+        }
 
         final domainEvents = rows.map((r) => WordReviewEvent(
               olayId: r.olayId,
@@ -904,24 +971,28 @@ class SyncService {
     UserDatabase db,
     List<Map<String, Object?>> remoteLists,
   ) async {
-    for (final m in remoteLists) {
-      final id = m['id'] as String;
-      final remoteUpdated = m['guncelleme_zamani'] as int;
-      final local = await (db.select(db.userLists)
-            ..where((t) => t.id.equals(id)))
-          .getSingleOrNull();
-      if (local != null && local.guncellemeZamani >= remoteUpdated) continue;
+    if (remoteLists.isEmpty) return;
+    await db.transaction(() async {
+      final existing = {
+        for (final row in await db.select(db.userLists).get()) row.id: row,
+      };
+      for (final m in remoteLists) {
+        final id = m['id'] as String;
+        final remoteUpdated = m['guncelleme_zamani'] as int;
+        final local = existing[id];
+        if (local != null && local.guncellemeZamani >= remoteUpdated) continue;
 
-      await db.into(db.userLists).insertOnConflictUpdate(
-            UserListsCompanion.insert(
-              id: id,
-              ad: m['ad'] as String,
-              olusturmaZamani: m['olusturma_zamani'] as int,
-              guncellemeZamani: remoteUpdated,
-              silindi: Value(m['silindi'] as bool? ?? false),
-            ),
-          );
-    }
+        await db.into(db.userLists).insertOnConflictUpdate(
+              UserListsCompanion.insert(
+                id: id,
+                ad: m['ad'] as String,
+                olusturmaZamani: m['olusturma_zamani'] as int,
+                guncellemeZamani: remoteUpdated,
+                silindi: Value(m['silindi'] as bool? ?? false),
+              ),
+            );
+      }
+    });
   }
 
   /// Son yazan kazanır (LWW `guncelleme_zamani`) + `silindi` işareti korunur.
@@ -929,55 +1000,69 @@ class SyncService {
     UserDatabase db,
     List<Map<String, Object?>> remoteWords,
   ) async {
-    for (final m in remoteWords) {
-      final id = m['id'] as String;
-      final remoteUpdated = m['guncelleme_zamani'] as int;
-      final local = await (db.select(db.userWords)
-            ..where((t) => t.id.equals(id)))
-          .getSingleOrNull();
-      if (local != null && local.guncellemeZamani >= remoteUpdated) continue;
+    if (remoteWords.isEmpty) return;
+    await db.transaction(() async {
+      final existing = {
+        for (final row in await db.select(db.userWords).get()) row.id: row,
+      };
+      for (final m in remoteWords) {
+        final id = m['id'] as String;
+        final remoteUpdated = m['guncelleme_zamani'] as int;
+        final local = existing[id];
+        if (local != null && local.guncellemeZamani >= remoteUpdated) continue;
 
-      await db.into(db.userWords).insertOnConflictUpdate(
-            UserWordsCompanion.insert(
-              id: id,
-              listeId: Value(m['liste_id'] as String?),
-              en: m['en'] as String,
-              tr: m['tr'] as String,
-              ornekEn: Value(m['ornek_en'] as String?),
-              ornekTr: Value(m['ornek_tr'] as String?),
-              // Yerel medya yolları korunur, buluttan gelmez.
-              gorselYolu: Value(local?.gorselYolu),
-              sesYolu: Value(local?.sesYolu),
-              sesTuru: Value(local?.sesTuru),
-              olusturmaZamani: m['olusturma_zamani'] as int,
-              guncellemeZamani: remoteUpdated,
-              silindi: Value(m['silindi'] as bool? ?? false),
-            ),
-          );
-    }
+        await db.into(db.userWords).insertOnConflictUpdate(
+              UserWordsCompanion.insert(
+                id: id,
+                listeId: Value(m['liste_id'] as String?),
+                en: m['en'] as String,
+                tr: m['tr'] as String,
+                ornekEn: Value(m['ornek_en'] as String?),
+                ornekTr: Value(m['ornek_tr'] as String?),
+                notMetni: Value(
+                  m.containsKey('not_metni')
+                      ? m['not_metni'] as String?
+                      : local?.notMetni,
+                ),
+                // Yerel medya yolları korunur, buluttan gelmez.
+                gorselYolu: Value(local?.gorselYolu),
+                sesYolu: Value(local?.sesYolu),
+                sesTuru: Value(local?.sesTuru),
+                olusturmaZamani: m['olusturma_zamani'] as int,
+                guncellemeZamani: remoteUpdated,
+                silindi: Value(m['silindi'] as bool? ?? false),
+              ),
+            );
+      }
+    });
   }
 
   Future<void> _mergeRemoteSettings(
     UserDatabase db,
     List<Map<String, Object?>> remoteSettings,
   ) async {
-    for (final m in remoteSettings) {
-      final key = m['anahtar'] as String;
-      if (!SettingsRepository.syncableSettingKeys.contains(key)) continue;
-      final remoteUpdated = m['guncelleme_zamani'] as int;
-      final local = await (db.select(db.appSettings)
-            ..where((t) => t.anahtar.equals(key)))
-          .getSingleOrNull();
-      if (local != null && local.guncellemeZamani >= remoteUpdated) continue;
+    if (remoteSettings.isEmpty) return;
+    await db.transaction(() async {
+      final existing = {
+        for (final row in await db.select(db.appSettings).get())
+          row.anahtar: row,
+      };
+      for (final m in remoteSettings) {
+        final key = m['anahtar'] as String;
+        if (!SettingsRepository.syncableSettingKeys.contains(key)) continue;
+        final remoteUpdated = m['guncelleme_zamani'] as int;
+        final local = existing[key];
+        if (local != null && local.guncellemeZamani >= remoteUpdated) continue;
 
-      await db.into(db.appSettings).insertOnConflictUpdate(
-            AppSettingsCompanion.insert(
-              anahtar: key,
-              deger: m['deger'] as String,
-              guncellemeZamani: remoteUpdated,
-            ),
-          );
-    }
+        await db.into(db.appSettings).insertOnConflictUpdate(
+              AppSettingsCompanion.insert(
+                anahtar: key,
+                deger: m['deger'] as String,
+                guncellemeZamani: remoteUpdated,
+              ),
+            );
+      }
+    });
   }
 
   Future<int?> _getIntSetting(UserDatabase db, String key) async {

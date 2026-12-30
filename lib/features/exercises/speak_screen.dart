@@ -257,14 +257,6 @@ class _SpeakExerciseState extends ConsumerState<SpeakExercise> {
                 ],
               ),
             ),
-            const SizedBox(height: 10),
-            Text(
-              l10n.exerciseSpeakNoScore,
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: AppColors.textSecondary,
-                  ),
-            ),
           ] else ...[
             Center(
               child: GestureDetector(
@@ -307,14 +299,6 @@ class _SpeakExerciseState extends ConsumerState<SpeakExercise> {
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.titleLarge?.copyWith(
                     fontWeight: FontWeight.w700,
-                  ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              l10n.exerciseSpeakOptionalNote,
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: AppColors.textSecondary,
                   ),
             ),
           ],

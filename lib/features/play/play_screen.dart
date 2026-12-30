@@ -13,6 +13,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/widgets/photo_slide_switcher.dart';
 import '../../core/widgets/screen_title.dart';
 import '../../l10n/app_localizations.dart';
+import '../exercises/exercise_settings_sheet.dart';
 import '../exercises/matching_screen.dart';
 import '../exercises/speak_screen.dart';
 import '../exercises/speech_service.dart';
@@ -55,11 +56,11 @@ class PlayScreen extends ConsumerStatefulWidget {
   ConsumerState<PlayScreen> createState() => _PlayScreenState();
 }
 
-class _PlayScreenState extends ConsumerState<PlayScreen> {
-  static const String _allOwnWordsKey = '__all__';
+enum _PlayDatePeriod { today, yesterday, last7Days, all }
 
+class _PlayScreenState extends ConsumerState<PlayScreen> {
   WordSource _selectedSource = WordSource.sistem;
-  String? _localSelectedDay;
+  _PlayDatePeriod? _selectedPeriod;
   SpeechStatus _speechStatus = SpeechStatus.unavailable;
   final Set<String> _completedGames = {};
   bool _showAllDayWords = false;
@@ -94,65 +95,121 @@ class _PlayScreenState extends ConsumerState<PlayScreen> {
         final isSystemSelected = _selectedSource == WordSource.sistem;
         final events = eventsAsync.asData?.value ?? const [];
         final today = LocalDay.fromDateTime(DateTime.now());
+        final todayIso = today.iso;
+        final yesterdayIso = today.addDays(-1).iso;
+        final last7StartIso = today.addDays(-6).iso;
+
+        bool matchesPeriodIso(String iso, _PlayDatePeriod period) =>
+            switch (period) {
+              _PlayDatePeriod.today => iso == todayIso,
+              _PlayDatePeriod.yesterday => iso == yesterdayIso,
+              _PlayDatePeriod.last7Days =>
+                iso.compareTo(last7StartIso) >= 0 &&
+                    iso.compareTo(todayIso) <= 0,
+              _PlayDatePeriod.all => true,
+            };
+
+        _PlayDatePeriod? externalPeriod;
+        if (externalSelectedDay != null) {
+          if (externalSelectedDay == todayIso) {
+            externalPeriod = _PlayDatePeriod.today;
+          } else if (externalSelectedDay == yesterdayIso) {
+            externalPeriod = _PlayDatePeriod.yesterday;
+          } else if (externalSelectedDay.compareTo(last7StartIso) >= 0 &&
+              externalSelectedDay.compareTo(todayIso) <= 0) {
+            externalPeriod = _PlayDatePeriod.last7Days;
+          } else {
+            externalPeriod = _PlayDatePeriod.all;
+          }
+        }
 
         late final List<ContentWord> dayWords;
-        late final List<String> dayOptions;
-        late final String activeDayKey;
+        late final _PlayDatePeriod activePeriod;
         late final String wordsCardTitle;
 
         if (isSystemSelected) {
           final sysMap = {for (final w in allSystemWords) w.id: w};
-          final byDay = <String, List<ContentWord>>{};
-          for (final e in events) {
-            if (e.kaynak != WordSource.sistem.value) continue;
-            final wid = e.kelimeId;
-            if (wid == null) continue;
-            final w = sysMap[wid];
-            if (w == null) continue;
-            final list = byDay.putIfAbsent(e.yerelGun, () => []);
-            if (!list.any((x) => x.id == w.id)) list.add(w);
+          List<ContentWord> collectSystemFor(_PlayDatePeriod p) {
+            final seen = <String>{};
+            final out = <ContentWord>[];
+            for (final e in events.reversed) {
+              if (e.kaynak != WordSource.sistem.value) continue;
+              if (!matchesPeriodIso(e.yerelGun, p)) continue;
+              final wid = e.kelimeId;
+              if (wid == null) continue;
+              final w = sysMap[wid];
+              if (w != null && seen.add(w.id)) out.add(w);
+            }
+            return out;
           }
 
-          final days = byDay.keys.toList()..sort((a, b) => b.compareTo(a));
-          final chosenDay = externalSelectedDay ?? _localSelectedDay;
-          activeDayKey = chosenDay != null && byDay.containsKey(chosenDay)
-              ? chosenDay
-              : (days.isNotEmpty ? days.first : today.iso);
-          dayOptions = days.isNotEmpty ? days : [today.iso];
-          final hasLearnedForDay = byDay.containsKey(activeDayKey);
-          dayWords = byDay[activeDayKey] ??
-              allSystemWords.take(config.eslestirmeMaxCift).toList();
-          wordsCardTitle = hasLearnedForDay
-              ? l10n.playLearnedThatDay
-              : l10n.playSampleWordsTitle;
+          final todayList = collectSystemFor(_PlayDatePeriod.today);
+          final yesterdayList = collectSystemFor(_PlayDatePeriod.yesterday);
+          final last7List = collectSystemFor(_PlayDatePeriod.last7Days);
+          final allList = collectSystemFor(_PlayDatePeriod.all);
+
+          activePeriod = _selectedPeriod ??
+              externalPeriod ??
+              (todayList.isNotEmpty
+                  ? _PlayDatePeriod.today
+                  : (yesterdayList.isNotEmpty
+                      ? _PlayDatePeriod.yesterday
+                      : (last7List.isNotEmpty
+                          ? _PlayDatePeriod.last7Days
+                          : _PlayDatePeriod.all)));
+
+          final selectedLearned = switch (activePeriod) {
+            _PlayDatePeriod.today => todayList,
+            _PlayDatePeriod.yesterday => yesterdayList,
+            _PlayDatePeriod.last7Days => last7List,
+            _PlayDatePeriod.all => allList,
+          };
+
+          final useSampleFallback =
+              activePeriod == _PlayDatePeriod.all && allList.isEmpty;
+          dayWords = useSampleFallback
+              ? allSystemWords.take(config.eslestirmeMaxCift).toList()
+              : selectedLearned;
+          wordsCardTitle = useSampleFallback
+              ? l10n.playSampleWordsTitle
+              : l10n.homeLearnedWordsSectionTitle;
         } else {
           final allOwnWords =
               ownWordRows.map(UserWordsRepository.toExerciseWord).toList();
           final ownMap = {for (final w in allOwnWords) w.id: w};
-
-          final byDay = <String, List<ContentWord>>{};
+          final learnedDaysByWordId = <String, Set<String>>{};
           for (final e in events) {
             if (e.kaynak != WordSource.kendi.value) continue;
             final wid = e.kelimeId;
-            if (wid == null) continue;
-            final w = ownMap[wid];
-            if (w == null) continue;
-            final list = byDay.putIfAbsent(e.yerelGun, () => []);
-            if (!list.any((x) => x.id == w.id)) list.add(w);
+            if (wid == null || !ownMap.containsKey(wid)) continue;
+            learnedDaysByWordId
+                .putIfAbsent(wid, () => <String>{})
+                .add(e.yerelGun);
           }
 
-          final days = byDay.keys.toList()..sort((a, b) => b.compareTo(a));
-          dayOptions = [_allOwnWordsKey, ...days];
-          final chosen = _localSelectedDay;
-          activeDayKey = (chosen != null && dayOptions.contains(chosen))
-              ? chosen
-              : _allOwnWordsKey;
-          dayWords = activeDayKey == _allOwnWordsKey
-              ? allOwnWords
-              : (byDay[activeDayKey] ?? const []);
-          wordsCardTitle = activeDayKey == _allOwnWordsKey
+          activePeriod = _selectedPeriod ?? _PlayDatePeriod.all;
+          if (activePeriod == _PlayDatePeriod.all) {
+            dayWords = allOwnWords;
+          } else {
+            final out = <ContentWord>[];
+            for (final row in ownWordRows) {
+              final createdIso = LocalDay.fromDateTime(
+                DateTime.fromMillisecondsSinceEpoch(row.olusturmaZamani)
+                    .toLocal(),
+              ).iso;
+              final learnedDays =
+                  learnedDaysByWordId[row.id] ?? const <String>{};
+              final hit = matchesPeriodIso(createdIso, activePeriod) ||
+                  learnedDays.any((d) => matchesPeriodIso(d, activePeriod));
+              if (hit) {
+                out.add(UserWordsRepository.toExerciseWord(row));
+              }
+            }
+            dayWords = out;
+          }
+          wordsCardTitle = activePeriod == _PlayDatePeriod.all
               ? l10n.playOwnWordsTab
-              : l10n.playLearnedThatDay;
+              : l10n.homeLearnedWordsSectionTitle;
         }
 
         final speechReady =
@@ -165,7 +222,10 @@ class _PlayScreenState extends ConsumerState<PlayScreen> {
           Navigator.of(context).push(
             MaterialPageRoute<void>(
               builder: (_) => Scaffold(
-                appBar: AppBar(title: Text(l10n.exerciseMatchingTitle)),
+                appBar: AppBar(
+                  title: Text(l10n.exerciseMatchingTitle),
+                  actions: const [ExerciseSettingsIconButton()],
+                ),
                 body: SafeArea(
                   child: MatchingExercise(
                     words: dayWords,
@@ -248,7 +308,7 @@ class _PlayScreenState extends ConsumerState<PlayScreen> {
                       onTap: () {
                         setState(() {
                           _selectedSource = WordSource.sistem;
-                          _localSelectedDay = null;
+                          _selectedPeriod = null;
                           _showAllDayWords = false;
                         });
                       },
@@ -266,7 +326,7 @@ class _PlayScreenState extends ConsumerState<PlayScreen> {
                             .selectDay(null);
                         setState(() {
                           _selectedSource = WordSource.kendi;
-                          _localSelectedDay = _allOwnWordsKey;
+                          _selectedPeriod = _PlayDatePeriod.all;
                           _showAllDayWords = false;
                         });
                       },
@@ -277,38 +337,86 @@ class _PlayScreenState extends ConsumerState<PlayScreen> {
             ),
             const SizedBox(height: 12),
 
-            // Tarih filtresi
-            if (isSystemSelected || dayOptions.length > 1) ...[
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    for (final d in dayOptions) ...[
-                      _DayPill(
-                        label: d == _allOwnWordsKey
-                            ? l10n.levelFilterAll
-                            : formatTurkishDayLabel(d, l10n),
-                        selected: d == activeDayKey,
-                        onTap: () {
-                          if (isSystemSelected) {
-                            ref
-                                .read(selectedPlayDayProvider.notifier)
-                                .selectDay(d);
-                          }
-                          setState(() {
-                            _localSelectedDay = d;
-                            _showAllDayWords = false;
-                          });
-                        },
-                      ),
-                      const SizedBox(width: 8),
-                    ],
-                  ],
+            // Birleşik 4'lü tarih filtresi (Bugün | Dün | Son 7 gün | Tümü)
+            Container(
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                color: AppColors.card,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: AppColors.divider.withValues(alpha: 0.65),
                 ),
               ),
-              const SizedBox(height: 14),
-            ] else
-              const SizedBox(height: 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _PeriodFilterSegment(
+                      key: const Key('play_filter_today'),
+                      label: l10n.homeLearnedFilterToday,
+                      selected: activePeriod == _PlayDatePeriod.today,
+                      onTap: () {
+                        ref
+                            .read(selectedPlayDayProvider.notifier)
+                            .selectDay(null);
+                        setState(() {
+                          _selectedPeriod = _PlayDatePeriod.today;
+                          _showAllDayWords = false;
+                        });
+                      },
+                    ),
+                  ),
+                  Expanded(
+                    child: _PeriodFilterSegment(
+                      key: const Key('play_filter_yesterday'),
+                      label: l10n.homeLearnedFilterYesterday,
+                      selected: activePeriod == _PlayDatePeriod.yesterday,
+                      onTap: () {
+                        ref
+                            .read(selectedPlayDayProvider.notifier)
+                            .selectDay(null);
+                        setState(() {
+                          _selectedPeriod = _PlayDatePeriod.yesterday;
+                          _showAllDayWords = false;
+                        });
+                      },
+                    ),
+                  ),
+                  Expanded(
+                    child: _PeriodFilterSegment(
+                      key: const Key('play_filter_last7'),
+                      label: l10n.dateFilterLast7Days,
+                      selected: activePeriod == _PlayDatePeriod.last7Days,
+                      onTap: () {
+                        ref
+                            .read(selectedPlayDayProvider.notifier)
+                            .selectDay(null);
+                        setState(() {
+                          _selectedPeriod = _PlayDatePeriod.last7Days;
+                          _showAllDayWords = false;
+                        });
+                      },
+                    ),
+                  ),
+                  Expanded(
+                    child: _PeriodFilterSegment(
+                      key: const Key('play_filter_all'),
+                      label: l10n.homeLearnedFilterAll,
+                      selected: activePeriod == _PlayDatePeriod.all,
+                      onTap: () {
+                        ref
+                            .read(selectedPlayDayProvider.notifier)
+                            .selectDay(null);
+                        setState(() {
+                          _selectedPeriod = _PlayDatePeriod.all;
+                          _showAllDayWords = false;
+                        });
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
 
             // Minimal kelime alanı
             Card(
@@ -392,12 +500,7 @@ class _PlayScreenState extends ConsumerState<PlayScreen> {
                 ),
               ),
             ),
-            const SizedBox(height: 20),
-            Text(
-              l10n.playGamesHeader,
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 16),
 
             // Cafcaflı, renkli gradyan oyun kartları
             _VibrantGameCard(
@@ -489,15 +592,6 @@ class _PlayScreenState extends ConsumerState<PlayScreen> {
                   : l10n.actionStart,
               onTap: canPlaySingleWordGames ? openExamples : null,
             ),
-            const SizedBox(height: 16),
-            Text(
-              speechReady ? l10n.playFooterReady : l10n.playFooterNoSpeech,
-              style: TextStyle(
-                color: AppColors.textSecondary,
-                fontSize: 13,
-                height: 1.4,
-              ),
-            ),
           ],
         );
       },
@@ -571,8 +665,9 @@ class _TwoSegmentTab extends StatelessWidget {
   }
 }
 
-class _DayPill extends StatelessWidget {
-  const _DayPill({
+class _PeriodFilterSegment extends StatelessWidget {
+  const _PeriodFilterSegment({
+    super.key,
     required this.label,
     required this.selected,
     required this.onTap,
@@ -587,21 +682,23 @@ class _DayPill extends StatelessWidget {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 8),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOutCubic,
+        padding: const EdgeInsets.symmetric(vertical: 8),
         decoration: BoxDecoration(
-          color: selected ? AppColors.accent : AppColors.card,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: selected ? AppColors.accent : AppColors.divider,
-          ),
+          color: selected ? AppColors.accent : Colors.transparent,
+          borderRadius: BorderRadius.circular(10),
         ),
+        alignment: Alignment.center,
         child: Text(
           label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: TextStyle(
             color: selected ? AppColors.onAccent : AppColors.textSecondary,
             fontWeight: FontWeight.w700,
-            fontSize: 13,
+            fontSize: 12.5,
           ),
         ),
       ),
@@ -810,6 +907,7 @@ class _SpeakPlaySessionPageState extends State<_SpeakPlaySessionPage> {
         title: Text(
           '${l10n.playSpeakTitle} · ${_index + 1} / ${widget.words.length}',
         ),
+        actions: const [ExerciseSettingsIconButton()],
       ),
       body: SafeArea(
         child: Column(
@@ -868,6 +966,7 @@ class _ExamplesPlayPageState extends State<_ExamplesPlayPage> {
         title: Text(
           '${l10n.sessionExamplesTitle} · ${_index + 1} / ${widget.words.length}',
         ),
+        actions: const [ExerciseSettingsIconButton()],
       ),
       body: SafeArea(
         child: Column(

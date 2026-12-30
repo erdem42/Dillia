@@ -6,8 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/analytics/analytics_service.dart';
-
-import '../../core/config/app_config_provider.dart';
 import '../../core/database/content_database.dart';
 import '../../core/database/database_providers.dart';
 import '../../core/database/user_database.dart';
@@ -20,15 +18,17 @@ import '../../core/repositories/review_repository.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/photo_slide_switcher.dart';
 import '../../l10n/app_localizations.dart';
+import '../exercises/exercise_settings_sheet.dart';
 import '../exercises/fill_in_blank_screen.dart';
 import '../exercises/letter_scramble_screen.dart';
-import '../exercises/matching_screen.dart';
 import '../exercises/multiple_choice_screen.dart';
 import '../exercises/sentence_build_screen.dart';
 import '../exercises/speak_screen.dart';
 import '../exercises/speech_service.dart';
 import '../exercises/typing_screen.dart';
 import '../first_learning/session_summary_screen.dart';
+import '../lists/difficult_words_screen.dart';
+import '../lists/word_note_sheet.dart';
 
 /// Tekrar oturumu ekranı (spec bölüm 3, 4, 5, 17, 19, P11).
 ///
@@ -44,10 +44,14 @@ class ReviewSessionScreen extends ConsumerStatefulWidget {
     super.key,
     required this.initialState,
     required this.allWords,
+    this.wordSourcesByWordId,
   });
 
   final ReviewSessionState initialState;
   final List<ContentWord> allWords;
+
+  /// Zorlanılan kelimeler gibi karma oturumlarda kelime bazlı gerçek kaynak.
+  final Map<String, WordSource>? wordSourcesByWordId;
 
   @override
   ConsumerState<ReviewSessionScreen> createState() =>
@@ -60,7 +64,6 @@ class _ReviewSessionScreenState extends ConsumerState<ReviewSessionScreen> {
   final Random _rng = Random();
 
   int _stepNonce = 0;
-  bool _showingMidMatching = false;
   SpeechStatus _speechStatus = SpeechStatus.unavailable;
 
   /// Aktif adım için seçilmiş egzersiz ve şıklar (yeniden çizimde değişmez).
@@ -148,11 +151,13 @@ class _ReviewSessionScreenState extends ConsumerState<ReviewSessionScreen> {
         dogruSayaciBefore = existing?.dogruSayaci ?? 0;
         stageBefore = WordStage.fromDogruSayaci(dogruSayaciBefore);
 
+        final effectiveSource =
+            widget.wordSourcesByWordId?[wordId] ?? _session.kaynak;
         final nextState = await ref
             .read(reviewSessionRepositoryProvider)
             .submitScoredAnswer(
               kelimeId: wordId,
-              kaynak: _session.kaynak,
+              kaynak: effectiveSource,
               cihazId: ref.read(deviceIdProvider),
               egzersiz: exerciseName,
               sonuc: result,
@@ -212,15 +217,11 @@ class _ReviewSessionScreenState extends ConsumerState<ReviewSessionScreen> {
       wasCorrect: result == AnswerResult.dogru,
       stageBeforeAnswer: stageBefore,
     );
-    final config = ref.read(appConfigProvider);
-    final showMatchNow =
-        _pendingBonuses.isEmpty && nextSession.shouldShowMidMatching(config);
 
     if (mounted) {
       setState(() {
         _saveErrorMessage = null;
-        _session = showMatchNow ? nextSession.markMatchingShown() : nextSession;
-        _showingMidMatching = showMatchNow;
+        _session = nextSession;
         _stepNonce++;
       });
     }
@@ -232,14 +233,7 @@ class _ReviewSessionScreenState extends ConsumerState<ReviewSessionScreen> {
     if (_pendingBonuses.isNotEmpty) {
       _pendingBonuses.removeAt(0);
     }
-    final config = ref.read(appConfigProvider);
-    final showMatchAfterBonus =
-        _pendingBonuses.isEmpty && _session.shouldShowMidMatching(config);
     setState(() {
-      if (showMatchAfterBonus) {
-        _session = _session.markMatchingShown();
-        _showingMidMatching = true;
-      }
       _stepNonce++;
     });
     _persistSession();
@@ -249,9 +243,7 @@ class _ReviewSessionScreenState extends ConsumerState<ReviewSessionScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
 
-    if (_session.isCompleted &&
-        !_showingMidMatching &&
-        _pendingBonuses.isEmpty) {
+    if (_session.isCompleted && _pendingBonuses.isEmpty) {
       return SessionSummaryScreen(
         totalWorked: _session.completedWordIds.length,
         newCount: _newCount,
@@ -262,6 +254,8 @@ class _ReviewSessionScreenState extends ConsumerState<ReviewSessionScreen> {
     }
 
     final progressAsync = ref.watch(allWordProgressMapProvider);
+    final difficultIds = ref.watch(effectiveDifficultWordIdsProvider);
+    final wordNotes = ref.watch(effectiveWordNotesMapProvider);
     final soundEnabled =
         ref.watch(soundEnabledProvider).asData?.value ?? true;
 
@@ -286,9 +280,6 @@ class _ReviewSessionScreenState extends ConsumerState<ReviewSessionScreen> {
         return _pendingBonuses.first.bonus == ExerciseType.cumleTelaffuz
             ? l10n.exerciseSentenceSpeakTitle
             : l10n.reviewRoundNamed(roundNumber, l10n.exerciseSentenceBuildTitle);
-      }
-      if (_showingMidMatching) {
-        return l10n.exerciseMatchingTitle;
       }
       final t = _lockedNonce == _stepNonce ? _lockedType : null;
       final name = switch (t) {
@@ -322,8 +313,54 @@ class _ReviewSessionScreenState extends ConsumerState<ReviewSessionScreen> {
         ),
         centerTitle: true,
         actions: [
+          if (word != null) ...[
+            IconButton(
+              key: const Key('review_session_note_button'),
+              tooltip: l10n.addOrEditNoteTooltip,
+              visualDensity: VisualDensity.compact,
+              onPressed: () => showWordNoteSheet(
+                context,
+                ref,
+                wordId: word.id,
+                wordEn: word.en,
+                wordTr: word.tr,
+              ),
+              icon: Icon(
+                (wordNotes[word.id]?.trim().isNotEmpty ?? false)
+                    ? Icons.sticky_note_2_rounded
+                    : Icons.note_add_outlined,
+                size: 20,
+                color: (wordNotes[word.id]?.trim().isNotEmpty ?? false)
+                    ? AppColors.accentLight
+                    : AppColors.textSecondary,
+              ),
+            ),
+            IconButton(
+              key: const Key('review_session_difficult_button'),
+              tooltip: difficultIds.contains(word.id)
+                  ? l10n.unmarkDifficultTooltip
+                  : l10n.markDifficultTooltip,
+              visualDensity: VisualDensity.compact,
+              onPressed: () => toggleDifficultWordAction(
+                context,
+                ref,
+                wordId: word.id,
+                wordEn: word.en,
+              ),
+              icon: Icon(
+                difficultIds.contains(word.id)
+                    ? Icons.bookmark_rounded
+                    : Icons.bookmark_border_rounded,
+                size: 21,
+                color: difficultIds.contains(word.id)
+                    ? AppColors.reviewAccent
+                    : AppColors.textSecondary,
+              ),
+            ),
+          ],
+          const ExerciseSettingsIconButton(),
           Padding(
-            padding: const EdgeInsets.only(right: 16),
+            padding: const EdgeInsets.only(right: 14),
             child: Center(
               child: Text(
                 '$stepDisplay / ${_session.totalOriginalCount}',
@@ -427,25 +464,6 @@ class _ReviewSessionScreenState extends ConsumerState<ReviewSessionScreen> {
       return SentenceBuildExercise(
         target: currentBonus.word,
         onCompleted: (_) => _completeBonusStep(),
-      );
-    }
-
-    if (_showingMidMatching) {
-      final maxPairs = ref.read(appConfigProvider).eslestirmeMaxCift;
-      final matchWords = _session.completedWordIds
-          .map((id) => _wordMap[id])
-          .whereType<ContentWord>()
-          .take(maxPairs)
-          .toList();
-      final allHaveAudio = _session.kaynak == WordSource.sistem ||
-          matchWords.every((w) => w.sesKelime.isNotEmpty);
-      return MatchingExercise(
-        words: matchWords,
-        audioEnabled: soundEnabled && allHaveAudio,
-        onCompleted: () => setState(() {
-          _showingMidMatching = false;
-          _stepNonce++;
-        }),
       );
     }
 

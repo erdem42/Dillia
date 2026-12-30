@@ -130,6 +130,15 @@ class GoogleAuthService {
     }
   }
 
+  /// Giriş ekranı açıldığında Google Credential Manager / Play Services'ı arka
+  /// planda ısıtarak butona basıldığı an hesap seçicinin gecikmesiz açılmasını sağlar.
+  Future<void> warmUp() async {
+    if (!isFirebaseConfigured) return;
+    try {
+      await _ensureGoogleInitialized();
+    } catch (_) {}
+  }
+
   Future<AuthCredential> _obtainGoogleCredential() async {
     if (!isFirebaseConfigured) {
       throw const AppFailure(AppErrorKind.signInFailed);
@@ -359,26 +368,35 @@ class GoogleAuthService {
     }
   }
 
-  static const Duration _signOutTimeout = Duration(seconds: 4);
+  static const Duration _signOutTimeout = Duration(milliseconds: 2500);
 
   Future<void> signOut({bool disconnect = false}) async {
-    try {
-      await _ensureGoogleInitialized().timeout(_signOutTimeout);
-      if (disconnect) {
-        try {
-          await GoogleSignIn.instance.disconnect().timeout(_signOutTimeout);
-        } catch (_) {
+    Future<void> signOutGoogle() async {
+      try {
+        await _ensureGoogleInitialized().timeout(_signOutTimeout);
+        if (disconnect) {
+          try {
+            await GoogleSignIn.instance.disconnect().timeout(_signOutTimeout);
+          } catch (_) {
+            await GoogleSignIn.instance.signOut().timeout(_signOutTimeout);
+          }
+        } else {
           await GoogleSignIn.instance.signOut().timeout(_signOutTimeout);
         }
-      } else {
-        await GoogleSignIn.instance.signOut().timeout(_signOutTimeout);
-      }
-    } catch (_) {}
-    if (isFirebaseConfigured) {
+      } catch (_) {}
+    }
+
+    Future<void> signOutFirebase() async {
+      if (!isFirebaseConfigured) return;
       try {
         await FirebaseAuth.instance.signOut().timeout(_signOutTimeout);
       } catch (_) {}
     }
+
+    await Future.wait<void>([
+      signOutGoogle(),
+      signOutFirebase(),
+    ]);
   }
 }
 

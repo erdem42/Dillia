@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
@@ -9,6 +11,7 @@ import '../learning/fsrs_engine.dart';
 import '../learning/word_state.dart';
 import '../quota/local_day.dart';
 import 'review_repository.dart';
+import 'settings_repository.dart';
 
 /// İlk öğrenme oturumunun yarıda bırakılıp devam ettirilmesi ve tamamlanınca
 /// tek transaction'da kalıcı kaydı (spec bölüm 3, 5, 17, P10).
@@ -168,6 +171,38 @@ class FirstLearningRepository {
       await (_db.delete(_db.appSettings)
             ..where((t) => t.anahtar.equals(activeSessionKey)))
           .go();
+
+      // Daha önce silinmiş bir sistem kelimesi yeniden öğrenildiyse silinme kaydını temizle.
+      if (kaynak == WordSource.sistem) {
+        final delRow = await (_db.select(_db.appSettings)
+              ..where(
+                (t) => t.anahtar.equals(
+                  SettingsRepository.keyDeletedLearnedSystemWords,
+                ),
+              ))
+            .getSingleOrNull();
+        if (delRow != null && delRow.deger.isNotEmpty) {
+          try {
+            final decoded = jsonDecode(delRow.deger);
+            if (decoded is Map) {
+              var changed = false;
+              for (final wid in groupWordIds) {
+                if (decoded.remove(wid) != null) changed = true;
+              }
+              if (changed) {
+                await _db.into(_db.appSettings).insertOnConflictUpdate(
+                      AppSettingsCompanion.insert(
+                        anahtar:
+                            SettingsRepository.keyDeletedLearnedSystemWords,
+                        deger: jsonEncode(decoded),
+                        guncellemeZamani: nowMs,
+                      ),
+                    );
+              }
+            }
+          } catch (_) {}
+        }
+      }
 
       onBeforeCommit?.call();
     });

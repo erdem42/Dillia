@@ -1509,4 +1509,223 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get profileRerunOnboardingTitle => 'Başlangıç tercihleri (Onboarding)';
+
+  @override
+  String get fieldNoteOptional => 'Not (isteğe bağlı)';
+
+  @override
+  String get fieldNoteHint => 'İpucu, eş anlamlı veya hatırlatıcı not...';
+
+  @override
+  String get wordNoteSectionTitle => 'Not';
+
+  @override
+  String validationNoteTooLong(int max) {
+    return 'Not en fazla $max karakter olabilir.';
+  }
+
+  @override
+  String validationDuplicateWord(String word, String listName) {
+    return '\"$word\" kelimesi zaten ekli ($listName).';
+  }
+
+  @override
+  String validationDuplicateWordSimple(String word) {
+    return '\"$word\" kelimesi zaten ekli.';
+  }
+
+  @override
+  String get addWordDbSuggestionsHeader => 'Veritabanı önerileri';
+
+  @override
+  String get addWordSuggestionAppliedNotice => 'Veritabanından dolduruldu';
+
+  @override
+  String wordAddedRichTitle(String word) {
+    return '\"$word\" eklendi';
+  }
+
+  @override
+  String wordAddedRichSubtitle(String meaning, String listName) {
+    return '$meaning · $listName';
+  }
+
+  @override
+  String get wordAddedViewListAction => 'Listeyi gör';
+
+  @override
+  String get markDifficultTooltip => 'Zorlanılanlara ekle';
+
+  @override
+  String get unmarkDifficultTooltip => 'Zorlanılanlardan çıkar';
+
+  @override
+  String markedDifficultNotice(String word) {
+    return '\"$word\" zorlanılanlara eklendi.';
+  }
+
+  @override
+  String unmarkedDifficultNotice(String word) {
+    return '\"$word\" zorlanılanlardan çıkarıldı.';
+  }
+
+  @override
+  String get difficultWordsTitle => 'Zorlanılan kelimeler';
+
+  @override
+  String difficultWordsSubtitle(int count) {
+    return '$count kelime işaretli · tekrar çalış';
+  }
+
+  @override
+  String get difficultWordsEmptyTitle => 'Henüz zorlanılan kelime yok';
+
+  @override
+  String get difficultWordsEmptyBody =>
+      'Egzersizlerde veya kelime listelerinde zorlandığın kelimeleri yer imi ikonuyla işaretleyip buradan istediğin zaman tekrar çalışabilirsin.';
+
+  @override
+  String studyDifficultWordsButton(int count) {
+    return 'Zorlanılanları çalış ($count)';
+  }
+
+  @override
+  String get difficultFilterLabel => 'Zorlanılan';
+
+  @override
+  String get deleteLearnedSystemWordConfirmTitle =>
+      'Kelimeyi silmek istiyor musun?';
+
+  @override
+  String deleteLearnedSystemWordConfirmBody(String word) {
+    return '\"$word\" öğrenilen kelimelerinden ve tekrar takviminden kaldırılacak.';
+  }
+
+  @override
+  String wordDeletedNotice(String word) {
+    return '\"$word\" silindi.';
+  }
+
+  @override
+  String get reviewFoldersTitle => 'Biriken tekrarlar';
+
+  @override
+  String get reviewFoldersButton => 'Klasörler';
+
+  @override
+  String reviewFoldersHeroSubtitle(int total) {
+    return '$total tekrar birikti · klasör seçip çalış';
+  }
+
+  @override
+  String get reviewFoldersTabBatches => 'Paketler';
+
+  @override
+  String get reviewFoldersTabTopics => 'Konular';
+
+  @override
+  String get reviewFoldersTabStage => 'Durum';
+
+  @override
+  String get reviewFoldersTabCustom => 'Özel';
+
+  @override
+  String reviewFolderBatchName(int index) {
+    return '$index. Tekrar Klasörü';
+  }
+
+  @override
+  String get reviewFolderOverdueTitle => 'Gecikmiş tekrarlar';
+
+  @override
+  String get reviewFolderTodayDueTitle => 'Bugün gelen tekrarlar';
+
+  @override
+  String get reviewFolderDifficultDueTitle => 'Zorlanılan tekrarlar';
+
+  @override
+  String get reviewFolderGeneralTopic => 'Genel';
+
+  @override
+  String reviewFolderStartFirstButton(int count) {
+    return 'İlk klasörden başla ($count)';
+  }
+
+  @override
+  String get reviewFolderCreateCustomButton => '+ Özel klasör oluştur';
+
+  @override
+  String get reviewFolderCustomNameHint => 'Klasör adı (ör. Sınav Öncesi)';
+
+  @override
+  String get reviewFolderSelectWordsLabel => 'Klasöre eklenecek tekrarları seç';
+
+  @override
+  String get reviewFolderCustomEmpty =>
+      'Biriken kelimeleri kendi özel klasörlerine ayırıp istediğin sırayla çalışabilirsin.';
+
+  @override
+  String get reviewFolderStudyAction => 'Çalış';
+
+  @override
+  String get exerciseSettingsTitle => 'Egzersiz ayarları';
+
+  @override
+  String get exerciseSettingsTooltip => 'Ayarlar';
+
+  @override
+  String get exerciseOpenFullSettings => 'Tüm ayarları aç';
+
+  @override
+  String get feedbackCategorySuggestion => 'Öneri';
+
+  @override
+  String get feedbackCategoryBug => 'Hata bildirimi';
+
+  @override
+  String get feedbackCategoryContent => 'İçerik / Kelime';
+
+  @override
+  String get feedbackSendViaEmailButton => 'E-posta ile gönder';
+
+  @override
+  String get feedbackEmptyWarning => 'Lütfen göndermeden önce mesajını yaz.';
+
+  @override
+  String get feedbackEmailFallbackNotice =>
+      'Önerin kaydedildi ve e-posta uygulaması açıldı.';
+
+  @override
+  String get addOrEditNoteTooltip => 'Not ekle / düzenle';
+
+  @override
+  String wordNoteSheetTitle(String word) {
+    return '\"$word\" için not';
+  }
+
+  @override
+  String get wordNoteSavedNotice => 'Not kaydedildi.';
+
+  @override
+  String get wordNoteRemovedNotice => 'Not kaldırıldı.';
+
+  @override
+  String get addWordAlreadyAddedBadge => 'Zaten ekli';
+
+  @override
+  String get datePickerSheetTitle => 'Tarih seç';
+
+  @override
+  String get datePickerSelectButton => 'Tarih';
+
+  @override
+  String datePickerWordCount(int count) {
+    return '$count kelime';
+  }
+
+  @override
+  String get digitalTimeDoneAction => 'Tamam';
+
+  @override
+  String get dateFilterLast7Days => 'Son 7 gün';
 }

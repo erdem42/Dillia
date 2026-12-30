@@ -36,6 +36,7 @@ class UserWords extends Table {
   TextColumn get tr => text()();
   TextColumn get ornekEn => text().named('ornek_en').nullable()();
   TextColumn get ornekTr => text().named('ornek_tr').nullable()();
+  TextColumn get notMetni => text().named('not_metni').nullable()();
   TextColumn get gorselYolu => text().named('gorsel_yolu').nullable()();
   TextColumn get sesYolu => text().named('ses_yolu').nullable()();
   TextColumn get sesTuru => text().named('ses_turu').nullable()();
@@ -153,7 +154,7 @@ class UserDatabase extends _$UserDatabase {
   UserDatabase(super.executor);
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -184,6 +185,18 @@ class UserDatabase extends _$UserDatabase {
               }
             }
             await _ensureTriggersAndIndexes();
+          }
+          if (from < 3) {
+            final cols = await customSelect(
+              'PRAGMA table_info(user_words)',
+            ).get();
+            final colNames =
+                cols.map((r) => r.read<String>('name')).toSet();
+            if (colNames.isNotEmpty && !colNames.contains('not_metni')) {
+              await customStatement(
+                'ALTER TABLE user_words ADD COLUMN not_metni TEXT;',
+              );
+            }
           }
         },
       );

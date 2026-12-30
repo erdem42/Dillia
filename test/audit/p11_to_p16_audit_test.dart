@@ -402,7 +402,7 @@ void main() {
 
   group('P12 - Kendi kelimeleri liste calisma ve yerel medya hatalari', () {
     testWidgets(
-        '4 kelimelik listede Calis kapali, 5 kelimelik listede Calis ilk ogrenmeyi acar',
+        '1 kelimelik listede Calis kapali, 2 kelimelik listede Calis ilk ogrenmeyi acar',
         (tester) async {
       final contentDb =
           ContentDatabase.readOnlyFile(File('assets/content/content.db'));
@@ -414,9 +414,7 @@ void main() {
 
       final repo = UserWordsRepository(userDb, config);
       final list = await repo.createList('Seyahat');
-      for (var i = 1; i <= 4; i++) {
-        await repo.addWord(listeId: list.id, en: 'word$i', tr: 'anlam$i');
-      }
+      await repo.addWord(listeId: list.id, en: 'word1', tr: 'anlam1');
       var summaries = await repo.getListSummaries();
 
       final container = ProviderContainer.test(
@@ -435,17 +433,17 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final btn4 = tester.widget<FilledButton>(
+      final btn1 = tester.widget<FilledButton>(
         find.byKey(const Key('list_detail_study_button')),
       );
-      expect(btn4.onPressed, isNull);
+      expect(btn1.onPressed, isNull);
       expect(
-        find.text('4 / 5 · çalışmak için 1 kelime daha ekle'),
+        find.text('1 / 2 · çalışmak için 1 kelime daha ekle'),
         findsOneWidget,
       );
 
-      // 5. kelimeyi ekle -> Calis acilir ve ilk ogrenme oturumunu baslatir.
-      await repo.addWord(listeId: list.id, en: 'word5', tr: 'anlam5');
+      // 2. kelimeyi ekle -> Calis acilir ve ilk ogrenme oturumunu baslatir.
+      await repo.addWord(listeId: list.id, en: 'word2', tr: 'anlam2');
       container.invalidate(userListSummariesProvider);
       container.invalidate(listWordsProvider(list.id));
       summaries = await repo.getListSummaries();
@@ -455,10 +453,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final btn5 = tester.widget<FilledButton>(
+      final btn2 = tester.widget<FilledButton>(
         find.byKey(const Key('list_detail_study_button')),
       );
-      expect(btn5.onPressed, isNotNull);
+      expect(btn2.onPressed, isNotNull);
 
       await tester.tap(find.byKey(const Key('list_detail_study_button')));
       await tester.pumpAndSettle();
@@ -712,7 +710,10 @@ void main() {
         find.byKey(const Key('digital_time_picker_sheet')),
         findsOneWidget,
       );
-      await tester.tap(find.byKey(const Key('digital_hour_minus')));
+      await tester.drag(
+        find.byKey(const Key('digital_hour_wheel')),
+        const Offset(0, 42),
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('digital_time_save_button')));
       await tester.pumpAndSettle();
@@ -736,23 +737,26 @@ void main() {
       );
       expect(find.byKey(const Key('profile_language_tile')), findsOneWidget);
 
-      // 5 tema (Koyu, Gece, Bordo, Krem, Acik) eksiksiz calisir.
-      await tester.ensureVisible(find.byKey(const Key('theme_chip_bordo')));
+      // 5 tema (Sistem, Koyu, Gece, Bej, Acik) eksiksiz calisir; Bordo ve Krem kaldirildi.
+      expect(find.byKey(const Key('theme_chip_bordo')), findsNothing);
+      expect(find.byKey(const Key('theme_chip_krem')), findsNothing);
+
+      await tester.ensureVisible(find.byKey(const Key('theme_chip_gece')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('theme_chip_bordo')));
+      await tester.tap(find.byKey(const Key('theme_chip_gece')));
       await tester.pumpAndSettle();
       expect(
         await container.read(settingsRepositoryProvider).getThemePreset(),
-        AppThemePreset.bordo,
+        AppThemePreset.gece,
       );
 
-      await tester.ensureVisible(find.byKey(const Key('theme_chip_krem')));
+      await tester.ensureVisible(find.byKey(const Key('theme_chip_bej')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('theme_chip_krem')));
+      await tester.tap(find.byKey(const Key('theme_chip_bej')));
       await tester.pumpAndSettle();
       expect(
         await container.read(settingsRepositoryProvider).getThemePreset(),
-        AppThemePreset.krem,
+        AppThemePreset.bej,
       );
 
       // Ilerlemeyi sil ve Hesabi sil secenekleri mevcuttur.

@@ -20,7 +20,7 @@
   "premiumGrupMin": 5,
   "premiumGrupMax": 9,
   "eslestirmeMaxCift": 5,
-  "setCalismaMinKelime": 5,
+  "setCalismaMinKelime": 2,
 
   "soruGecisMs": 250,
   "cevapSonrasiBeklemeMs": 600,

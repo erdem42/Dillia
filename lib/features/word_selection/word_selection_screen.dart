@@ -180,9 +180,23 @@ class _WordSelectionScreenState extends ConsumerState<WordSelectionScreen> {
     if (mounted) Navigator.of(context).pop();
   }
 
+  void _advanceToNextWordIfPossible(int index, int totalVisible) {
+    if (!mounted || !_pageController.hasClients) return;
+    final nextIndex = index + 1;
+    if (nextIndex < totalVisible) {
+      _pageController.animateToPage(
+        nextIndex,
+        duration: const Duration(milliseconds: 640),
+        curve: Curves.easeInOutCubic,
+      );
+    }
+  }
+
   Future<void> _handleLearnTap({
     required ContentWord word,
     required int maxWords,
+    required int index,
+    required int totalVisible,
   }) async {
     final currentChoice = ref.read(wordSelectionProvider).choiceFor(word.id);
     final entitlements = ref.read(entitlementsProvider);
@@ -217,13 +231,24 @@ class _WordSelectionScreenState extends ConsumerState<WordSelectionScreen> {
     if (!ok || !mounted) return;
 
     await ref.read(settingsRepositoryProvider).removeKnownSystemWordId(word.id);
+    final after = ref.read(wordSelectionProvider).choiceFor(word.id);
+    if (after == WordChoice.learn) {
+      _advanceToNextWordIfPossible(index, totalVisible);
+    }
   }
 
-  Future<void> _handleKnowTap(ContentWord word) async {
+  Future<void> _handleKnowTap(
+    ContentWord word, {
+    required int index,
+    required int totalVisible,
+  }) async {
     ref.read(wordSelectionProvider.notifier).toggleKnown(word.id);
     final after = ref.read(wordSelectionProvider).choiceFor(word.id);
     if (after == WordChoice.known) {
       await ref.read(settingsRepositoryProvider).addKnownSystemWordId(word.id);
+      if (mounted) {
+        _advanceToNextWordIfPossible(index, totalVisible);
+      }
     } else {
       await ref
           .read(settingsRepositoryProvider)
@@ -341,7 +366,7 @@ class _WordSelectionScreenState extends ConsumerState<WordSelectionScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Üst çubuk: Kapat, Geri ve Başla / Bitti
+            // Üst çubuk: Kapat ve Başla / Bitti
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 10, 16, 4),
               child: Row(
@@ -350,33 +375,6 @@ class _WordSelectionScreenState extends ConsumerState<WordSelectionScreen> {
                     key: const Key('word_selection_close_button'),
                     onPressed: () => Navigator.of(context).pop(),
                     icon: Icon(Icons.close, color: AppColors.textPrimary),
-                  ),
-                  TextButton.icon(
-                    key: const Key('word_selection_undo_button'),
-                    onPressed: selection.canUndo
-                        ? () async {
-                            final lastBefore = selection;
-                            ref.read(wordSelectionProvider.notifier).undoLast();
-                            final after = ref.read(wordSelectionProvider);
-                            for (final entry in lastBefore.choices.entries) {
-                              if (entry.value == WordChoice.known &&
-                                  after.choiceFor(entry.key) == null) {
-                                await ref
-                                    .read(settingsRepositoryProvider)
-                                    .removeKnownSystemWordId(entry.key);
-                              }
-                            }
-                          }
-                        : null,
-                    icon: const Icon(Icons.undo, size: 19),
-                    label: Text(l10n.wordSelectionUndo),
-                    style: TextButton.styleFrom(
-                      foregroundColor: AppColors.textPrimary,
-                      overlayColor: Colors.transparent,
-                      splashFactory: NoSplash.splashFactory,
-                      disabledForegroundColor:
-                          AppColors.textSecondary.withValues(alpha: 0.35),
-                    ),
                   ),
                   const Spacer(),
                   if (selectedCount > 0)
@@ -633,7 +631,7 @@ class _WordSelectionScreenState extends ConsumerState<WordSelectionScreen> {
                           controller: _pageController,
                           scrollDirection: Axis.vertical,
                           physics: const BouncingScrollPhysics(
-                            parent: PageScrollPhysics(),
+                            parent: _GentleWordSelectionPagePhysics(),
                           ),
                           itemCount: visibleWords.length,
                           onPageChanged: (index) {
@@ -655,11 +653,11 @@ class _WordSelectionScreenState extends ConsumerState<WordSelectionScreen> {
 
                             return AnimatedScale(
                               scale: isCurrent ? 1.0 : 0.92,
-                              duration: const Duration(milliseconds: 220),
-                              curve: Curves.easeOutCubic,
+                              duration: const Duration(milliseconds: 380),
+                              curve: Curves.easeInOutCubic,
                               child: AnimatedOpacity(
                                 opacity: isCurrent ? 1.0 : 0.52,
-                                duration: const Duration(milliseconds: 220),
+                                duration: const Duration(milliseconds: 380),
                                 child: Padding(
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 22,
@@ -674,10 +672,16 @@ class _WordSelectionScreenState extends ConsumerState<WordSelectionScreen> {
                                             missingOffline,
                                     showMissingOfflineNote:
                                         missingOffline && !packageReady,
-                                    onKnow: () => _handleKnowTap(word),
+                                    onKnow: () => _handleKnowTap(
+                                      word,
+                                      index: index,
+                                      totalVisible: visibleWords.length,
+                                    ),
                                     onLearn: () => _handleLearnTap(
                                       word: word,
                                       maxWords: maxWords,
+                                      index: index,
+                                      totalVisible: visibleWords.length,
                                     ),
                                   ),
                                 ),
@@ -905,4 +909,20 @@ class _CardChoiceButton extends StatelessWidget {
       ),
     );
   }
+}
+
+class _GentleWordSelectionPagePhysics extends PageScrollPhysics {
+  const _GentleWordSelectionPagePhysics({super.parent});
+
+  @override
+  _GentleWordSelectionPagePhysics applyTo(ScrollPhysics? ancestor) {
+    return _GentleWordSelectionPagePhysics(parent: buildParent(ancestor));
+  }
+
+  @override
+  SpringDescription get spring => SpringDescription.withDampingRatio(
+        mass: 1.55,
+        stiffness: 68.0,
+        ratio: 1.0,
+      );
 }

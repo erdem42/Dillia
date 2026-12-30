@@ -90,12 +90,18 @@ class _SentenceBuildExerciseState extends ConsumerState<SentenceBuildExercise> {
     return LayoutBuilder(
       key: const Key('exercise_sentence_build'),
       builder: (context, constraints) {
+        final maxH = constraints.maxHeight;
+        final maxW = constraints.maxWidth;
+        final hPad = (maxW * 0.055).clamp(18.0, 44.0);
+        final chipVPad = (maxH * 0.023).clamp(15.0, 21.0);
+        final chipHPad = (maxW * 0.052).clamp(20.0, 28.0);
+        final chipFont = (maxH * 0.027).clamp(18.5, 22.5);
+
         return SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+          padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 20),
           child: ConstrainedBox(
             constraints: BoxConstraints(
-              minHeight:
-                  (constraints.maxHeight - 32).clamp(0.0, double.infinity),
+              minHeight: (maxH - 32).clamp(0.0, double.infinity),
             ),
             child: IntrinsicHeight(
               child: Column(
@@ -108,17 +114,11 @@ class _SentenceBuildExerciseState extends ConsumerState<SentenceBuildExercise> {
                           fontWeight: FontWeight.w800,
                         ),
                   ),
-                  const SizedBox(height: 6),
-                  Text(
-                    l10n.exerciseSentenceBuildHint,
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: AppColors.textSecondary,
-                        ),
-                  ),
                   const SizedBox(height: 20),
                   Container(
-                    constraints: const BoxConstraints(minHeight: 112),
+                    constraints: BoxConstraints(
+                      minHeight: (maxH * 0.17).clamp(116.0, 168.0),
+                    ),
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
                       color: AppColors.card,
@@ -133,20 +133,20 @@ class _SentenceBuildExerciseState extends ConsumerState<SentenceBuildExercise> {
                       ),
                     ),
                     child: Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
+                      spacing: 10,
+                      runSpacing: 10,
                       children: [
                         for (var i = 0; i < _selectedIndices.length; i++)
                           ActionChip(
                             key: Key('sentence_placed_$i'),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 8,
+                            padding: EdgeInsets.symmetric(
+                              horizontal: (chipHPad * 0.6).clamp(12.0, 18.0),
+                              vertical: (chipVPad * 0.65).clamp(10.0, 14.0),
                             ),
                             label: Text(
                               _bank[_selectedIndices[i]],
-                              style: const TextStyle(
-                                fontSize: 17.5,
+                              style: TextStyle(
+                                fontSize: chipFont,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
@@ -172,13 +172,16 @@ class _SentenceBuildExerciseState extends ConsumerState<SentenceBuildExercise> {
                   const SizedBox(height: 24),
                   Wrap(
                     alignment: WrapAlignment.center,
-                    spacing: 10,
-                    runSpacing: 10,
+                    spacing: 12,
+                    runSpacing: 12,
                     children: [
                       for (var i = 0; i < _bank.length; i++)
                         _WordChip(
                           key: Key('sentence_bank_$i'),
                           word: _bank[i],
+                          vPad: chipVPad,
+                          hPad: chipHPad,
+                          fontSize: chipFont,
                           used: _selectedIndices.contains(i),
                           onTap: () => _pick(i),
                         ),
@@ -206,11 +209,17 @@ class _WordChip extends StatelessWidget {
   const _WordChip({
     super.key,
     required this.word,
+    required this.vPad,
+    required this.hPad,
+    required this.fontSize,
     required this.used,
     required this.onTap,
   });
 
   final String word;
+  final double vPad;
+  final double hPad;
+  final double fontSize;
   final bool used;
   final VoidCallback onTap;
 
@@ -219,14 +228,14 @@ class _WordChip extends StatelessWidget {
     if (used) {
       return DashedRoundedBox(
         borderColor: AppColors.divider.withValues(alpha: 0.55),
-        radius: 16,
+        radius: 18,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 15),
+          padding: EdgeInsets.symmetric(horizontal: hPad, vertical: vPad),
           child: Text(
             word,
-            style: const TextStyle(
+            style: TextStyle(
               color: Colors.transparent,
-              fontSize: 18,
+              fontSize: fontSize,
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -237,19 +246,19 @@ class _WordChip extends StatelessWidget {
     return Material(
       color: AppColors.card,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: AppColors.divider, width: 1.3),
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(color: AppColors.divider, width: 1.4),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 15),
+          padding: EdgeInsets.symmetric(horizontal: hPad, vertical: vPad),
           child: Text(
             word,
             style: TextStyle(
               color: AppColors.textPrimary,
-              fontSize: 18,
+              fontSize: fontSize,
               fontWeight: FontWeight.w700,
             ),
           ),

@@ -1,9 +1,11 @@
 import 'dart:io';
 
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../core/auth/account_session_controller.dart';
 import '../../core/auth/google_auth_service.dart';
@@ -16,6 +18,7 @@ import '../../core/error/error_reporter.dart';
 import '../../core/navigation/navigation_providers.dart';
 import '../../core/notifications/reminder_notification_service.dart';
 import '../../core/platform/system_settings_launcher.dart';
+import '../../core/sync/firestore_cloud_sync_store.dart';
 import '../../core/sync/sync_service.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/digital_time_picker_sheet.dart';
@@ -99,17 +102,84 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   Future<void> _handleSignOut() async {
     if (_accountActionBusy) return;
     final l10n = AppLocalizations.of(context);
-    final confirmed = await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(
-        builder: (ctx) => FullScreenConfirmPage(
-          icon: Icons.logout,
-          iconColor: AppColors.accentLight,
-          title: l10n.profileSignOutConfirmTitle,
-          body: l10n.profileSignOutConfirmBody,
-          primaryKey: const Key('confirm_sign_out_button'),
-          primaryLabel: l10n.profileSignOutAction,
-          primaryColor: AppColors.accent,
-          cancelLabel: l10n.actionCancel,
+    final confirmed = await showModalBottomSheet<bool>(
+      context: context,
+      backgroundColor: AppColors.card,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(22, 14, 22, 22),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 38,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.divider,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 18),
+              Row(
+                children: [
+                  Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(
+                      color: AppColors.accent.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(13),
+                    ),
+                    child: Icon(
+                      Icons.logout_rounded,
+                      color: AppColors.accentLight,
+                      size: 21,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      l10n.profileSignOutConfirmTitle,
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 20),
+              Row(
+                children: [
+                  Expanded(
+                    child: SizedBox(
+                      height: 50,
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.of(ctx).pop(false),
+                        child: Text(l10n.actionCancel),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: SizedBox(
+                      height: 50,
+                      child: FilledButton(
+                        key: const Key('confirm_sign_out_button'),
+                        onPressed: () => Navigator.of(ctx).pop(true),
+                        child: Text(l10n.profileSignOutAction),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -441,64 +511,21 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
   Future<void> _showSuggestionSheet() async {
     final l10n = AppLocalizations.of(context);
-    final ctrl = TextEditingController();
-    final submitted = await showModalBottomSheet<String>(
+    final outcome = await showModalBottomSheet<_FeedbackSubmitResult>(
       context: context,
       isScrollControlled: true,
       backgroundColor: AppColors.card,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
-      builder: (ctx) {
-        final bottomInset = MediaQuery.viewInsetsOf(ctx).bottom;
-        return SafeArea(
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + bottomInset),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  l10n.profileSuggestionTitle,
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  key: const Key('profile_suggestion_input'),
-                  controller: ctrl,
-                  maxLines: 4,
-                  decoration: InputDecoration(
-                    hintText: l10n.profileSuggestionHint,
-                    filled: true,
-                    fillColor: AppColors.background,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      borderSide: BorderSide(color: AppColors.divider),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                FilledButton(
-                  key: const Key('profile_suggestion_send_button'),
-                  onPressed: () => Navigator.of(ctx).pop(ctrl.text.trim()),
-                  child: Text(l10n.actionSend),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
+      builder: (_) => const _ImprovementSuggestionSheet(),
     );
-    ctrl.dispose();
-    if (submitted != null && submitted.isNotEmpty) {
-      await ref
-          .read(settingsRepositoryProvider)
-          .setString('son_iyilestirme_onerisi', submitted);
-      _showSnack(l10n.profileSuggestionSentNotice);
-    }
+    if (!mounted || outcome == null) return;
+    _showSnack(
+      outcome == _FeedbackSubmitResult.openedEmail
+          ? l10n.feedbackEmailFallbackNotice
+          : l10n.profileSuggestionSentNotice,
+    );
   }
 
   Future<void> _handleInviteFriend() async {
@@ -1207,29 +1234,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 ),
                 Divider(height: 1, color: AppColors.divider),
 
-                // Başlangıç tercihleri (Onboarding sihirbazını tekrar aç)
-                ListTile(
-                  key: const Key('profile_rerun_onboarding_tile'),
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (ctx) => OnboardingFlowScreen(
-                        skipAccountStep: true,
-                        onComplete: () => Navigator.of(ctx).pop(),
-                      ),
-                    ),
-                  ),
-                  title: Text(
-                    l10n.profileRerunOnboardingTitle,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  trailing: Icon(
-                    Icons.chevron_right,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-                Divider(height: 1, color: AppColors.divider),
-
-                // Tema seçimi: Sistem, Koyu, Gece, Bordo, Bej, Krem, Açık
+                // Tema seçimi: Sistem, Koyu, Gece, Bej, Açık
                 Padding(
                   key: const Key('profile_theme_selector'),
                   padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
@@ -1252,9 +1257,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             (AppThemePreset.sistem, l10n.themeSystemName),
                             (AppThemePreset.koyu, l10n.themeDarkName),
                             (AppThemePreset.gece, l10n.themeMidnightName),
-                            (AppThemePreset.bordo, l10n.themeBordoName),
                             (AppThemePreset.bej, l10n.themeBeigeName),
-                            (AppThemePreset.krem, l10n.themeCreamName),
                             (AppThemePreset.acik, l10n.themeLightName),
                           ])
                             ThemeCircleOption(
@@ -1533,6 +1536,232 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             ),
           ),
             const SizedBox(height: 12),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+enum _FeedbackSubmitResult { saved, openedEmail }
+
+class _ImprovementSuggestionSheet extends ConsumerStatefulWidget {
+  const _ImprovementSuggestionSheet();
+
+  @override
+  ConsumerState<_ImprovementSuggestionSheet> createState() =>
+      _ImprovementSuggestionSheetState();
+}
+
+class _ImprovementSuggestionSheetState
+    extends ConsumerState<_ImprovementSuggestionSheet> {
+  final TextEditingController _ctrl = TextEditingController();
+  String _category = 'oneri';
+  String? _errorText;
+  bool _submitting = false;
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  Future<Map<String, Object?>> _persistFeedbackRecord(String message) async {
+    final activeUid = ref.read(activeAccountUidProvider);
+    String deviceId = 'local';
+    try {
+      deviceId = ref.read(deviceIdProvider);
+    } catch (_) {}
+    final version =
+        ref.read(appVersionProvider).asData?.value ?? kAppVersionString;
+    final record = <String, Object?>{
+      'id': const Uuid().v4(),
+      'kategori': _category,
+      'mesaj': message,
+      'uid': activeUid,
+      'cihaz_id': deviceId,
+      'surum': version,
+      'olusturma_zamani': DateTime.now().toUtc().millisecondsSinceEpoch,
+    };
+    await ref.read(settingsRepositoryProvider).appendFeedbackRecord(record);
+    return record;
+  }
+
+  Future<void> _submit({required bool viaEmail}) async {
+    if (_submitting) return;
+    final l10n = AppLocalizations.of(context);
+    final text = _ctrl.text.trim();
+    if (text.isEmpty) {
+      setState(() => _errorText = l10n.feedbackEmptyWarning);
+      return;
+    }
+
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      _submitting = true;
+      _errorText = null;
+    });
+
+    final record = await _persistFeedbackRecord(text);
+
+    var cloudSent = false;
+    try {
+      final store = ref.read(cloudSyncStoreProvider);
+      if (store is! FirestoreCloudSyncStore || Firebase.apps.isNotEmpty) {
+        cloudSent = await store
+            .submitFeedback(record)
+            .timeout(const Duration(seconds: 4));
+      }
+    } catch (_) {
+      cloudSent = false;
+    }
+
+    var emailOpened = false;
+    if (viaEmail) {
+      final env = ref.read(appEnvironmentProvider);
+      final categoryLabel = switch (_category) {
+        'hata' => l10n.feedbackCategoryBug,
+        'icerik' => l10n.feedbackCategoryContent,
+        _ => l10n.feedbackCategorySuggestion,
+      };
+      final subject = Uri.encodeComponent('Dillia · $categoryLabel');
+      final body = Uri.encodeComponent(
+        '$text\n\n---\nSürüm: ${record['surum']}\nID: ${record['uid'] ?? record['cihaz_id']}',
+      );
+      final mailto = 'mailto:${env.supportEmail}?subject=$subject&body=$body';
+      emailOpened = await SystemSettingsLauncher.openExternalUrl(mailto);
+      if (!emailOpened && !cloudSent) {
+        await Clipboard.setData(ClipboardData(text: text));
+      }
+    }
+
+    if (!mounted) return;
+    Navigator.of(context).pop(
+      emailOpened
+          ? _FeedbackSubmitResult.openedEmail
+          : _FeedbackSubmitResult.saved,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+
+    return SafeArea(
+      key: const Key('profile_suggestion_sheet'),
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + bottomInset),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  Icons.lightbulb_outline_rounded,
+                  color: AppColors.accentLight,
+                  size: 22,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    l10n.profileSuggestionTitle,
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  onPressed:
+                      _submitting ? null : () => Navigator.of(context).pop(),
+                  icon: Icon(
+                    Icons.close_rounded,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final (catId, label) in [
+                  ('oneri', l10n.feedbackCategorySuggestion),
+                  ('hata', l10n.feedbackCategoryBug),
+                  ('icerik', l10n.feedbackCategoryContent),
+                ])
+                  OptionPill(
+                    key: Key('feedback_category_$catId'),
+                    label: label,
+                    selected: _category == catId,
+                    onTap: () => setState(() => _category = catId),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              key: const Key('profile_suggestion_input'),
+              controller: _ctrl,
+              maxLines: 4,
+              maxLength: 1000,
+              onChanged: (_) {
+                if (_errorText != null) {
+                  setState(() => _errorText = null);
+                }
+              },
+              buildCounter: (
+                _, {
+                required int currentLength,
+                required bool isFocused,
+                required int? maxLength,
+              }) =>
+                  null,
+              decoration: InputDecoration(
+                hintText: l10n.profileSuggestionHint,
+                filled: true,
+                fillColor: AppColors.background,
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: BorderSide(color: AppColors.divider),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: BorderSide(color: AppColors.accent, width: 1.7),
+                ),
+              ),
+            ),
+            if (_errorText != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                _errorText!,
+                key: const Key('profile_suggestion_error'),
+                style: TextStyle(
+                  color: AppColors.wrong,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+            const SizedBox(height: 14),
+            FilledButton(
+              key: const Key('profile_suggestion_send_button'),
+              onPressed: _submitting ? null : () => _submit(viaEmail: false),
+              child: Text(l10n.actionSend),
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              height: 48,
+              child: OutlinedButton.icon(
+                key: const Key('profile_suggestion_email_button'),
+                onPressed: _submitting ? null : () => _submit(viaEmail: true),
+                icon: const Icon(Icons.mail_outline_rounded, size: 18),
+                label: Text(l10n.feedbackSendViaEmailButton),
+              ),
+            ),
           ],
         ),
       ),

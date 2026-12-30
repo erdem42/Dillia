@@ -15,6 +15,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/widgets/dashed_rounded_box.dart';
 import '../../l10n/app_localizations.dart';
 import '../word_selection/pronunciation_player.dart';
+import 'difficult_words_screen.dart';
 import 'list_word_manage_sheets.dart';
 
 final _userWordDetailProvider =
@@ -202,6 +203,9 @@ class _WordDetailScreenState extends ConsumerState<WordDetailScreen> {
     final currentWord =
         ref.watch(_userWordDetailProvider(widget.word.id)).asData?.value ??
             widget.word;
+    final isDifficult = ref
+        .watch(effectiveDifficultWordIdsProvider)
+        .contains(currentWord.id);
 
     final hasValidImage =
         UserWordsRepository.hasValidLocalFile(currentWord.gorselYolu);
@@ -224,6 +228,26 @@ class _WordDetailScreenState extends ConsumerState<WordDetailScreen> {
         ),
         actions: [
           IconButton(
+            key: const Key('word_detail_difficult_button'),
+            tooltip: isDifficult
+                ? l10n.unmarkDifficultTooltip
+                : l10n.markDifficultTooltip,
+            icon: Icon(
+              isDifficult
+                  ? Icons.bookmark_rounded
+                  : Icons.bookmark_border_rounded,
+              color: isDifficult
+                  ? AppColors.reviewAccent
+                  : AppColors.textSecondary,
+            ),
+            onPressed: () => toggleDifficultWordAction(
+              context,
+              ref,
+              wordId: currentWord.id,
+              wordEn: currentWord.en,
+            ),
+          ),
+          IconButton(
             key: const Key('word_detail_edit_button'),
             tooltip: l10n.editWordTitle,
             icon: const Icon(Icons.edit_outlined),
@@ -236,17 +260,9 @@ class _WordDetailScreenState extends ConsumerState<WordDetailScreen> {
             tooltip: l10n.deleteWordOption,
             icon: Icon(Icons.delete_outline, color: AppColors.wrong),
             onPressed: () async {
-              final confirmed = await showDeleteConfirmSheet(
-                context,
-                title: l10n.deleteWordConfirmTitle,
-                body: l10n.deleteWordConfirmBody,
-                confirmKey: const Key('confirm_delete_word_button'),
-              );
-              if (!confirmed || !context.mounted) return;
-              await ref
-                  .read(userWordsRepositoryProvider)
-                  .softDeleteWord(currentWord.id);
-              if (context.mounted) Navigator.of(context).pop();
+              final deleted =
+                  await confirmAndDeleteUserWord(context, ref, currentWord);
+              if (deleted && context.mounted) Navigator.of(context).pop();
             },
           ),
         ],
@@ -282,6 +298,45 @@ class _WordDetailScreenState extends ConsumerState<WordDetailScreen> {
                       currentWord.ornekEn!,
                       textAlign: TextAlign.center,
                       style: TextStyle(color: AppColors.textSecondary),
+                    ),
+                  ],
+                  if (currentWord.notMetni != null &&
+                      currentWord.notMetni!.trim().isNotEmpty) ...[
+                    const SizedBox(height: 14),
+                    Container(
+                      key: const Key('word_detail_note_card'),
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.background,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: AppColors.divider),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(
+                            Icons.sticky_note_2_outlined,
+                            size: 17,
+                            color: AppColors.accentLight,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              currentWord.notMetni!.trim(),
+                              key: const Key('word_detail_note_text'),
+                              style: TextStyle(
+                                color: AppColors.textPrimary,
+                                fontSize: 13.5,
+                                height: 1.4,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ],
                   const SizedBox(height: 12),

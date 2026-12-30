@@ -144,4 +144,64 @@ class ContentRepository {
 
     return rows.map((r) => _db.words.map(r.data)).toList();
   }
+
+  /// Kelime ekleme ekranında yazılan metne göre `content.db` üzerinden hızlı
+  /// otomatik tamamlama önerileri döner (önce tam eşleşme, sonra önek, sonra içerme).
+  Future<List<ContentWord>> searchSuggestions(
+    String rawQuery, {
+    bool preferEnglish = true,
+    int limit = 5,
+  }) async {
+    final q = rawQuery.trim().toLowerCase();
+    if (q.isEmpty) return const [];
+
+    final escaped = q
+        .replaceAll(r'\', r'\\')
+        .replaceAll('%', r'\%')
+        .replaceAll('_', r'\_');
+    final prefixPattern = '$escaped%';
+    final containsPattern = '%$escaped%';
+    final primaryCol = preferEnglish ? 'en' : 'tr';
+    final secondaryCol = preferEnglish ? 'tr' : 'en';
+
+    final rows = await _db.customSelect(
+      '''
+      SELECT * FROM words
+      WHERE LOWER($primaryCol) LIKE ? ESCAPE '\\'
+         OR LOWER($secondaryCol) LIKE ? ESCAPE '\\'
+      ORDER BY
+        CASE
+          WHEN LOWER($primaryCol) = ? THEN 0
+          WHEN LOWER($primaryCol) LIKE ? ESCAPE '\\' THEN 1
+          WHEN LOWER($secondaryCol) = ? THEN 2
+          WHEN LOWER($secondaryCol) LIKE ? ESCAPE '\\' THEN 3
+          ELSE 4
+        END ASC,
+        CASE seviye
+          WHEN 'A1' THEN 1
+          WHEN 'A2' THEN 2
+          WHEN 'B1' THEN 3
+          WHEN 'B2' THEN 4
+          WHEN 'C1' THEN 5
+          WHEN 'C2' THEN 6
+          ELSE 99
+        END ASC,
+        LENGTH($primaryCol) ASC,
+        id ASC
+      LIMIT ?
+      ''',
+      variables: [
+        Variable.withString(containsPattern),
+        Variable.withString(containsPattern),
+        Variable.withString(q),
+        Variable.withString(prefixPattern),
+        Variable.withString(q),
+        Variable.withString(prefixPattern),
+        Variable.withInt(limit),
+      ],
+      readsFrom: {_db.words},
+    ).get();
+
+    return rows.map((r) => _db.words.map(r.data)).toList();
+  }
 }

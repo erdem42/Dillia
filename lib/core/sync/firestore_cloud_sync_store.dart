@@ -143,11 +143,25 @@ class FirestoreCloudSyncStore extends CloudSyncStore {
   @override
   Future<void> putUserWord(String uid, Map<String, Object?> wordData) async {
     final id = wordData['id'] as String;
-    await _userDoc(uid)
-        .collection('kelimeler')
-        .doc(id)
-        .set(Map<String, dynamic>.from(wordData))
-        .timeout(writeTimeout);
+    try {
+      await _userDoc(uid)
+          .collection('kelimeler')
+          .doc(id)
+          .set(Map<String, dynamic>.from(wordData))
+          .timeout(writeTimeout);
+    } on FirebaseException catch (e) {
+      if (e.code == 'permission-denied' && wordData.containsKey('not_metni')) {
+        final fallback = Map<String, dynamic>.from(wordData)
+          ..remove('not_metni');
+        await _userDoc(uid)
+            .collection('kelimeler')
+            .doc(id)
+            .set(fallback)
+            .timeout(writeTimeout);
+        return;
+      }
+      rethrow;
+    }
   }
 
   @override
@@ -156,13 +170,30 @@ class FirestoreCloudSyncStore extends CloudSyncStore {
     List<Map<String, Object?>> words,
   ) async {
     if (words.isEmpty) return;
-    await _commitChunked(words, (batch, wordData) {
-      final id = wordData['id'] as String;
-      batch.set(
-        _userDoc(uid).collection('kelimeler').doc(id),
-        Map<String, dynamic>.from(wordData),
-      );
-    });
+    try {
+      await _commitChunked(words, (batch, wordData) {
+        final id = wordData['id'] as String;
+        batch.set(
+          _userDoc(uid).collection('kelimeler').doc(id),
+          Map<String, dynamic>.from(wordData),
+        );
+      });
+    } on FirebaseException catch (e) {
+      if (e.code == 'permission-denied' &&
+          words.any((w) => w.containsKey('not_metni'))) {
+        await _commitChunked(words, (batch, wordData) {
+          final id = wordData['id'] as String;
+          final fallback = Map<String, dynamic>.from(wordData)
+            ..remove('not_metni');
+          batch.set(
+            _userDoc(uid).collection('kelimeler').doc(id),
+            fallback,
+          );
+        });
+        return;
+      }
+      rethrow;
+    }
   }
 
   @override
@@ -288,6 +319,17 @@ class FirestoreCloudSyncStore extends CloudSyncStore {
   /// a. `users/{uid}` belgesinde `sifirlama_aktif = true` yap
   /// b. `olaylar`, `kelimeler`, `listeler`, `ayarlar` belgelerini sil
   /// c. `users/{uid}` kök belgesini sil
+  @override
+  Future<bool> submitFeedback(Map<String, Object?> feedbackData) async {
+    final id = feedbackData['id'] as String;
+    await _db
+        .collection('geribildirimler')
+        .doc(id)
+        .set(Map<String, dynamic>.from(feedbackData))
+        .timeout(writeTimeout);
+    return true;
+  }
+
   @override
   Future<void> deleteUserTree(String uid) async {
     final userRef = _userDoc(uid);

@@ -146,15 +146,7 @@ class _MatchingExerciseState extends ConsumerState<MatchingExercise> {
                   fontWeight: FontWeight.w800,
                 ),
           ),
-          const SizedBox(height: 6),
-          Text(
-            l10n.exerciseMatchingHint,
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: AppColors.textSecondary,
-                ),
-          ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 20),
           Expanded(
             child: ListView.separated(
               itemCount: _leftWords.length,
