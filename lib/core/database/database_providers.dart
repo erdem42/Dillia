@@ -342,7 +342,16 @@ final effectiveDifficultWordIdsProvider = Provider<Set<String>>((ref) {
       result.add(entry.key);
     }
   }
-  result.removeWhere(deletedSys.containsKey);
+  result.removeWhere((id) {
+    if (deletedSys.containsKey(id)) return true;
+    final row = progressMap[id];
+    // 8. yanlışla 7 gün dinlenmeye alınmış (ilkOgrenmeBitti == false) kelimeler
+    // aktif zorlanılan kelimeler listesinde yer almaz.
+    if (row != null && !row.ilkOgrenmeBitti && row.dinlenmeBitis != null) {
+      return true;
+    }
+    return false;
+  });
   return result;
 });
 
@@ -368,8 +377,16 @@ final requireOnboardingGateProvider = Provider<bool>((ref) => false);
 /// `main.dart` gerçek uygulamada `true` olarak verir.
 final showSplashOnLaunchProvider = Provider<bool>((ref) => false);
 
+/// Uygulama açıkken bir kelimenin tekrar vadesi (`siradakiTekrar` / `dinlenmeBitis`)
+/// geldiği anda istatistik akışını otomatik tetikleyen zamanlayıcı bayrağı.
+/// `main.dart` içinde `true` verilir; widget testlerinde açık Timer bırakmamak
+/// için varsayılanı `false`'tur.
+final enableLiveDueTimerProvider = Provider<bool>((ref) => false);
+
 final homeDashboardStatsProvider = StreamProvider<HomeDashboardStats>(
-  (ref) => ref.watch(reviewSessionRepositoryProvider).watchHomeStats(),
+  (ref) => ref.watch(reviewSessionRepositoryProvider).watchHomeStats(
+        enableDueTimer: ref.watch(enableLiveDueTimerProvider),
+      ),
 );
 
 final userListSummariesProvider = StreamProvider<List<UserListSummary>>(

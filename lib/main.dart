@@ -126,6 +126,7 @@ Future<void> main() async {
       initialUserDatabaseFileProvider.overrideWithValue(userDbFile),
       requireOnboardingGateProvider.overrideWithValue(true),
       showSplashOnLaunchProvider.overrideWithValue(true),
+      enableLiveDueTimerProvider.overrideWithValue(true),
     ],
   );
   if (currentUid != null) {

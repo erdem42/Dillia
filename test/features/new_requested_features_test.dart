@@ -11,6 +11,7 @@ import 'package:dillia/core/learning/first_learning_session.dart';
 import 'package:dillia/core/learning/review_session.dart';
 import 'package:dillia/core/learning/word_state.dart';
 import 'package:dillia/core/repositories/review_repository.dart';
+import 'package:dillia/core/repositories/user_words_repository.dart';
 import 'package:dillia/core/sync/sync_service.dart';
 import 'package:dillia/core/theme/app_colors.dart';
 import 'package:dillia/core/theme/app_theme.dart';
@@ -1061,5 +1062,121 @@ void main() {
     allActive =
         await container.read(userWordsRepositoryProvider).getAllActiveWords();
     expect(allActive, hasLength(2));
+  });
+
+  testWidgets(
+      'Liste tekrarinda ve zorlanilan kelime pratiginde sirasi gelmeyen kelimeler FSRS tekrarina katilmaz',
+      (tester) async {
+    final config = _loadConfig();
+    final contentDb =
+        ContentDatabase.readOnlyFile(File('assets/content/content.db'));
+    final userDb = UserDatabase(NativeDatabase.memory());
+    addTearDown(() async {
+      await userDb.close();
+      await contentDb.close();
+    });
+
+    final container = ProviderContainer.test(
+      overrides: [
+        appConfigProvider.overrideWithValue(config),
+        deviceIdProvider.overrideWithValue('dev-due-guard'),
+        contentDatabaseProvider.overrideWithValue(contentDb),
+        userDatabaseProvider.overrideWithValue(userDb),
+        pronunciationPlayerProvider.overrideWithValue(_SilentPlayer()),
+        speechServiceProvider.overrideWithValue(_UnavailableSpeech()),
+      ],
+    );
+
+    final userWordsRepo = container.read(userWordsRepositoryProvider);
+    final firstRepo = container.read(firstLearningRepositoryProvider);
+    final list = await userWordsRepo.createList('Is Ingilizcesi');
+    final w1 = await userWordsRepo.addWord(
+      listeId: list.id,
+      en: 'agenda',
+      tr: 'gundem',
+    );
+    final w2 = await userWordsRepo.addWord(
+      listeId: list.id,
+      en: 'budget',
+      tr: 'butce',
+    );
+    final w3 = await userWordsRepo.addWord(
+      listeId: list.id,
+      en: 'invoice',
+      tr: 'fatura',
+    );
+
+    // Uc kelime de az once ogrenildi -> hicbirinin vadesi gelmedi.
+    final now = DateTime.now();
+    await firstRepo.completeGroup(
+      groupWordIds: [w1.id, w2.id, w3.id],
+      kaynak: WordSource.kendi,
+      cihazId: 'dev-due-guard',
+      nowLocal: now,
+    );
+
+    var summaries = await userWordsRepo.getListSummaries();
+    await tester.pumpWidget(
+      _wrapApp(container, ListDetailScreen(summary: summaries.first)),
+    );
+    await tester.pumpAndSettle();
+
+    // Hicbir kelimenin tekrar zamani gelmedigi icin Calis/Tekrar butonu pasif olmali.
+    var studyBtn = tester.widget<FilledButton>(
+      find.byKey(const Key('list_detail_study_button')),
+    );
+    expect(studyBtn.onPressed, isNull);
+    expect(find.text('Şimdilik tekrar yok'), findsOneWidget);
+
+    // Yalnizca w2'nin vadesini gecmise cek -> yalnizca 1 kelime ("Tekrar · 1") acilmali!
+    final pastMs =
+        now.toUtc().subtract(const Duration(hours: 4)).millisecondsSinceEpoch;
+    await (userDb.update(userDb.wordProgress)
+          ..where((t) => t.kelimeId.equals(w2.id)))
+        .write(WordProgressCompanion(siradakiTekrar: Value(pastMs)));
+    container.invalidate(allWordProgressMapProvider);
+    await tester.pumpAndSettle();
+
+    studyBtn = tester.widget<FilledButton>(
+      find.byKey(const Key('list_detail_study_button')),
+    );
+    expect(studyBtn.onPressed, isNotNull);
+    expect(find.text('Tekrar · 1'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('list_detail_study_button')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('screen_review_session')), findsOneWidget);
+    expect(find.text('1 / 1'), findsOneWidget);
+
+    // Kuyrukta content.db'den kaldirilmis bir kelime ID'si varsa bos ekranda takilmadan otomatik atlar.
+    final sysWords =
+        await container.read(contentRepositoryProvider).getAllWords();
+    await tester.pumpWidget(
+      _wrapApp(
+        container,
+        ReviewSessionScreen(
+          initialState: ReviewSessionState(
+            kaynak: WordSource.kendi,
+            queueWordIds: ['missing_removed_word_id', w2.id],
+            completedWordIds: [w1.id, w3.id],
+            endRetryWordIds: const [],
+            matchingShown: false,
+            inEndRetryPhase: false,
+            totalOriginalCount: 4,
+          ),
+          allWords: [
+            UserWordsRepository.toExerciseWord(w1),
+            UserWordsRepository.toExerciseWord(w2),
+            UserWordsRepository.toExerciseWord(w3),
+            ...sysWords.take(6),
+          ],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // missing_removed_word_id otomatik elendi -> toplam 3, aktif adim 3 / 3 olarak w2 gorunur!
+    expect(find.text('3 / 3'), findsOneWidget);
   });
 }

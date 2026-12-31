@@ -72,11 +72,32 @@ class HomeScreen extends ConsumerStatefulWidget {
   ConsumerState<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends ConsumerState<HomeScreen> {
+class _HomeScreenState extends ConsumerState<HomeScreen>
+    with WidgetsBindingObserver {
   static const int _kCollapsedLearnedLimit = 5;
 
   _LearnedWordsPeriod _learnedPeriod = _LearnedWordsPeriod.today;
   bool _learnedExpanded = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      ref.invalidate(homeDashboardStatsProvider);
+      ref.invalidate(_inProgressReviewProvider);
+    }
+  }
 
   void _clearAnyStrayFocus() {
     FocusManager.instance.primaryFocus?.unfocus();
@@ -88,8 +109,31 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final result = await Navigator.of(context).push<T>(
       MaterialPageRoute<T>(builder: (_) => page),
     );
-    if (mounted) _clearAnyStrayFocus();
+    if (mounted) {
+      _clearAnyStrayFocus();
+      ref.invalidate(homeDashboardStatsProvider);
+      ref.invalidate(_inProgressReviewProvider);
+    }
     return result;
+  }
+
+  Future<List<ContentWord>> _loadWordsForReviewState(
+    ReviewSessionState state,
+  ) async {
+    final sources = state.wordSourcesByWordId?.values.toSet();
+    if (sources != null &&
+        sources.contains(WordSource.sistem) &&
+        sources.contains(WordSource.kendi)) {
+      final sysWords = await ref.read(contentRepositoryProvider).getAllWords();
+      final ownRows =
+          await ref.read(userWordsRepositoryProvider).getAllActiveWords();
+      final merged = <String, ContentWord>{
+        for (final w in sysWords) w.id: w,
+        for (final uw in ownRows) uw.id: UserWordsRepository.toExerciseWord(uw),
+      };
+      return merged.values.toList();
+    }
+    return _loadWordsForSource(state.kaynak);
   }
 
   Future<List<ContentWord>> _loadWordsForSource(WordSource kaynak) async {
@@ -251,6 +295,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<AppTab>(selectedTabProvider, (prev, next) {
+      if (next == AppTab.home && prev != AppTab.home) {
+        ref.invalidate(homeDashboardStatsProvider);
+        ref.invalidate(_inProgressReviewProvider);
+      }
+    });
     final l10n = AppLocalizations.of(context);
     final monetizationEnabled = ref.watch(monetizationEnabledProvider);
     final wordCountAsync = ref.watch(contentWordCountProvider);
@@ -448,14 +498,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             ),
                           );
                         } else if (resumeReview != null) {
-                          final words = await _loadWordsForSource(
-                            resumeReview.kaynak,
-                          );
+                          final words =
+                              await _loadWordsForReviewState(resumeReview);
                           if (!mounted) return;
                           await _pushClean<void>(
                             ReviewSessionScreen(
                               initialState: resumeReview,
                               allWords: words,
+                              wordSourcesByWordId:
+                                  resumeReview.wordSourcesByWordId,
+                              scoreOnlyWhenDue: resumeReview.scoreOnlyWhenDue,
                             ),
                           );
                         }

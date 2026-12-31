@@ -11,10 +11,23 @@ import '../repositories/review_repository.dart';
 /// birebir aynı FSRS durumunu üretir (deterministik yeniden hesaplama).
 class FsrsEngine {
   FsrsEngine({fsrs.Scheduler? scheduler})
-      : _scheduler = scheduler ?? fsrs.Scheduler(enableFuzzing: false);
+      : _scheduler = scheduler ??
+            fsrs.Scheduler(
+              desiredRetention: 0.94,
+              learningSteps: const [
+                Duration(minutes: 1),
+                Duration(days: 1),
+              ],
+              relearningSteps: const [
+                Duration(days: 1),
+              ],
+              maximumInterval: 180,
+              enableFuzzing: false,
+            );
 
   /// `tekrar_olaylari.fsrs_surumu` alanına yazılan sürüm ve parametre etiketi.
-  static const String versionTag = 'fsrs:2.0.1|r=0.9|fuzz=0';
+  static const String versionTag =
+      'fsrs:2.0.1|r=0.94|l=1m,1d|rl=1d|max=180|fuzz=0';
 
   final fsrs.Scheduler _scheduler;
 

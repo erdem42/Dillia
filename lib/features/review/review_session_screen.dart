@@ -11,6 +11,7 @@ import '../../core/database/database_providers.dart';
 import '../../core/database/user_database.dart';
 import '../../core/error/app_failure.dart';
 import '../../core/learning/distractor_picker.dart';
+import '../../core/learning/due_schedule.dart';
 import '../../core/learning/exercise_selector.dart';
 import '../../core/learning/review_session.dart';
 import '../../core/learning/word_state.dart';
@@ -45,6 +46,7 @@ class ReviewSessionScreen extends ConsumerStatefulWidget {
     required this.initialState,
     required this.allWords,
     this.wordSourcesByWordId,
+    this.scoreOnlyWhenDue = false,
   });
 
   final ReviewSessionState initialState;
@@ -52,6 +54,10 @@ class ReviewSessionScreen extends ConsumerStatefulWidget {
 
   /// Zorlanılan kelimeler gibi karma oturumlarda kelime bazlı gerçek kaynak.
   final Map<String, WordSource>? wordSourcesByWordId;
+
+  /// İsteğe bağlı pratik oturumlarında (ör. Zorlanılanları çalış) yalnızca
+  /// tekrar vakti gerçekten gelmiş kelimelerin FSRS puanlamasına girmesi.
+  final bool scoreOnlyWhenDue;
 
   @override
   ConsumerState<ReviewSessionScreen> createState() =>
@@ -88,10 +94,36 @@ class _ReviewSessionScreenState extends ConsumerState<ReviewSessionScreen> {
   @override
   void initState() {
     super.initState();
-    _session = widget.initialState;
     _wordMap = {for (final w in widget.allWords) w.id: w};
+    _session = _pruneMissingWords(widget.initialState);
     _persistSession();
     _checkSpeech();
+  }
+
+  ReviewSessionState _pruneMissingWords(ReviewSessionState s) {
+    final validQueue = s.queueWordIds.where(_wordMap.containsKey).toList();
+    final validRetry = s.endRetryWordIds.where(_wordMap.containsKey).toList();
+    if (validQueue.length == s.queueWordIds.length &&
+        validRetry.length == s.endRetryWordIds.length) {
+      return s;
+    }
+    final removedQueueCount = s.queueWordIds.length - validQueue.length;
+    final minTotal = s.completedWordIds.length + validQueue.length;
+    final nextTotal = (s.totalOriginalCount - removedQueueCount).clamp(
+      minTotal > 0 ? minTotal : 0,
+      s.totalOriginalCount,
+    );
+    return ReviewSessionState(
+      kaynak: s.kaynak,
+      queueWordIds: List<String>.unmodifiable(validQueue),
+      completedWordIds: s.completedWordIds,
+      endRetryWordIds: List<String>.unmodifiable(validRetry),
+      matchingShown: s.matchingShown,
+      inEndRetryPhase: validQueue.isEmpty && validRetry.isNotEmpty,
+      totalOriginalCount: nextTotal,
+      wordSourcesByWordId: s.wordSourcesByWordId,
+      scoreOnlyWhenDue: s.scoreOnlyWhenDue,
+    );
   }
 
   Future<void> _checkSpeech() async {
@@ -123,6 +155,14 @@ class _ReviewSessionScreenState extends ConsumerState<ReviewSessionScreen> {
     return null;
   }
 
+  WordSource _sourceForWord(String wordId) =>
+      widget.wordSourcesByWordId?[wordId] ??
+      _session.wordSourcesByWordId?[wordId] ??
+      _session.kaynak;
+
+  bool get _effectiveScoreOnlyWhenDue =>
+      widget.scoreOnlyWhenDue || _session.scoreOnlyWhenDue;
+
   WordCapabilities _capabilitiesFor(ContentWord word) => WordCapabilities(
         hasVisual: word.gorsel != null && word.gorsel!.isNotEmpty,
         hasAudio: word.sesKelime.isNotEmpty,
@@ -140,7 +180,8 @@ class _ReviewSessionScreenState extends ConsumerState<ReviewSessionScreen> {
     _saving = true;
 
     final l10n = AppLocalizations.of(context);
-    final isScored = !_session.inEndRetryPhase;
+    final effectiveSource = _sourceForWord(wordId);
+    var isScored = !_session.inEndRetryPhase;
     WordStage stageBefore = WordStage.yeni;
     var dogruSayaciBefore = 0;
 
@@ -151,26 +192,33 @@ class _ReviewSessionScreenState extends ConsumerState<ReviewSessionScreen> {
         dogruSayaciBefore = existing?.dogruSayaci ?? 0;
         stageBefore = WordStage.fromDogruSayaci(dogruSayaciBefore);
 
-        final effectiveSource =
-            widget.wordSourcesByWordId?[wordId] ?? _session.kaynak;
-        final nextState = await ref
-            .read(reviewSessionRepositoryProvider)
-            .submitScoredAnswer(
-              kelimeId: wordId,
-              kaynak: effectiveSource,
-              cihazId: ref.read(deviceIdProvider),
-              egzersiz: exerciseName,
-              sonuc: result,
-              nowLocal: DateTime.now(),
-            );
+        final nowLocal = DateTime.now();
+        final nowUtcMs = nowLocal.toUtc().millisecondsSinceEpoch;
+        final isCurrentlyDue = existing != null &&
+            DueSchedule.isRowDue(existing, nowUtcMs: nowUtcMs);
 
-        switch (nextState.basamak) {
-          case WordStage.yeni:
-            _newCount++;
-          case WordStage.pekisiyor:
-            _reinforcingCount++;
-          case WordStage.oturmus:
-            _masteredCount++;
+        if (_effectiveScoreOnlyWhenDue && !isCurrentlyDue) {
+          isScored = false;
+        } else {
+          final nextState = await ref
+              .read(reviewSessionRepositoryProvider)
+              .submitScoredAnswer(
+                kelimeId: wordId,
+                kaynak: effectiveSource,
+                cihazId: ref.read(deviceIdProvider),
+                egzersiz: exerciseName,
+                sonuc: result,
+                nowLocal: nowLocal,
+              );
+
+          switch (nextState.basamak) {
+            case WordStage.yeni:
+              _newCount++;
+            case WordStage.pekisiyor:
+              _reinforcingCount++;
+            case WordStage.oturmus:
+              _masteredCount++;
+          }
         }
       } on AppFailure catch (f) {
         // Spec bölüm 19: kayıt başarısızsa soru aynı kalır, mesaj ve Tekrar dene çıkar.
@@ -198,7 +246,7 @@ class _ReviewSessionScreenState extends ConsumerState<ReviewSessionScreen> {
       final soundEnabled =
           ref.read(soundEnabledProvider).asData?.value ?? true;
       final bonuses = const ExerciseSelector().selectBonusExercises(
-        kaynak: _session.kaynak,
+        kaynak: effectiveSource,
         dogruSayaci: dogruSayaciBefore,
         word: _capabilitiesFor(answeredWord),
         soundEnabled: soundEnabled,
@@ -242,22 +290,7 @@ class _ReviewSessionScreenState extends ConsumerState<ReviewSessionScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-
-    if (_session.isCompleted && _pendingBonuses.isEmpty) {
-      return SessionSummaryScreen(
-        totalWorked: _session.completedWordIds.length,
-        newCount: _newCount,
-        reinforcingCount: _reinforcingCount,
-        masteredCount: _masteredCount,
-        onFinish: () => Navigator.of(context).pop(),
-      );
-    }
-
     final progressAsync = ref.watch(allWordProgressMapProvider);
-    final difficultIds = ref.watch(effectiveDifficultWordIdsProvider);
-    final wordNotes = ref.watch(effectiveWordNotesMapProvider);
-    final soundEnabled =
-        ref.watch(soundEnabledProvider).asData?.value ?? true;
 
     if (progressAsync.isLoading && !progressAsync.hasValue) {
       return const Scaffold(
@@ -267,8 +300,60 @@ class _ReviewSessionScreenState extends ConsumerState<ReviewSessionScreen> {
     }
     final progressMap = progressAsync.asData?.value ?? const {};
 
+    if (_session.isCompleted && _pendingBonuses.isEmpty) {
+      var summaryNew = 0;
+      var summaryReinforcing = 0;
+      var summaryMastered = 0;
+      if (_session.completedWordIds.isNotEmpty) {
+        final seenCompleted = <String>{};
+        for (final wid in _session.completedWordIds) {
+          if (!seenCompleted.add(wid)) continue;
+          final stage =
+              WordStage.fromDogruSayaci(progressMap[wid]?.dogruSayaci ?? 0);
+          switch (stage) {
+            case WordStage.yeni:
+              summaryNew++;
+            case WordStage.pekisiyor:
+              summaryReinforcing++;
+            case WordStage.oturmus:
+              summaryMastered++;
+          }
+        }
+      } else {
+        summaryNew = _newCount;
+        summaryReinforcing = _reinforcingCount;
+        summaryMastered = _masteredCount;
+      }
+
+      return SessionSummaryScreen(
+        totalWorked: _session.completedWordIds.length,
+        newCount: summaryNew,
+        reinforcingCount: summaryReinforcing,
+        masteredCount: summaryMastered,
+        onFinish: () => Navigator.of(context).pop(),
+      );
+    }
+
+    final difficultIds = ref.watch(effectiveDifficultWordIdsProvider);
+    final wordNotes = ref.watch(effectiveWordNotesMapProvider);
+    final soundEnabled =
+        ref.watch(soundEnabledProvider).asData?.value ?? true;
+
     final wordId = _session.currentWordId;
     final word = wordId != null ? _wordMap[wordId] : null;
+    if (wordId != null && word == null && _pendingBonuses.isEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final pruned = _pruneMissingWords(_session);
+        if (!identical(pruned, _session)) {
+          setState(() {
+            _session = pruned;
+            _stepNonce++;
+          });
+          _persistSession();
+        }
+      });
+    }
     final stepDisplay = (_session.completedWordIds.length + 1)
         .clamp(1, _session.totalOriginalCount);
     final currentDogru =
@@ -435,6 +520,7 @@ class _ReviewSessionScreenState extends ConsumerState<ReviewSessionScreen> {
                   child: _buildStepBody(
                     word: word,
                     progressMap: progressMap,
+                    difficultIds: difficultIds,
                     soundEnabled: soundEnabled,
                   ),
                 ),
@@ -449,6 +535,7 @@ class _ReviewSessionScreenState extends ConsumerState<ReviewSessionScreen> {
   Widget _buildStepBody({
     required ContentWord? word,
     required Map<String, UserWordProgressOrRow> progressMap,
+    required Set<String> difficultIds,
     required bool soundEnabled,
   }) {
     if (_pendingBonuses.isNotEmpty) {
@@ -471,6 +558,7 @@ class _ReviewSessionScreenState extends ConsumerState<ReviewSessionScreen> {
     return _buildExerciseForWord(
       word: word,
       progressRow: progressMap[word.id],
+      difficultIds: difficultIds,
       soundEnabled: soundEnabled,
     );
   }
@@ -478,10 +566,12 @@ class _ReviewSessionScreenState extends ConsumerState<ReviewSessionScreen> {
   Widget _buildExerciseForWord({
     required ContentWord word,
     required WordProgressRow? progressRow,
+    required Set<String> difficultIds,
     required bool soundEnabled,
   }) {
+    final wordSource = _sourceForWord(word.id);
     final isDifficult =
-        _session.kaynak == WordSource.sistem && (progressRow?.zor ?? false);
+        wordSource == WordSource.sistem && difficultIds.contains(word.id);
 
     if (_lockedNonce != _stepNonce ||
         _lockedType == null ||
@@ -494,7 +584,7 @@ class _ReviewSessionScreenState extends ConsumerState<ReviewSessionScreen> {
       );
       _lockedOptions = [word, ...distractors]..shuffle(_rng);
       _lockedType = const ExerciseSelector().selectReviewExercise(
-        kaynak: _session.kaynak,
+        kaynak: wordSource,
         dogruSayaci: progressRow?.dogruSayaci ?? 0,
         word: _capabilitiesFor(word),
         soundEnabled: soundEnabled,

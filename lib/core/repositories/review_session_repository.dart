@@ -6,11 +6,13 @@ import 'package:flutter/foundation.dart';
 import '../config/app_config.dart';
 import '../database/user_database.dart';
 import '../error/app_failure.dart';
+import '../learning/due_schedule.dart';
 import '../learning/fsrs_engine.dart';
 import '../learning/review_session.dart';
 import '../learning/word_state.dart';
 import '../quota/local_day.dart';
 import 'review_repository.dart';
+import 'settings_repository.dart';
 
 /// Ana sayfa özet sayıları (gerçek SQLite verisi).
 class HomeDashboardStats {
@@ -46,6 +48,7 @@ class ReviewSessionRepository {
     FsrsEngine? fsrsEngine,
   })  : _fsrs = fsrsEngine ?? FsrsEngine(),
         _reviewRepo = ReviewRepository(_db),
+        _settingsRepo = SettingsRepository(_db, _config),
         _calculator = WordStateCalculator(
           config: _config,
           fsrsEngine: fsrsEngine ?? FsrsEngine(),
@@ -57,6 +60,7 @@ class ReviewSessionRepository {
   final AppConfig _config;
   final FsrsEngine _fsrs;
   final ReviewRepository _reviewRepo;
+  final SettingsRepository _settingsRepo;
   final WordStateCalculator _calculator;
 
   Future<void> saveInProgress(
@@ -72,18 +76,154 @@ class ReviewSessionRepository {
         );
   }
 
-  Future<ReviewSessionState?> loadInProgress() async {
+  Future<ReviewSessionState?> loadInProgress({DateTime? nowUtc}) async {
     final row = await (_db.select(_db.appSettings)
           ..where((t) => t.anahtar.equals(activeReviewKey)))
         .getSingleOrNull();
-    return _parseReviewRow(row);
+    return _sanitizeInProgressRow(row, nowUtc: nowUtc);
   }
 
-  Stream<ReviewSessionState?> watchInProgress() =>
-      (_db.select(_db.appSettings)
-            ..where((t) => t.anahtar.equals(activeReviewKey)))
-          .watchSingleOrNull()
-          .map(_parseReviewRow);
+  Stream<ReviewSessionState?> watchInProgress({
+    DateTime Function()? nowProvider,
+  }) {
+    late StreamController<ReviewSessionState?> controller;
+    StreamSubscription<Set<TableUpdate>>? sub;
+    var emitting = false;
+    var needsAnother = false;
+
+    Future<void> emitLatest() async {
+      if (emitting) {
+        needsAnother = true;
+        return;
+      }
+      emitting = true;
+      try {
+        do {
+          needsAnother = false;
+          final nowUtc =
+              (nowProvider != null ? nowProvider() : DateTime.now()).toUtc();
+          final state = await loadInProgress(nowUtc: nowUtc);
+          if (!controller.isClosed) {
+            controller.add(state);
+          }
+        } while (needsAnother && !controller.isClosed);
+      } catch (e, st) {
+        if (!controller.isClosed) {
+          controller.addError(e, st);
+        }
+      } finally {
+        emitting = false;
+      }
+    }
+
+    controller = StreamController<ReviewSessionState?>(
+      onListen: () {
+        sub = _db
+            .tableUpdates(
+              TableUpdateQuery.onAllTables([
+                _db.appSettings,
+                _db.wordProgress,
+                _db.userWords,
+              ]),
+            )
+            .listen((_) => emitLatest());
+        emitLatest();
+      },
+      onCancel: () async {
+        await sub?.cancel();
+      },
+    );
+    return controller.stream;
+  }
+
+  Future<ReviewSessionState?> _sanitizeInProgressRow(
+    AppSettingRow? row, {
+    DateTime? nowUtc,
+  }) async {
+    final parsed = _parseReviewRow(row);
+    if (parsed == null || row == null) return null;
+
+    final nowMs = (nowUtc ?? DateTime.now().toUtc()).millisecondsSinceEpoch;
+    final savedAtMs = row.guncellemeZamani;
+
+    final deletedSys = await _settingsRepo.getDeletedLearnedSystemWords();
+    final allOwn = await _db.select(_db.userWords).get();
+    final deletedOwnIds = {
+      for (final w in allOwn)
+        if (w.silindi) w.id,
+    };
+    final progressRows = await _db.select(_db.wordProgress).get();
+    final progressById = {for (final p in progressRows) p.kelimeId: p};
+
+    bool isInvalidCommon(String wid) {
+      if (deletedSys.containsKey(wid) || deletedOwnIds.contains(wid)) {
+        return true;
+      }
+      final p = progressById[wid];
+      if (p != null) {
+        if (!parsed.scoreOnlyWhenDue && !p.ilkOgrenmeBitti) return true;
+        if (DueSchedule.isRowResting(p, nowUtcMs: nowMs)) return true;
+      }
+      return false;
+    }
+
+    final filteredQueue = <String>[];
+    for (final wid in parsed.queueWordIds) {
+      if (isInvalidCommon(wid)) continue;
+      final p = progressById[wid];
+      final effDue = p != null ? DueSchedule.effectiveDueUtcMsForRow(p) : null;
+      // Oturum yarıda bırakıldıktan sonra başka ekrandan veya bulut eşitlemesiyle
+      // tekrar edilip vadesi ileri taşınan kelimeleri kuyruktan düşür.
+      if (!parsed.scoreOnlyWhenDue &&
+          p != null &&
+          p.guncellemeZamani > savedAtMs &&
+          effDue != null &&
+          effDue > nowMs) {
+        continue;
+      }
+      filteredQueue.add(wid);
+    }
+
+    final filteredRetry = [
+      for (final wid in parsed.endRetryWordIds)
+        if (!isInvalidCommon(wid)) wid,
+    ];
+    final filteredCompleted = [
+      for (final wid in parsed.completedWordIds)
+        if (!deletedSys.containsKey(wid) && !deletedOwnIds.contains(wid)) wid,
+    ];
+
+    if (filteredQueue.isEmpty && filteredRetry.isEmpty) {
+      return null;
+    }
+
+    if (filteredQueue.length == parsed.queueWordIds.length &&
+        filteredRetry.length == parsed.endRetryWordIds.length &&
+        filteredCompleted.length == parsed.completedWordIds.length) {
+      return parsed;
+    }
+
+    final removedMainCount =
+        (parsed.queueWordIds.length - filteredQueue.length) +
+            (parsed.completedWordIds.length - filteredCompleted.length);
+    final minTotal = filteredCompleted.length + filteredQueue.length;
+    final adjustedTotal = (parsed.totalOriginalCount - removedMainCount).clamp(
+      minTotal > 0 ? minTotal : 1,
+      parsed.totalOriginalCount > 0 ? parsed.totalOriginalCount : 1,
+    );
+
+    return ReviewSessionState(
+      kaynak: parsed.kaynak,
+      queueWordIds: List<String>.unmodifiable(filteredQueue),
+      completedWordIds: List<String>.unmodifiable(filteredCompleted),
+      endRetryWordIds: List<String>.unmodifiable(filteredRetry),
+      matchingShown: parsed.matchingShown,
+      inEndRetryPhase: filteredQueue.isEmpty && filteredRetry.isNotEmpty,
+      totalOriginalCount: adjustedTotal,
+      wordSourcesByWordId: parsed.wordSourcesByWordId,
+      scoreOnlyWhenDue: parsed.scoreOnlyWhenDue,
+    );
+  }
 
   static ReviewSessionState? _parseReviewRow(AppSettingRow? row) {
     if (row == null || row.deger.isEmpty) return null;
@@ -180,6 +320,16 @@ class ReviewSessionRepository {
           onBeforeCommit: onBeforeCommit,
         );
 
+        if (kaynak == WordSource.sistem && sonuc != AnswerResult.dogru) {
+          if (!nextState.ilkOgrenmeBitti && nextState.dinlenmeBitisMs != null) {
+            // 8. yanlışla 7 gün dinlenmeye alındı -> eski zor işaretlerini sıfırla.
+            await _settingsRepo.clearWordDifficultOverrides(kelimeId);
+          } else if (nextState.zor) {
+            // Yeni yanlışla tekrar zor eşiğindeyse eski "zor değil" istisnasını kaldır.
+            await _settingsRepo.clearUnmarkedAutoDifficult(kelimeId);
+          }
+        }
+
         return nextState;
       } catch (e, st) {
         lastError = e;
@@ -195,7 +345,8 @@ class ReviewSessionRepository {
   }
 
   /// Zamanı gelen kelimeleri kaynağa göre toplar.
-  /// Kendi kelimelerinde `silindi = true` olan kayıtlar oturuma dahil edilmez.
+  /// Kendi kelimelerinde `silindi = true` olan kayıtlar, sistem kelimelerinde
+  /// silinmiş öğrenilen kelimeler oturuma dahil edilmez.
   Future<List<String>> buildDueSessionWordIds({
     required WordSource kaynak,
     required DateTime nowUtc,
@@ -214,38 +365,51 @@ class ReviewSessionRepository {
           .get();
       final activeIds = {for (final w in activeOwn) w.id};
       rows = rows.where((r) => activeIds.contains(r.kelimeId)).toList();
+    } else {
+      final deletedSys = await _settingsRepo.getDeletedLearnedSystemWords();
+      if (deletedSys.isNotEmpty) {
+        rows =
+            rows.where((r) => !deletedSys.containsKey(r.kelimeId)).toList();
+      }
     }
 
+    final manualHard = await _settingsRepo.getMarkedDifficultWordIds();
+    final unmarkedAutoHard =
+        await _settingsRepo.getUnmarkedAutoDifficultWordIds();
+
     final builder = ReviewSessionBuilder(_config);
-    final ids = builder.buildSessionWordIds(
+    return builder.buildSessionWordIds(
       kaynak: kaynak,
       learnedWords: rows
           .map(
             (r) => (
               kelimeId: r.kelimeId,
-              zor: r.zor,
-              siradakiTekrarMs: r.siradakiTekrar,
-              dinlenmeBitisMs: r.dinlenmeBitis,
+              zor: manualHard.contains(r.kelimeId) ||
+                  (r.zor && !unmarkedAutoHard.contains(r.kelimeId)),
+              siradakiTekrarMs: DueSchedule.effectiveDueUtcMsForRow(r),
+              dinlenmeBitisMs: DueSchedule.effectiveRestUntilUtcMsForRow(r),
             ),
           )
           .toList(),
       nowUtc: nowUtc,
+      maxWordsLimit: maxWordsLimit,
     );
-    if (maxWordsLimit != null && maxWordsLimit > 0 && ids.length > maxWordsLimit) {
-      return ids.sublist(0, maxWordsLimit);
-    }
-    return ids;
   }
 
   /// Ana sayfa kartları için gerçek sayıları hesaplar.
   Future<HomeDashboardStats> loadHomeStats({required DateTime nowLocal}) async {
+    final result = await _loadHomeStatsInternal(nowLocal: nowLocal);
+    return result.stats;
+  }
+
+  Future<({HomeDashboardStats stats, int? nextTransitionUtcMs})>
+      _loadHomeStatsInternal({required DateTime nowLocal}) async {
     final nowUtc = nowLocal.toUtc();
     final nowMs = nowUtc.millisecondsSinceEpoch;
-    final tomorrowEndMs =
-        nowUtc.add(const Duration(days: 1)).millisecondsSinceEpoch;
     final todayIso = LocalDay.fromDateTime(nowLocal).iso;
 
     final allProgress = await _db.select(_db.wordProgress).get();
+    final deletedSys = await _settingsRepo.getDeletedLearnedSystemWords();
     final ownWords = await (_db.select(_db.userWords)
           ..where((t) => t.silindi.equals(false)))
         .get();
@@ -257,21 +421,44 @@ class ReviewSessionRepository {
     var dueOwn = 0;
     var tomorrowDue = 0;
     var totalLearned = 0;
+    int? nextTransitionMs;
+
+    void considerTransition(int? candidateMs) {
+      if (candidateMs == null || candidateMs <= nowMs) return;
+      if (nextTransitionMs == null || candidateMs < nextTransitionMs!) {
+        nextTransitionMs = candidateMs;
+      }
+    }
 
     for (final p in allProgress) {
-      if (!p.ilkOgrenmeBitti) continue;
+      final effRest = DueSchedule.effectiveRestUntilUtcMsForRow(p);
+      final effDue = DueSchedule.effectiveDueUtcMsForRow(p);
+
+      if (!p.ilkOgrenmeBitti) {
+        if (effRest != null && effRest > nowMs) {
+          considerTransition(effRest);
+        }
+        continue;
+      }
+      if (p.kaynak == WordSource.sistem.value &&
+          deletedSys.containsKey(p.kelimeId)) {
+        continue;
+      }
       if (p.kaynak == WordSource.kendi.value &&
           !activeOwnIds.contains(p.kelimeId)) {
         continue;
       }
       totalLearned++;
-      final isResting = p.dinlenmeBitis != null && p.dinlenmeBitis! > nowMs;
-      final isDue =
-          !isResting && p.siradakiTekrar != null && p.siradakiTekrar! <= nowMs;
-      final isTomorrow = !isResting &&
-          p.siradakiTekrar != null &&
-          p.siradakiTekrar! > nowMs &&
-          p.siradakiTekrar! <= tomorrowEndMs;
+      final isResting = effRest != null && effRest > nowMs;
+      if (isResting) {
+        considerTransition(effRest);
+      } else if (effDue != null && effDue > nowMs) {
+        considerTransition(effDue);
+      }
+
+      final isDue = !isResting && effDue != null && effDue <= nowMs;
+      final isTomorrow =
+          DueSchedule.isRowDueTomorrow(p, nowLocal: nowLocal);
 
       if (p.kaynak == WordSource.sistem.value) {
         learnedSystem++;
@@ -300,28 +487,38 @@ class ReviewSessionRepository {
           ))
         .get();
 
-    return HomeDashboardStats(
-      learnedSystemCount: learnedSystem,
-      learnedOwnCount: learnedOwn,
-      totalOwnCount: ownWords.length,
-      dueSystemCount: dueSystem,
-      dueOwnCount: dueOwn,
-      pendingOwnNewCount: pendingOwnNew,
-      todayLearnedCount: todayLearnEvents.length,
-      tomorrowDueCount: tomorrowDue,
-      totalLearnedWords: totalLearned,
+    return (
+      stats: HomeDashboardStats(
+        learnedSystemCount: learnedSystem,
+        learnedOwnCount: learnedOwn,
+        totalOwnCount: ownWords.length,
+        dueSystemCount: dueSystem,
+        dueOwnCount: dueOwn,
+        pendingOwnNewCount: pendingOwnNew,
+        todayLearnedCount: todayLearnEvents.length,
+        tomorrowDueCount: tomorrowDue,
+        totalLearnedWords: totalLearned,
+      ),
+      nextTransitionUtcMs: nextTransitionMs,
     );
   }
 
   /// Ana sayfa kartları için canlı istatistik akışı (`word_progress`,
-  /// `user_words` ve `tekrar_olaylari` tablolarından biri değiştiğinde yayar).
+  /// `user_words`, `tekrar_olaylari` ve `app_settings` tablolarından biri
+  /// değiştiğinde veya [enableDueTimer] açıkken sıradaki kelimenin tekrar
+  /// zamanı geldiğinde otomatik yayar).
   Stream<HomeDashboardStats> watchHomeStats({
     DateTime Function()? nowProvider,
+    bool enableDueTimer = false,
   }) {
     late StreamController<HomeDashboardStats> controller;
     StreamSubscription<Set<TableUpdate>>? sub;
+    Timer? dueTimer;
     var emitting = false;
     var needsAnother = false;
+
+    DateTime currentNowLocal() =>
+        nowProvider != null ? nowProvider() : DateTime.now();
 
     Future<void> emitLatest() async {
       if (emitting) {
@@ -329,16 +526,34 @@ class ReviewSessionRepository {
         return;
       }
       emitting = true;
+      dueTimer?.cancel();
+      dueTimer = null;
       try {
+        int? scheduledNextUtcMs;
         do {
           needsAnother = false;
-          final stats = await loadHomeStats(
-            nowLocal: nowProvider != null ? nowProvider() : DateTime.now(),
-          );
+          final nowLocal = currentNowLocal();
+          final result = await _loadHomeStatsInternal(nowLocal: nowLocal);
+          scheduledNextUtcMs = result.nextTransitionUtcMs;
           if (!controller.isClosed) {
-            controller.add(stats);
+            controller.add(result.stats);
           }
         } while (needsAnother && !controller.isClosed);
+
+        if (enableDueTimer &&
+            !controller.isClosed &&
+            scheduledNextUtcMs != null) {
+          final nowMs = currentNowLocal().toUtc().millisecondsSinceEpoch;
+          final rawDelayMs = scheduledNextUtcMs - nowMs;
+          final clampedDelayMs = rawDelayMs.clamp(
+            150,
+            const Duration(hours: 1).inMilliseconds,
+          );
+          dueTimer = Timer(
+            Duration(milliseconds: clampedDelayMs),
+            emitLatest,
+          );
+        }
       } catch (e, st) {
         if (!controller.isClosed) {
           controller.addError(e, st);
@@ -356,12 +571,15 @@ class ReviewSessionRepository {
                 _db.wordProgress,
                 _db.userWords,
                 _db.tekrarOlaylari,
+                _db.appSettings,
               ]),
             )
             .listen((_) => emitLatest());
         emitLatest();
       },
       onCancel: () async {
+        dueTimer?.cancel();
+        dueTimer = null;
         await sub?.cancel();
       },
     );

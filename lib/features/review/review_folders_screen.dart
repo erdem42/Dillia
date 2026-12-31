@@ -5,8 +5,10 @@ import 'package:uuid/uuid.dart';
 import '../../core/database/content_database.dart';
 import '../../core/database/database_providers.dart';
 import '../../core/database/user_database.dart';
+import '../../core/learning/due_schedule.dart';
 import '../../core/learning/review_session.dart';
 import '../../core/learning/word_state.dart';
+import '../../core/quota/local_day.dart';
 import '../../core/repositories/review_repository.dart';
 import '../../core/repositories/settings_repository.dart';
 import '../../core/repositories/user_words_repository.dart';
@@ -256,11 +258,14 @@ class _ReviewFoldersScreenState extends ConsumerState<ReviewFoldersScreen> {
     final preferredBatchSize =
         ref.watch(preferredReviewWordsCountProvider).asData?.value ?? 10;
     final difficultIds = ref.watch(effectiveDifficultWordIdsProvider);
+    final deletedSysMap =
+        ref.watch(deletedLearnedSystemWordsProvider).asData?.value ?? const {};
     final customFolders =
         ref.watch(customReviewFoldersProvider).asData?.value ?? const [];
 
-    final nowMs = DateTime.now().toUtc().millisecondsSinceEpoch;
-    final oneDayAgoMs = nowMs - const Duration(days: 1).inMilliseconds;
+    final nowLocal = DateTime.now();
+    final nowMs = nowLocal.toUtc().millisecondsSinceEpoch;
+    final todayDay = LocalDay.fromDateTime(nowLocal);
 
     final sysMap = {for (final w in systemWords) w.id: w};
     final ownRowMap = {for (final r in ownWordRows) r.id: r};
@@ -272,37 +277,48 @@ class _ReviewFoldersScreenState extends ConsumerState<ReviewFoldersScreen> {
     };
 
     bool isDueRow(WordProgressRow p, WordSource targetSource) {
-      if (!p.ilkOgrenmeBitti) return false;
       if (p.kaynak != targetSource.value) return false;
       if (targetSource == WordSource.kendi &&
           !ownRowMap.containsKey(p.kelimeId)) {
         return false;
       }
       if (targetSource == WordSource.sistem &&
-          !sysMap.containsKey(p.kelimeId)) {
+          (!sysMap.containsKey(p.kelimeId) ||
+              deletedSysMap.containsKey(p.kelimeId))) {
         return false;
       }
-      final resting = p.dinlenmeBitis != null && p.dinlenmeBitis! > nowMs;
-      return !resting && p.siradakiTekrar != null && p.siradakiTekrar! <= nowMs;
+      return DueSchedule.isRowDue(p, nowUtcMs: nowMs);
     }
+
+    int compareDueRows(WordProgressRow a, WordProgressRow b) =>
+        (DueSchedule.effectiveDueUtcMsForRow(a) ?? 0)
+            .compareTo(DueSchedule.effectiveDueUtcMsForRow(b) ?? 0);
 
     final dueSystemRows = [
       for (final p in progressMap.values)
         if (isDueRow(p, WordSource.sistem)) p,
-    ]..sort((a, b) => (a.siradakiTekrar ?? 0).compareTo(b.siradakiTekrar ?? 0));
+    ]..sort(compareDueRows);
 
     final dueOwnRows = [
       for (final p in progressMap.values)
         if (isDueRow(p, WordSource.kendi)) p,
-    ]..sort((a, b) => (a.siradakiTekrar ?? 0).compareTo(b.siradakiTekrar ?? 0));
+    ]..sort(compareDueRows);
 
     final activeRows =
         _source == WordSource.sistem ? dueSystemRows : dueOwnRows;
     final activeWordLookup =
         _source == WordSource.sistem ? sysMap : ownExerciseMap;
-    final fullPool = _source == WordSource.sistem
-        ? systemWords
-        : ownExerciseMap.values.toList();
+    final ownPool = ownExerciseMap.values.toList();
+    if (ownPool.length < 4 && systemWords.isNotEmpty) {
+      final existingEn = {for (final w in ownPool) w.en.toLowerCase()};
+      for (final sw in systemWords) {
+        if (existingEn.add(sw.en.toLowerCase())) {
+          ownPool.add(sw);
+          if (ownPool.length >= 12) break;
+        }
+      }
+    }
+    final fullPool = _source == WordSource.sistem ? systemWords : ownPool;
 
     final dueWords = [
       for (final r in activeRows)
@@ -366,7 +382,11 @@ class _ReviewFoldersScreenState extends ConsumerState<ReviewFoldersScreen> {
         for (final r in activeRows) {
           final w = activeWordLookup[r.kelimeId];
           if (w == null) continue;
-          if ((r.siradakiTekrar ?? nowMs) < oneDayAgoMs) {
+          final effDue = DueSchedule.effectiveDueUtcMsForRow(r) ?? nowMs;
+          final dueDay = LocalDay.fromDateTime(
+            DateTime.fromMillisecondsSinceEpoch(effDue, isUtc: true).toLocal(),
+          );
+          if (dueDay < todayDay) {
             overdue.add(w);
           } else {
             todayDue.add(w);
@@ -452,11 +472,12 @@ class _ReviewFoldersScreenState extends ConsumerState<ReviewFoldersScreen> {
         }
 
       case _ReviewFolderMode.custom:
+        final dueWordLookup = {for (final w in dueWords) w.id: w};
         for (final cf in customFolders) {
           if (cf.kaynak != _source.value) continue;
           final resolved = [
             for (final wid in cf.wordIds)
-              if (activeWordLookup[wid] != null) activeWordLookup[wid]!,
+              if (dueWordLookup[wid] != null) dueWordLookup[wid]!,
           ];
           if (resolved.isEmpty) continue;
           folders.add(

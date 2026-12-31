@@ -7,6 +7,7 @@ import '../../core/config/app_config_provider.dart';
 import '../../core/database/database_providers.dart';
 import '../../core/database/user_database.dart';
 import '../../core/entitlements/entitlements_provider.dart';
+import '../../core/learning/due_schedule.dart';
 import '../../core/learning/review_session.dart';
 import '../../core/learning/word_state.dart';
 import '../../core/navigation/navigation_providers.dart';
@@ -115,29 +116,31 @@ class _ListDetailScreenState extends ConsumerState<ListDetailScreen> {
         kaynak: WordSource.kendi,
       );
     } else {
-      // Tekrarlar (FSRS) hiçbir zaman sınırlanmaz; vadesi en yakın (ve dinlenmede olmayan) kelimeler öne alınır!
+      // Yalnızca gerçekten tekrar zamanı gelmiş (`siradakiTekrar <= nowUtcMs`)
+      // ve dinlenmede olmayan kelimeler puanlı tekrar oturumuna girer.
       final preferredReview = await ref
           .read(settingsRepositoryProvider)
           .getPreferredReviewWordsCount();
       final nowUtcMs = DateTime.now().toUtc().millisecondsSinceEpoch;
-      final nonResting = [
+      final dueWords = [
         for (final w in words)
-          if (progressMap[w.id]?.dinlenmeBitis == null ||
-              progressMap[w.id]!.dinlenmeBitis! <= nowUtcMs)
+          if (progressMap[w.id] != null &&
+              DueSchedule.isRowDue(progressMap[w.id]!, nowUtcMs: nowUtcMs))
             w,
-      ];
-      final ordered = (nonResting.isNotEmpty ? nonResting : [...words])
-        ..sort(
-          (a, b) => (progressMap[a.id]?.siradakiTekrar ?? 0)
-              .compareTo(progressMap[b.id]?.siradakiTekrar ?? 0),
+      ]..sort(
+          (a, b) =>
+              (DueSchedule.effectiveDueUtcMsForRow(progressMap[a.id]!) ?? 0)
+                  .compareTo(
+                DueSchedule.effectiveDueUtcMsForRow(progressMap[b.id]!) ?? 0,
+              ),
         );
-      if (!context.mounted) return;
+      if (dueWords.isEmpty || !context.mounted) return;
       await Navigator.of(context).push(
         MaterialPageRoute<void>(
           builder: (_) => ReviewSessionScreen(
             initialState: ReviewSessionState.start(
               kaynak: WordSource.kendi,
-              wordIds: ordered.take(preferredReview).map((w) => w.id).toList(),
+              wordIds: dueWords.take(preferredReview).map((w) => w.id).toList(),
             ),
             allWords: exercisePool,
           ),
@@ -168,6 +171,25 @@ class _ListDetailScreenState extends ConsumerState<ListDetailScreen> {
         ? (activeSummary.learnedWords / activeSummary.totalWords)
             .clamp(0.0, 1.0)
         : 0.0;
+
+    final loadedWords = wordsAsync.asData?.value;
+    final nowUtcMs = DateTime.now().toUtc().millisecondsSinceEpoch;
+    final hasUnlearned = loadedWords != null
+        ? loadedWords.any((w) => !(progressMap[w.id]?.ilkOgrenmeBitti ?? false))
+        : activeSummary.learnedWords < activeSummary.totalWords;
+    final dueInListCount = loadedWords != null
+        ? loadedWords.where((w) {
+            final p = progressMap[w.id];
+            return p != null && DueSchedule.isRowDue(p, nowUtcMs: nowUtcMs);
+          }).length
+        : 0;
+    final canTriggerStudy =
+        activeSummary.canStudy && (hasUnlearned || dueInListCount > 0);
+    final studyButtonLabel = !activeSummary.canStudy || hasUnlearned
+        ? l10n.actionStudy
+        : (dueInListCount > 0
+            ? '${l10n.homeReviewBigButton} · $dueInListCount'
+            : l10n.noDueWordsNow);
 
     return Scaffold(
       key: const Key('screen_list_detail'),
@@ -270,13 +292,13 @@ class _ListDetailScreenState extends ConsumerState<ListDetailScreen> {
                 ),
                 const SizedBox(height: 10),
 
-                // Çalış düğmesi
+                // Çalış / Tekrar düğmesi
                 FilledButton(
                   key: const Key('list_detail_study_button'),
-                  onPressed: activeSummary.canStudy
+                  onPressed: canTriggerStudy
                       ? () => _startStudy(context, activeSummary.list.id)
                       : null,
-                  child: Text(l10n.actionStudy),
+                  child: Text(studyButtonLabel),
                 ),
                 if (!activeSummary.canStudy) ...[
                   const SizedBox(height: 6),

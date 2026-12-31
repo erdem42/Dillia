@@ -295,6 +295,34 @@ class SettingsRepository {
     );
   }
 
+  /// Kelime 7 gün dinlenmeye alındığında hem elle işaretli hem de otomatik
+  /// çıkarılan zor kelime kayıtlarını temizler.
+  Future<void> clearWordDifficultOverrides(String wordId) async {
+    final markedSet = await getMarkedDifficultWordIds();
+    final unmarkedAutoSet = await getUnmarkedAutoDifficultWordIds();
+    if (markedSet.remove(wordId)) {
+      await setString(keyMarkedDifficultWords, jsonEncode(markedSet.toList()));
+    }
+    if (unmarkedAutoSet.remove(wordId)) {
+      await setString(
+        keyUnmarkedAutoDifficultWords,
+        jsonEncode(unmarkedAutoSet.toList()),
+      );
+    }
+  }
+
+  /// Kullanıcı daha önce otomatik zor listesinden çıkardığı bir kelimeyi yeni
+  /// bir tekrarda tekrar yanlış yaptığında çıkarma istisnasını kaldırır.
+  Future<void> clearUnmarkedAutoDifficult(String wordId) async {
+    final unmarkedAutoSet = await getUnmarkedAutoDifficultWordIds();
+    if (unmarkedAutoSet.remove(wordId)) {
+      await setString(
+        keyUnmarkedAutoDifficultWords,
+        jsonEncode(unmarkedAutoSet.toList()),
+      );
+    }
+  }
+
   /// Kullanıcının öğrenilen listesinden sildiği sistem kelimeleri (`wordId -> deletedAtMs`).
   Future<Map<String, int>> getDeletedLearnedSystemWords() async =>
       _parseDeletedMap(await getString(keyDeletedLearnedSystemWords));

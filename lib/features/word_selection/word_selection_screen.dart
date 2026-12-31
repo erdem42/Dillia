@@ -8,6 +8,7 @@ import '../../core/content_update/content_updater.dart';
 import '../../core/database/content_database.dart';
 import '../../core/database/database_providers.dart';
 import '../../core/entitlements/entitlements_provider.dart';
+import '../../core/learning/due_schedule.dart';
 import '../../core/theme/app_colors.dart';
 import '../../l10n/app_localizations.dart';
 import '../first_learning/first_learning_session_screen.dart';
@@ -344,7 +345,7 @@ class _WordSelectionScreenState extends ConsumerState<WordSelectionScreen> {
     final excludedIds = <String>{
       for (final p in progressMap.values)
         if (p.ilkOgrenmeBitti ||
-            (p.dinlenmeBitis != null && p.dinlenmeBitis! > nowUtcMs))
+            DueSchedule.isRowResting(p, nowUtcMs: nowUtcMs))
           p.kelimeId,
       ...knownIds,
     }..removeWhere((id) => selection.choiceFor(id) != null);

@@ -16,11 +16,15 @@ class ReviewSessionState {
     required this.matchingShown,
     required this.inEndRetryPhase,
     required this.totalOriginalCount,
+    this.wordSourcesByWordId,
+    this.scoreOnlyWhenDue = false,
   });
 
   factory ReviewSessionState.start({
     required WordSource kaynak,
     required List<String> wordIds,
+    Map<String, WordSource>? wordSourcesByWordId,
+    bool scoreOnlyWhenDue = false,
   }) =>
       ReviewSessionState(
         kaynak: kaynak,
@@ -30,6 +34,10 @@ class ReviewSessionState {
         matchingShown: false,
         inEndRetryPhase: false,
         totalOriginalCount: wordIds.length,
+        wordSourcesByWordId: wordSourcesByWordId != null
+            ? Map<String, WordSource>.unmodifiable(wordSourcesByWordId)
+            : null,
+        scoreOnlyWhenDue: scoreOnlyWhenDue,
       );
 
   final WordSource kaynak;
@@ -42,6 +50,12 @@ class ReviewSessionState {
   final bool matchingShown;
   final bool inEndRetryPhase;
   final int totalOriginalCount;
+
+  /// Karma oturumlarda (ör. Zorlanılan kelimeler) kelime bazlı gerçek kaynak.
+  final Map<String, WordSource>? wordSourcesByWordId;
+
+  /// Yalnızca tekrar vakti gelmiş kelimelerin FSRS puanlamasına girmesi bayrağı.
+  final bool scoreOnlyWhenDue;
 
   bool get isCompleted => queueWordIds.isEmpty && endRetryWordIds.isEmpty;
 
@@ -62,6 +76,8 @@ class ReviewSessionState {
         matchingShown: true,
         inEndRetryPhase: inEndRetryPhase,
         totalOriginalCount: totalOriginalCount,
+        wordSourcesByWordId: wordSourcesByWordId,
+        scoreOnlyWhenDue: scoreOnlyWhenDue,
       );
 
   /// Puanlı sorudan sonra (veya oturum sonu puansız tekrardan sonra) ilerler.
@@ -91,6 +107,8 @@ class ReviewSessionState {
         matchingShown: matchingShown,
         inEndRetryPhase: nextQueue.isEmpty && nextRetry.isNotEmpty,
         totalOriginalCount: totalOriginalCount,
+        wordSourcesByWordId: wordSourcesByWordId,
+        scoreOnlyWhenDue: scoreOnlyWhenDue,
       );
     }
 
@@ -104,6 +122,8 @@ class ReviewSessionState {
         matchingShown: matchingShown,
         inEndRetryPhase: nextRetry.isNotEmpty,
         totalOriginalCount: totalOriginalCount,
+        wordSourcesByWordId: wordSourcesByWordId,
+        scoreOnlyWhenDue: scoreOnlyWhenDue,
       );
     }
 
@@ -118,25 +138,43 @@ class ReviewSessionState {
         'matchingShown': matchingShown,
         'inEndRetryPhase': inEndRetryPhase,
         'totalOriginalCount': totalOriginalCount,
+        if (wordSourcesByWordId != null)
+          'wordSourcesByWordId': {
+            for (final e in wordSourcesByWordId!.entries) e.key: e.value.value,
+          },
+        if (scoreOnlyWhenDue) 'scoreOnlyWhenDue': true,
       };
 
   String toJsonString() => jsonEncode(toJson());
 
-  factory ReviewSessionState.fromJson(Map<String, dynamic> json) =>
-      ReviewSessionState(
-        kaynak: json['kaynak'] == WordSource.kendi.value
-            ? WordSource.kendi
-            : WordSource.sistem,
-        queueWordIds:
-            List<String>.from(json['queueWordIds'] as List<dynamic>),
-        completedWordIds:
-            List<String>.from(json['completedWordIds'] as List<dynamic>),
-        endRetryWordIds:
-            List<String>.from(json['endRetryWordIds'] as List<dynamic>),
-        matchingShown: json['matchingShown'] as bool? ?? false,
-        inEndRetryPhase: json['inEndRetryPhase'] as bool? ?? false,
-        totalOriginalCount: json['totalOriginalCount'] as int? ?? 0,
-      );
+  factory ReviewSessionState.fromJson(Map<String, dynamic> json) {
+    Map<String, WordSource>? parsedSources;
+    final rawSources = json['wordSourcesByWordId'];
+    if (rawSources is Map) {
+      parsedSources = {
+        for (final entry in rawSources.entries)
+          if (entry.key is String && entry.value is String)
+            entry.key as String: entry.value == WordSource.kendi.value
+                ? WordSource.kendi
+                : WordSource.sistem,
+      };
+    }
+    return ReviewSessionState(
+      kaynak: json['kaynak'] == WordSource.kendi.value
+          ? WordSource.kendi
+          : WordSource.sistem,
+      queueWordIds: List<String>.from(json['queueWordIds'] as List<dynamic>),
+      completedWordIds:
+          List<String>.from(json['completedWordIds'] as List<dynamic>),
+      endRetryWordIds:
+          List<String>.from(json['endRetryWordIds'] as List<dynamic>),
+      matchingShown: json['matchingShown'] as bool? ?? false,
+      inEndRetryPhase: json['inEndRetryPhase'] as bool? ?? false,
+      totalOriginalCount: json['totalOriginalCount'] as int? ?? 0,
+      wordSourcesByWordId: parsedSources,
+      scoreOnlyWhenDue: json['scoreOnlyWhenDue'] as bool? ?? false,
+    );
+  }
 
   factory ReviewSessionState.fromJsonString(String raw) =>
       ReviewSessionState.fromJson(jsonDecode(raw) as Map<String, dynamic>);
@@ -150,14 +188,18 @@ class ReviewSessionBuilder {
 
   /// Verilen aday ilerleme kayıtlarından oturum kelime listesini oluşturur:
   /// - Dinlenmedeki kelimeleri dışlar.
-  /// - Oturum başına en fazla `oturumZorKelimeSiniri` (3) zor kelime alır.
-  /// - Sistem kelimelerinde zamanı gelen < 5 ise öğrenilmiş diğer kelimelerle
-  ///   en az 5'e tamamlar.
+  /// - YALNIZCA tekrar zamanı gelmiş (`siradakiTekrarMs <= nowMs`) kelimeleri
+  ///   alır; sırası gelmeyen hiçbir kelime oturuma dahil edilmez.
+  /// - Normal vadesi gelen kelimeler varken tek oturuma en fazla
+  ///   `oturumZorKelimeSiniri` (3) zor kelime alır; ancak oturumu dolduracak
+  ///   başka normal vadesi gelen kelime yoksa kalan vadesi gelmiş zor
+  ///   kelimeleri dışarıda bırakmaz.
   List<String> buildSessionWordIds({
     required WordSource kaynak,
     required List<({String kelimeId, bool zor, int? siradakiTekrarMs, int? dinlenmeBitisMs})>
         learnedWords,
     required DateTime nowUtc,
+    int? maxWordsLimit,
   }) {
     final nowMs = nowUtc.millisecondsSinceEpoch;
     final active = learnedWords
@@ -169,32 +211,31 @@ class ReviewSessionBuilder {
         .toList()
       ..sort((a, b) => a.siradakiTekrarMs!.compareTo(b.siradakiTekrarMs!));
 
+    if (due.isEmpty) return const [];
+
+    final cap = (maxWordsLimit != null && maxWordsLimit > 0)
+        ? maxWordsLimit
+        : due.length;
+
     final selected = <String>[];
+    final deferredHardDue = <String>[];
     var hardCount = 0;
 
     for (final w in due) {
-      if (w.zor && hardCount >= config.oturumZorKelimeSiniri) continue;
+      if (selected.length >= cap) break;
+      if (w.zor && hardCount >= config.oturumZorKelimeSiniri) {
+        deferredHardDue.add(w.kelimeId);
+        continue;
+      }
       selected.add(w.kelimeId);
       if (w.zor) hardCount++;
     }
 
-    if (selected.isEmpty) return const [];
-
-    // Sistem kelimelerinde oturum en az 5 kelime olur (spec bölüm 3).
-    if (kaynak == WordSource.sistem && selected.length < config.oturumMinKelime) {
-      final selectedSet = selected.toSet();
-      final extras = active
-          .where((w) => !selectedSet.contains(w.kelimeId))
-          .toList()
-        ..sort(
-          (a, b) => (a.siradakiTekrarMs ?? 0).compareTo(b.siradakiTekrarMs ?? 0),
-        );
-      for (final w in extras) {
-        if (selected.length >= config.oturumMinKelime) break;
-        if (w.zor && hardCount >= config.oturumZorKelimeSiniri) continue;
-        selected.add(w.kelimeId);
-        if (w.zor) hardCount++;
-      }
+    // Normal vadesi gelen kelime kalmadıysa ve oturum üst sınırına henüz
+    // ulaşılmadıysa, vakti gelmiş diğer zor kelimeleri dışarıda bırakma.
+    for (final wid in deferredHardDue) {
+      if (selected.length >= cap) break;
+      selected.add(wid);
     }
 
     return selected;

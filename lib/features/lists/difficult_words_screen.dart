@@ -155,9 +155,12 @@ Future<void> launchDifficultWordsSession(
         initialState: ReviewSessionState.start(
           kaynak: primarySource,
           wordIds: targetWords.map((w) => w.id).toList(),
+          wordSourcesByWordId: sourceByWordId,
+          scoreOnlyWhenDue: true,
         ),
         allWords: allPoolMap.values.toList(),
         wordSourcesByWordId: sourceByWordId,
+        scoreOnlyWhenDue: true,
       ),
     ),
   );
