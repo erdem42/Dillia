@@ -13,7 +13,7 @@ class FsrsEngine {
   FsrsEngine({fsrs.Scheduler? scheduler})
       : _scheduler = scheduler ??
             fsrs.Scheduler(
-              desiredRetention: 0.94,
+              desiredRetention: 0.90,
               learningSteps: const [
                 Duration(minutes: 1),
                 Duration(days: 1),
@@ -27,7 +27,7 @@ class FsrsEngine {
 
   /// `tekrar_olaylari.fsrs_surumu` alanına yazılan sürüm ve parametre etiketi.
   static const String versionTag =
-      'fsrs:2.0.1|r=0.94|l=1m,1d|rl=1d|max=180|fuzz=0';
+      'fsrs:2.0.1|r=0.90|l=1m,1d|rl=1d|max=180|fuzz=0';
 
   final fsrs.Scheduler _scheduler;
 
