@@ -7,6 +7,7 @@ import 'package:uuid/uuid.dart';
 import '../config/app_config.dart';
 import '../database/content_database.dart';
 import '../database/user_database.dart';
+import '../learning/answer_normalizer.dart';
 import '../learning/exercise_selector.dart';
 
 enum WordValidationError {
@@ -60,6 +61,15 @@ class UserWordsRepository {
       : _uuid = uuid ?? const Uuid();
 
   static const int maxNoteLength = 300;
+  static int _lastIssuedMs = 0;
+
+  static int _resolveNowMs(DateTime? nowUtc) {
+    if (nowUtc != null) return nowUtc.millisecondsSinceEpoch;
+    final wallMs = DateTime.now().toUtc().millisecondsSinceEpoch;
+    final nextMs = wallMs > _lastIssuedMs ? wallMs : _lastIssuedMs + 1;
+    _lastIssuedMs = nextMs;
+    return nextMs;
+  }
 
   final UserDatabase _db;
   final AppConfig _config;
@@ -75,7 +85,7 @@ class UserWordsRepository {
     }
 
     final id = _uuid.v4();
-    final nowMs = (nowUtc ?? DateTime.now().toUtc()).millisecondsSinceEpoch;
+    final nowMs = _resolveNowMs(nowUtc);
     final companion = UserListsCompanion.insert(
       id: id,
       ad: trimmed,
@@ -99,7 +109,7 @@ class UserWordsRepository {
     if (trimmed.length > _config.kelimeMaxKarakter) {
       throw const WordValidationException(WordValidationError.wordTooLong);
     }
-    final nowMs = (nowUtc ?? DateTime.now().toUtc()).millisecondsSinceEpoch;
+    final nowMs = _resolveNowMs(nowUtc);
     await (_db.update(_db.userLists)..where((t) => t.id.equals(listId))).write(
       UserListsCompanion(
         ad: Value(trimmed),
@@ -110,7 +120,7 @@ class UserWordsRepository {
 
   /// Listeyi ve içindeki kelimeleri tek transaction'da `silindi = true` olarak işaretler (spec bölüm 22).
   Future<void> softDeleteList(String listId, {DateTime? nowUtc}) async {
-    final nowMs = (nowUtc ?? DateTime.now().toUtc()).millisecondsSinceEpoch;
+    final nowMs = _resolveNowMs(nowUtc);
     await _db.transaction(() async {
       await (_db.update(_db.userLists)..where((t) => t.id.equals(listId)))
           .write(
@@ -230,7 +240,7 @@ class UserWordsRepository {
     }
 
     final id = _uuid.v4();
-    final nowMs = (nowUtc ?? DateTime.now().toUtc()).millisecondsSinceEpoch;
+    final nowMs = _resolveNowMs(nowUtc);
 
     await _db.into(_db.userWords).insert(
           UserWordsCompanion.insert(
@@ -300,7 +310,7 @@ class UserWordsRepository {
       );
     }
 
-    final nowMs = (nowUtc ?? DateTime.now().toUtc()).millisecondsSinceEpoch;
+    final nowMs = _resolveNowMs(nowUtc);
     await (_db.update(_db.userWords)..where((t) => t.id.equals(wordId))).write(
       UserWordsCompanion(
         en: Value(cleanEn),
@@ -320,7 +330,7 @@ class UserWordsRepository {
   }
 
   Future<void> clearLocalImage(String wordId, {DateTime? nowUtc}) async {
-    final nowMs = (nowUtc ?? DateTime.now().toUtc()).millisecondsSinceEpoch;
+    final nowMs = _resolveNowMs(nowUtc);
     await (_db.update(_db.userWords)..where((t) => t.id.equals(wordId))).write(
       UserWordsCompanion(
         gorselYolu: const Value(null),
@@ -330,7 +340,7 @@ class UserWordsRepository {
   }
 
   Future<void> clearLocalAudio(String wordId, {DateTime? nowUtc}) async {
-    final nowMs = (nowUtc ?? DateTime.now().toUtc()).millisecondsSinceEpoch;
+    final nowMs = _resolveNowMs(nowUtc);
     await (_db.update(_db.userWords)..where((t) => t.id.equals(wordId))).write(
       UserWordsCompanion(
         sesYolu: const Value(null),
@@ -341,7 +351,7 @@ class UserWordsRepository {
   }
 
   Future<void> softDeleteWord(String wordId, {DateTime? nowUtc}) async {
-    final nowMs = (nowUtc ?? DateTime.now().toUtc()).millisecondsSinceEpoch;
+    final nowMs = _resolveNowMs(nowUtc);
     await _db.transaction(() async {
       await (_db.update(_db.userWords)..where((t) => t.id.equals(wordId)))
           .write(
@@ -363,7 +373,7 @@ class UserWordsRepository {
     required String sesTuru, // 'kendi' veya 'tts'
     DateTime? nowUtc,
   }) async {
-    final nowMs = (nowUtc ?? DateTime.now().toUtc()).millisecondsSinceEpoch;
+    final nowMs = _resolveNowMs(nowUtc);
     await (_db.update(_db.userWords)..where((t) => t.id.equals(wordId))).write(
       UserWordsCompanion(
         sesYolu: Value(localPath),
@@ -379,7 +389,7 @@ class UserWordsRepository {
     required String localPath,
     DateTime? nowUtc,
   }) async {
-    final nowMs = (nowUtc ?? DateTime.now().toUtc()).millisecondsSinceEpoch;
+    final nowMs = _resolveNowMs(nowUtc);
     await (_db.update(_db.userWords)..where((t) => t.id.equals(wordId))).write(
       UserWordsCompanion(
         gorselYolu: Value(localPath),
@@ -400,11 +410,19 @@ class UserWordsRepository {
   }
 
   /// Kelimenin mevcut yerel dosyalarına göre P9 egzersiz yeteneklerini üretir.
-  static WordCapabilities capabilitiesFor(UserWordRow word) => WordCapabilities(
-        hasVisual: hasValidLocalFile(word.gorselYolu),
-        hasAudio: hasValidLocalFile(word.sesYolu),
-        hasExample: word.ornekEn != null && word.ornekEn!.trim().isNotEmpty,
-      );
+  static WordCapabilities capabilitiesFor(UserWordRow word) {
+    final hasExample = word.ornekEn != null && word.ornekEn!.trim().isNotEmpty;
+    return WordCapabilities(
+      hasVisual: hasValidLocalFile(word.gorselYolu),
+      hasAudio: hasValidLocalFile(word.sesYolu),
+      hasExample: hasExample,
+      exampleContainsExactTarget: hasExample &&
+          sentenceContainsExactTargetWord(
+            sentence: word.ornekEn,
+            targetWord: word.en,
+          ),
+    );
+  }
 
   /// Kullanıcının kendi kelimesini tüm egzersiz ekranlarının kullandığı ortak
   /// [ContentWord] modeline dönüştürür. Sonradan silinmiş ses/görsel dosyası

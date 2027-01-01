@@ -9,6 +9,7 @@ import 'package:dillia/core/content_update/content_updater.dart';
 import 'package:dillia/core/database/content_database.dart';
 import 'package:dillia/core/database/database_providers.dart';
 import 'package:dillia/core/database/user_database.dart';
+import 'package:dillia/core/database/user_database_manager.dart';
 import 'package:dillia/core/error/app_failure.dart';
 import 'package:dillia/core/learning/review_session.dart';
 import 'package:dillia/core/learning/word_state.dart';
@@ -381,9 +382,9 @@ void main() {
 
       expect(find.text('1 / 5'), findsOneWidget);
 
-      // Bilmiyorum'a bas -> kayit hatasi firlatilir, soru 1 / 5 kalir!
+      // Bilmiyorum'a bas -> dogru cevabi 2 sn gosterir, ardindan kayit hatasi firlatilir, soru 1 / 5 kalir!
       await tester.tap(find.text('Bilmiyorum'));
-      await tester.pump(const Duration(milliseconds: 700));
+      await tester.pump(const Duration(milliseconds: 2100));
       await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('review_save_error_banner')), findsOneWidget);
@@ -1220,23 +1221,32 @@ void main() {
     });
 
     testWidgets(
-        'Bekleyen olay varken cevrimdisi cikista veri kaybi uyarisi cikar ve onaysiz silinmez',
+        'Bekleyen veri varken cevrimdisi cikista hesap verisi silinmez, misafir bu veriyi gormez ve bilgilendirme uyarisi cikar',
         (tester) async {
-      final userDb = UserDatabase(NativeDatabase.memory());
-      addTearDown(userDb.close);
+      final tempDir =
+          Directory.systemTemp.createTempSync('dillia_p15_signout_');
 
-      // Bekleyen bir olay yaz.
-      await FirstLearningRepository(userDb, config).completeGroup(
-        groupWordIds: const ['w0001'],
-        kaynak: WordSource.sistem,
-        cihazId: 'dev-1',
-        nowLocal: DateTime(2026, 6, 1, 10),
+      final manager = UserDatabaseManager(tempDir);
+      final accountOpen = await tester.runAsync(
+        () => manager.openForUid('uid_test'),
       );
 
-      final container = ProviderContainer.test(
+      // Bekleyen bir olay yaz.
+      await tester.runAsync(
+        () => FirstLearningRepository(accountOpen!.database, config)
+            .completeGroup(
+          groupWordIds: const ['w0001'],
+          kaynak: WordSource.sistem,
+          cihazId: 'dev-1',
+          nowLocal: DateTime(2026, 6, 1, 10),
+        ),
+      );
+
+      final container = ProviderContainer(
         overrides: [
           appConfigProvider.overrideWithValue(config),
-          userDatabaseProvider.overrideWithValue(userDb),
+          appSupportDirectoryProvider.overrideWithValue(tempDir),
+          initialUserDatabaseProvider.overrideWithValue(accountOpen!.database),
           cloudSyncStoreProvider.overrideWithValue(_OfflineCloudStore()),
         ],
       );
@@ -1249,24 +1259,41 @@ void main() {
       await tester.tap(find.byKey(const Key('profile_sign_out_button')));
       await tester.pumpAndSettle();
 
+      // openForUid(null) gerçek dosya tabanlı SQLite açtığı için runAsync içinde tetikle.
       await tester.tap(find.byKey(const Key('confirm_sign_out_button')));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 80)),
+      );
       await tester.pumpAndSettle();
 
-      // Esitlenemedi -> "Bazı cevapların henüz kaydedilmedi" uyarisi cikar!
+      // Cikis tamamlanir, uyarı mesajı çıkar ve hesabin yerel DB dosyasi silinmez!
       expect(
-        find.text('Bazı cevapların henüz kaydedilmedi'),
+        find.text(
+          'Kaydedilmemiş verilerin bu telefonda duruyor, tekrar giriş yapınca yüklenecek.',
+        ),
         findsOneWidget,
       );
+      expect(container.read(activeAccountUidProvider), isNull);
+      expect(accountOpen.file.existsSync(), isTrue);
 
-      // Vazgec derse hesap ve bekleyen olay oldugu gibi korunur.
-      await tester
-          .tap(find.byKey(const Key('cancel_unsynced_sign_out_button')));
-      await tester.pumpAndSettle();
+      // Misafir veritabaninda uid_test'in bekleyen olayi gorunmez!
+      final guestEvents = await tester.runAsync(
+        () => container.read(reviewRepositoryProvider).getAllEvents(),
+      );
+      expect(guestEvents, isEmpty);
 
-      expect(container.read(activeAccountUidProvider), 'uid_test');
-      final pending =
-          await ReviewRepository(userDb).getPendingSyncQueue();
-      expect(pending, hasLength(1));
+      // Widget ağacını kaldırıp açık SQLite bağlantısını Windows dosya kilidi kalmadan kapat.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.runAsync(() async {
+        final activeDb = container.read(userDatabaseProvider);
+        container.dispose();
+        await activeDb.closeForRemoval();
+        if (tempDir.existsSync()) {
+          try {
+            tempDir.deleteSync(recursive: true);
+          } catch (_) {}
+        }
+      });
     });
 
     test('firestore.rules guvenlik kurallari denetimi ve alan/izin simulasyonu',

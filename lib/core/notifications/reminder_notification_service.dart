@@ -12,7 +12,7 @@ enum ReminderSyncOutcome {
 
 /// Yerel günlük hatırlatma bildirim servisi.
 ///
-/// `com.dillia.dillia/system` kanalı üzerinden:
+/// `com.dillia.app/system` kanalı üzerinden:
 /// - Android'de monokrom `ic_stat_dillia` ikonu, `IMPORTANCE_HIGH` kanalı ve
 ///   `setExactAndAllowWhileIdle` tam zamanlı alarmı ile,
 /// - iOS'ta ön plan `UNUserNotificationCenterDelegate` + günlük takvim

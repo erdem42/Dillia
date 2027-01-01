@@ -40,7 +40,7 @@ class LegalDocumentScreen extends ConsumerWidget {
         ),
       LegalDocumentType.kvkkNotice => (
           l10n.legalKvkkTitle,
-          env.privacyPolicyUrl,
+          env.kvkkUrl,
           _kvkkSections(env),
         ),
     };

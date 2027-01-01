@@ -1,6 +1,8 @@
 import 'dart:math';
 
+import '../database/content_database.dart';
 import '../repositories/review_repository.dart';
+import 'answer_normalizer.dart';
 
 /// Uygulamadaki tüm egzersiz türleri (spec bölüm 5, 7, 13).
 enum ExerciseType {
@@ -51,6 +53,7 @@ class ExerciseSpec {
     this.requiresVisual = false,
     this.requiresAudio = false,
     this.requiresExample = false,
+    this.requiresExactTargetInExample = false,
     this.disallowsOrnekForm = false,
     this.requiresSpeech = false,
     this.usesVisualHint = false,
@@ -62,6 +65,7 @@ class ExerciseSpec {
   final bool requiresVisual;
   final bool requiresAudio;
   final bool requiresExample;
+  final bool requiresExactTargetInExample;
   final bool disallowsOrnekForm;
   final bool requiresSpeech;
   final bool usesVisualHint;
@@ -76,12 +80,30 @@ class WordCapabilities {
     required this.hasAudio,
     required this.hasExample,
     this.hasOrnekForm = false,
+    this.exampleContainsExactTarget = true,
   });
+
+  factory WordCapabilities.fromContentWord(ContentWord word) {
+    final hasExample = word.ornekEn != null && word.ornekEn!.trim().isNotEmpty;
+    return WordCapabilities(
+      hasVisual: word.gorsel != null && word.gorsel!.isNotEmpty,
+      hasAudio: word.sesKelime.isNotEmpty,
+      hasExample: hasExample,
+      hasOrnekForm:
+          word.ornekForm != null && word.ornekForm!.trim().isNotEmpty,
+      exampleContainsExactTarget: hasExample &&
+          sentenceContainsExactTargetWord(
+            sentence: word.ornekEn,
+            targetWord: word.en,
+          ),
+    );
+  }
 
   final bool hasVisual;
   final bool hasAudio;
   final bool hasExample;
   final bool hasOrnekForm;
+  final bool exampleContainsExactTarget;
 }
 
 /// Tüm egzersizlerin bildirdiği zorunlu/ipucu kuralları (spec bölüm 13).
@@ -115,6 +137,7 @@ const Map<ExerciseType, ExerciseSpec> kExerciseSpecs = {
   ExerciseType.cumledeBosluk: ExerciseSpec(
     type: ExerciseType.cumledeBosluk,
     requiresExample: true,
+    requiresExactTargetInExample: true,
     disallowsOrnekForm: true,
     usesAudioHint: true,
   ),
@@ -169,6 +192,9 @@ class ExerciseSelector {
     if (spec.requiresVisual && !word.hasVisual) return false;
     if (spec.requiresAudio && (!word.hasAudio || !soundEnabled)) return false;
     if (spec.requiresExample && !word.hasExample) return false;
+    if (spec.requiresExactTargetInExample && !word.exampleContainsExactTarget) {
+      return false;
+    }
     if (spec.disallowsOrnekForm && word.hasOrnekForm) return false;
     if (spec.requiresSpeech && (!speechAvailable || !soundEnabled)) {
       return false;

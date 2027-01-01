@@ -124,11 +124,15 @@ void main() {
 
     await tester.tap(find.byKey(const Key('mc_option_w0002')));
     await tester.pump();
-    // "Yanlış" yazisi yok!
+    // "Yanlış" yazisi ve dogru sikta tik (Icons.check) yok!
     expect(find.text('Yanlış'), findsNothing);
     expect(find.text('Doğru'), findsNothing);
+    expect(find.byIcon(Icons.check), findsNothing);
 
+    // Yanlis cevapta 650 ms'de hala dogru cevabi gostererek bekler, 2 sn sonunda tamamlanir.
     await tester.pump(const Duration(milliseconds: 650));
+    expect(result, isNull);
+    await tester.pump(const Duration(milliseconds: 1400));
     expect(result, isFalse);
   });
 

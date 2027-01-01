@@ -7,7 +7,7 @@
 -keep class io.flutter.plugins.** { *; }
 
 # Dillia native receivers & activity
--keep class com.dillia.dillia.** { *; }
+-keep class com.dillia.app.** { *; }
 
 # SQLite / Drift FFI
 -keep class org.sqlite.** { *; }

@@ -310,7 +310,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     final soundEnabled =
         ref.watch(soundEnabledProvider).asData?.value ?? true;
 
-    final resumeFirstLearning =
+    final rawResumeFirstLearning =
         ref.watch(_inProgressFirstLearningProvider).asData?.value;
     final resumeReview = ref.watch(_inProgressReviewProvider).asData?.value;
     final showBackupCard =
@@ -327,10 +327,35 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
     final learnedEvents =
         ref.watch(_homeLearnedEventsProvider).asData?.value ?? const [];
-    final systemWords =
-        ref.watch(contentWordsProvider).asData?.value ?? const [];
-    final activeOwnWords =
-        ref.watch(_homeActiveOwnWordsProvider).asData?.value ?? const [];
+    final systemWordsAsync = ref.watch(contentWordsProvider);
+    final systemWords = systemWordsAsync.asData?.value ?? const [];
+    final activeOwnWordsAsync = ref.watch(_homeActiveOwnWordsProvider);
+    final activeOwnWords = activeOwnWordsAsync.asData?.value ?? const [];
+
+    FirstLearningProgress? resumeFirstLearning = rawResumeFirstLearning;
+    if (rawResumeFirstLearning != null) {
+      final canValidateIds = rawResumeFirstLearning.kaynak == WordSource.sistem
+          ? systemWordsAsync.hasValue
+          : activeOwnWordsAsync.hasValue;
+      if (canValidateIds) {
+        final validSourceIds =
+            rawResumeFirstLearning.kaynak == WordSource.sistem
+                ? {for (final w in systemWords) w.id}
+                : {for (final uw in activeOwnWords) uw.id};
+        final pruned =
+            rawResumeFirstLearning.pruneAvailableWords(validSourceIds);
+        if (pruned.groupWordIds.isEmpty) {
+          resumeFirstLearning = null;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) {
+              ref.read(firstLearningRepositoryProvider).clearInProgress();
+            }
+          });
+        } else {
+          resumeFirstLearning = pruned;
+        }
+      }
+    }
     final deletedSystemMap =
         ref.watch(deletedLearnedSystemWordsProvider).asData?.value ?? const {};
     final difficultIds = ref.watch(effectiveDifficultWordIdsProvider);
@@ -485,16 +510,37 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                     FilledButton(
                       key: const Key('home_resume_session_button'),
                       onPressed: () async {
-                        if (resumeFirstLearning != null) {
+                        final activeFirst = resumeFirstLearning;
+                        if (activeFirst != null) {
+                          final Set<String> validTargetIds;
+                          if (activeFirst.kaynak == WordSource.sistem) {
+                            final sys = await ref
+                                .read(contentRepositoryProvider)
+                                .getAllWords();
+                            validTargetIds = {for (final w in sys) w.id};
+                          } else {
+                            final own = await ref
+                                .read(userWordsRepositoryProvider)
+                                .getAllActiveWords();
+                            validTargetIds = {for (final w in own) w.id};
+                          }
+                          final cleaned = activeFirst
+                              .pruneAvailableWords(validTargetIds);
+                          if (cleaned.groupWordIds.isEmpty) {
+                            await ref
+                                .read(firstLearningRepositoryProvider)
+                                .clearInProgress();
+                            return;
+                          }
                           final words = await _loadWordsForSource(
-                            resumeFirstLearning.kaynak,
+                            cleaned.kaynak,
                           );
                           if (!mounted) return;
                           await _pushClean<void>(
                             FirstLearningSessionScreen(
-                              initialProgress: resumeFirstLearning,
+                              initialProgress: cleaned,
                               allWords: words,
-                              kaynak: resumeFirstLearning.kaynak,
+                              kaynak: cleaned.kaynak,
                             ),
                           );
                         } else if (resumeReview != null) {

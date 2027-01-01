@@ -16,9 +16,11 @@ import '../../core/entitlements/entitlements_provider.dart';
 import '../../core/error/app_failure.dart';
 import '../../core/error/error_reporter.dart';
 import '../../core/navigation/navigation_providers.dart';
+import '../../core/network/network_checker.dart';
 import '../../core/notifications/reminder_notification_service.dart';
 import '../../core/platform/system_settings_launcher.dart';
 import '../../core/sync/firestore_cloud_sync_store.dart';
+import '../../core/sync/sync_coordinator.dart';
 import '../../core/sync/sync_service.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/digital_time_picker_sheet.dart';
@@ -203,27 +205,31 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   }
 
   Future<void> _attemptSignOutWithUnsyncedCheck() async {
-    final outcome =
-        await ref.read(accountSessionControllerProvider).signOut(force: false);
-    if (!mounted) return;
+    final unsyncedNotice = AppLocalizations.of(context).profileUnsyncedKeptNotice;
+    final fallbackMessenger = ScaffoldMessenger.maybeOf(context);
+    final rootNavKey = ref.read(appNavigatorKeyProvider);
 
-    if (outcome == SignOutOutcome.blockedUnsynced) {
-      final action = await Navigator.of(context).push<UnsyncedAction>(
-        MaterialPageRoute<UnsyncedAction>(
-          builder: (_) => const UnsyncedSignOutPage(),
-        ),
-      );
-      if (action == null || action == UnsyncedAction.cancel || !mounted) {
-        return;
-      }
-      if (action == UnsyncedAction.retry) {
-        await _attemptSignOutWithUnsyncedCheck();
-        return;
-      }
-      await ref.read(accountSessionControllerProvider).signOut(force: true);
-    }
+    final outcome =
+        await ref.read(accountSessionControllerProvider).signOut();
 
     _popToRoot();
+
+    if (outcome == SignOutOutcome.unsyncedKeptLocal) {
+      final rootContext = rootNavKey.currentContext;
+      final messenger = (rootContext != null && rootContext.mounted
+              ? ScaffoldMessenger.maybeOf(rootContext)
+              : null) ??
+          fallbackMessenger;
+      messenger
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            key: const Key('unsynced_kept_sign_out_snackbar'),
+            duration: const Duration(seconds: 5),
+            content: Text(unsyncedNotice),
+          ),
+        );
+    }
   }
 
   void _popToRoot() {
@@ -521,11 +527,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       builder: (_) => const _ImprovementSuggestionSheet(),
     );
     if (!mounted || outcome == null) return;
-    _showSnack(
-      outcome == _FeedbackSubmitResult.openedEmail
-          ? l10n.feedbackEmailFallbackNotice
-          : l10n.profileSuggestionSentNotice,
-    );
+    final notice = switch (outcome) {
+      _FeedbackSubmitResult.openedEmail => l10n.feedbackEmailFallbackNotice,
+      _FeedbackSubmitResult.queuedOffline => l10n.feedbackQueuedOfflineNotice,
+      _FeedbackSubmitResult.sent => l10n.profileSuggestionSentNotice,
+    };
+    _showSnack(notice);
   }
 
   Future<void> _handleInviteFriend() async {
@@ -1543,7 +1550,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   }
 }
 
-enum _FeedbackSubmitResult { saved, openedEmail }
+enum _FeedbackSubmitResult { sent, queuedOffline, openedEmail }
 
 class _ImprovementSuggestionSheet extends ConsumerStatefulWidget {
   const _ImprovementSuggestionSheet();
@@ -1607,13 +1614,27 @@ class _ImprovementSuggestionSheetState
     var cloudSent = false;
     try {
       final store = ref.read(cloudSyncStoreProvider);
-      if (store is! FirestoreCloudSyncStore || Firebase.apps.isNotEmpty) {
+      if (store is FirestoreCloudSyncStore) {
+        if (Firebase.apps.isNotEmpty &&
+            await ref.read(networkCheckerProvider).hasInternetAccess()) {
+          cloudSent = await store
+              .submitFeedback(record)
+              .timeout(const Duration(seconds: 4));
+        }
+      } else {
         cloudSent = await store
             .submitFeedback(record)
             .timeout(const Duration(seconds: 4));
       }
     } catch (_) {
       cloudSent = false;
+    }
+
+    if (!cloudSent && !viaEmail) {
+      await ref
+          .read(settingsRepositoryProvider)
+          .enqueuePendingFeedback(record);
+      ref.read(syncCoordinatorProvider).scheduleFeedbackRetry();
     }
 
     var emailOpened = false;
@@ -1631,6 +1652,10 @@ class _ImprovementSuggestionSheetState
       final mailto = 'mailto:${env.supportEmail}?subject=$subject&body=$body';
       emailOpened = await SystemSettingsLauncher.openExternalUrl(mailto);
       if (!emailOpened && !cloudSent) {
+        await ref
+            .read(settingsRepositoryProvider)
+            .enqueuePendingFeedback(record);
+        ref.read(syncCoordinatorProvider).scheduleFeedbackRetry();
         await Clipboard.setData(ClipboardData(text: text));
       }
     }
@@ -1639,7 +1664,9 @@ class _ImprovementSuggestionSheetState
     Navigator.of(context).pop(
       emailOpened
           ? _FeedbackSubmitResult.openedEmail
-          : _FeedbackSubmitResult.saved,
+          : (cloudSent
+              ? _FeedbackSubmitResult.sent
+              : _FeedbackSubmitResult.queuedOffline),
     );
   }
 

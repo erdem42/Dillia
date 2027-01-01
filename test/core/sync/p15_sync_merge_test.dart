@@ -162,7 +162,8 @@ void main() {
     expect(cloud.eventsByUid['uid_1']!.length, 3);
   });
 
-  test('bekleyen olayla cikis onaysiz silmez; onayli cikis yerel dosyayi siler',
+  test(
+      'gonderilmemis veriyle cikis yerel dosyayi silmez; esitlenince cikis yerel dosyayi siler',
       () async {
     final tempDir = Directory.systemTemp.createTempSync('dillia_signout_');
     addTearDown(() => tempDir.deleteSync(recursive: true));
@@ -176,25 +177,35 @@ void main() {
       nowLocal: DateTime(2026, 12, 16, 10),
     );
 
-    // Cevrimdisiyken cikis denemesi -> blockedUnsynced, dosya silinmez!
+    // Cevrimdisiyken cikis -> unsyncedKeptLocal, hesap dosyasi silinmez!
     cloud.offline = true;
-    final blocked = await syncService.signOut(
+    final kept = await syncService.signOut(
       uid: 'uid_a',
       db: opened.database,
       dbFile: opened.file,
     );
-    expect(blocked, SignOutOutcome.blockedUnsynced);
+    expect(kept, SignOutOutcome.unsyncedKeptLocal);
     expect(opened.file.existsSync(), isTrue);
 
-    // Acik onayla (force: true) cikis -> yerel dosya silinir.
-    final forced = await syncService.signOut(
+    // Cevrimici olunca ayni hesap tekrar acilir, buluta yuklenir ve temiz cikista yerel dosya silinir.
+    cloud.offline = false;
+    final reopened = await manager.openForUid('uid_a');
+    final guestDb = UserDatabase(NativeDatabase.memory());
+    addTearDown(guestDb.close);
+    await syncService.mergeLocalIntoAccount(
       uid: 'uid_a',
-      db: opened.database,
-      dbFile: opened.file,
-      force: true,
+      localDb: guestDb,
+      accountDb: reopened.database,
     );
-    expect(forced, SignOutOutcome.signedOut);
-    expect(opened.file.existsSync(), isFalse);
+    expect(cloud.eventsByUid['uid_a'], hasLength(1));
+
+    final cleaned = await syncService.signOut(
+      uid: 'uid_a',
+      db: reopened.database,
+      dbFile: reopened.file,
+    );
+    expect(cleaned, SignOutOutcome.signedOut);
+    expect(reopened.file.existsSync(), isFalse);
   });
 
   test(

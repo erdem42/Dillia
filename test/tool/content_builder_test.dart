@@ -31,12 +31,12 @@ void main() {
       outputDbFile: outDb,
     );
 
-    expect(count, 100);
+    expect(count, greaterThanOrEqualTo(100));
     expect(outDb.existsSync(), isTrue);
 
     final db = sqlite3.open(outDb.path, mode: OpenMode.readOnly);
     try {
-      expect(db.select('SELECT COUNT(*) FROM words').first.columnAt(0), 100);
+      expect(db.select('SELECT COUNT(*) FROM words').first.columnAt(0), count);
       // Soyut kelime ornegi: gorsel bos.
       final abstractRow =
           db.select("SELECT gorsel_tip, gorsel FROM words WHERE id = 'w0076'");

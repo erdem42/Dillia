@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hesap ve Veri Silme — Dillia</title>
+  <style>
+    :root { --bg:#0f172a; --card:#1e293b; --border:#334155; --text:#f8fafc; --muted:#cbd5e1; --accent:#38bdf8; --danger:#f87171; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,sans-serif; background:var(--bg); color:var(--text); line-height:1.65; }
+    .wrap { max-width:760px; margin:0 auto; padding:40px 20px 64px; }
+    .nav { margin-bottom:24px; font-size:.92rem; }
+    .nav a { color:var(--accent); text-decoration:none; margin-right:16px; }
+    h1 { font-size:1.85rem; margin:0 0 8px; }
+    .updated { color:#94a3b8; font-size:.9rem; margin-bottom:24px; }
+    section { background:var(--card); border:1px solid var(--border); border-radius:16px; padding:20px 22px; margin-bottom:14px; }
+    h2 { font-size:1.08rem; margin:0 0 8px; color:var(--text); }
+    p, ol, ul { margin:0; color:var(--muted); font-size:.96rem; }
+    ol, ul { padding-left:20px; }
+    li { margin-bottom:6px; }
+    .btn {
+      display:inline-block;
+      margin-top:14px;
+      padding:12px 20px;
+      border-radius:12px;
+      background:var(--accent);
+      color:#0f172a;
+      font-weight:700;
+      text-decoration:none;
+    }
+    a { color:var(--accent); }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <nav class="nav">
+      <a href="/">← Dillia</a>
+      <a href="/gizlilik">Gizlilik Politikası</a>
+      <a href="/kullanim-kosullari">Kullanım Koşulları</a>
+      <a href="/kvkk">KVKK</a>
+    </nav>
+    <h1>Hesap ve Veri Silme</h1>
+    <p class="updated">Dillia hesabınızı ve ilişkili tüm bulut verilerinizi istediğiniz an kalıcı olarak silebilirsiniz.</p>
+
+    <section>
+      <h2>1. Uygulama İçinden Anında Silme (Önerilen)</h2>
+      <ol>
+        <li>Dillia uygulamasını açın ve sağ üstteki <strong>Profil ve ayarlar</strong> simgesine dokunun.</li>
+        <li>Sayfanın altındaki <strong>Hesabı sil</strong> seçeneğine dokunun ve onaylayın.</li>
+        <li>Buluttaki tüm tekrar olaylarınız, kendi kelime listeleriniz, ayarlarınız, Firebase kullanıcı kaydınız ve cihazdaki hesap veritabanınız anında kalıcı olarak silinir.</li>
+      </ol>
+    </section>
+
+    <section>
+      <h2>2. Yalnızca Öğrenme İlerlemesini Sıfırlama (Hesabı Kapatmadan)</h2>
+      <p>Hesabınızı ve kendi eklediğiniz kelime listelerini koruyup yalnızca öğrenme/tekrar geçmişinizi sıfırlamak isterseniz <strong>Profil ve ayarlar &gt; İlerlemeyi sil</strong> adımını kullanabilirsiniz.</p>
+    </section>
+
+    <section>
+      <h2>3. Uygulamaya Erişiminiz Yoksa Web / E-posta ile Silme Talebi</h2>
+      <p>Uygulamayı sildiyseniz veya cihazınıza erişiminiz yoksa, Dillia'ya giriş yaptığınız Google e-posta adresinizden (veya kopyaladığınız kullanıcı ID bilgisiyle) destek adresimize silme talebi gönderebilirsiniz. Talebiniz en geç 7 iş günü içinde tamamlanır.</p>
+      <a class="btn" href="mailto:yuksekstudio@gmail.com?subject=Dillia%20Hesap%20Silme%20Talebi&body=Merhaba%2C%0A%0ADillia%20hesab%C4%B1m%C4%B1n%20ve%20ili%C5%9Fkili%20t%C3%BCm%20verilerimin%20kal%C4%B1c%C4%B1%20olarak%20silinmesini%20talep%20ediyorum.%0A%0AGoogle%20Hesap%20E-postas%C4%B1%20%2F%20Kullan%C4%B1c%C4%B1%20ID%3A%20">Silme Talebi Gönder (yuksekstudio@gmail.com)</a>
+    </section>
+
+    <section>
+      <h2>4. Silinen ve Saklanan Veriler</h2>
+      <ul>
+        <li><strong>Kalıcı olarak silinenler:</strong> Firebase Auth kullanıcı hesabınız, Firestore üzerindeki tüm tekrar olayları (<code>olaylar</code>), kendi kelimeleriniz (<code>kelimeler</code>), listeleriniz (<code>listeler</code>) ve ayarlarınız (<code>ayarlar</code>).</li>
+        <li><strong>Mağaza abonelikleri:</strong> Hesap silme işlemi Google Play / App Store aboneliğinizi otomatik iptal etmez; aktif bir aboneliğiniz varsa ilgili mağazanın abonelikler menüsünden iptal etmeniz gerekir.</li>
+      </ul>
+    </section>
+  </main>
+</body>
+</html>

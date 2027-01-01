@@ -41,6 +41,7 @@ class _SpeakExerciseState extends ConsumerState<SpeakExercise> {
   late final SpeechRecognitionService _speechService;
   SpeechStatus? _status;
   bool _isListening = false;
+  bool _hasRecognitionError = false;
   String? _heard;
 
   @override
@@ -78,11 +79,15 @@ class _SpeakExerciseState extends ConsumerState<SpeakExercise> {
       final refreshed = await _speechService.checkAvailability();
       if (!mounted) return;
       setState(() => _status = refreshed);
-      if (refreshed != SpeechStatus.ready) return;
+      if (refreshed != SpeechStatus.ready) {
+        setState(() => _hasRecognitionError = true);
+        return;
+      }
     }
 
     setState(() {
       _isListening = true;
+      _hasRecognitionError = false;
       _heard = null;
     });
 
@@ -91,6 +96,7 @@ class _SpeakExerciseState extends ConsumerState<SpeakExercise> {
         if (!mounted) return;
         setState(() {
           _heard = words;
+          _hasRecognitionError = false;
           if (isFinal) _isListening = false;
         });
       },
@@ -100,21 +106,29 @@ class _SpeakExerciseState extends ConsumerState<SpeakExercise> {
       },
       onError: () {
         if (!mounted) return;
-        setState(() => _isListening = false);
+        setState(() {
+          _isListening = false;
+          _hasRecognitionError = true;
+        });
       },
     );
+  }
+
+  Future<void> _handleSkip() async {
+    if (_isListening) {
+      await _speechService.stopListening();
+      if (mounted) setState(() => _isListening = false);
+    }
+    if (mounted) widget.onCompleted();
   }
 
   bool get _isUnderstood {
     final heard = _heard;
     if (heard == null || heard.trim().isEmpty) return false;
-    final normHeard = normalizeEnglishAnswer(heard)
-        .replaceAll(RegExp(r'[.?!,;]+'), '')
-        .trim();
-    final normPrompt = normalizeEnglishAnswer(widget.promptText)
-        .replaceAll(RegExp(r'[.?!,;]+'), '')
-        .trim();
-    return normHeard.contains(normPrompt) || normPrompt.contains(normHeard);
+    return isSpokenTargetMatched(
+      heard: heard,
+      target: widget.promptText,
+    );
   }
 
   @override
@@ -157,7 +171,10 @@ class _SpeakExerciseState extends ConsumerState<SpeakExercise> {
       );
     }
 
-    final hasResult = !_isListening && _heard != null && _heard!.isNotEmpty;
+    final hasResult = !_isListening &&
+        !_hasRecognitionError &&
+        _heard != null &&
+        _heard!.isNotEmpty;
 
     return Padding(
       key: const Key('exercise_speak'),
@@ -291,14 +308,20 @@ class _SpeakExerciseState extends ConsumerState<SpeakExercise> {
             ),
             const SizedBox(height: 20),
             Text(
-              _isListening
-                  ? (_heard != null && _heard!.isNotEmpty
-                      ? _heard!
-                      : l10n.exerciseSpeakListening)
-                  : l10n.exerciseSpeakTapToStart,
+              _hasRecognitionError
+                  ? l10n.exerciseSpeakCheckInternet
+                  : (_isListening
+                      ? (_heard != null && _heard!.isNotEmpty
+                          ? _heard!
+                          : l10n.exerciseSpeakListening)
+                      : l10n.exerciseSpeakTapToStart),
+              key: _hasRecognitionError
+                  ? const Key('speak_error_message')
+                  : null,
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.titleLarge?.copyWith(
                     fontWeight: FontWeight.w700,
+                    color: _hasRecognitionError ? AppColors.wrong : null,
                   ),
             ),
           ],
@@ -337,7 +360,7 @@ class _SpeakExerciseState extends ConsumerState<SpeakExercise> {
               height: 54,
               child: OutlinedButton(
                 key: const Key('speak_skip_button'),
-                onPressed: widget.onCompleted,
+                onPressed: _handleSkip,
                 style: OutlinedButton.styleFrom(
                   foregroundColor: AppColors.textPrimary,
                   overlayColor: Colors.transparent,
@@ -415,7 +438,7 @@ class _SpeakExerciseState extends ConsumerState<SpeakExercise> {
             height: 52,
             child: OutlinedButton(
               key: const Key('speak_skip_button'),
-              onPressed: widget.onCompleted,
+              onPressed: _handleSkip,
               style: OutlinedButton.styleFrom(
                 foregroundColor: AppColors.textPrimary,
                 overlayColor: Colors.transparent,

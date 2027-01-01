@@ -10,9 +10,11 @@ import '../config/app_config.dart';
 import '../database/user_database.dart';
 import '../learning/fsrs_engine.dart';
 import '../learning/word_state.dart';
+import '../network/network_checker.dart';
 import '../quota/server_clock_tracker.dart';
 import '../repositories/review_repository.dart';
 import '../repositories/settings_repository.dart';
+import 'firestore_cloud_sync_store.dart';
 
 /// Bulut eşitleme deposu soyutlaması (Firestore + testlerde bellek içi sahte).
 /// Sunucu tarafı birleştirme veya Cloud Functions yoktur; istemci sadece
@@ -89,7 +91,7 @@ abstract class CloudSyncStore {
   Future<void> deleteUserTree(String uid);
 }
 
-enum SignOutOutcome { signedOut, blockedUnsynced }
+enum SignOutOutcome { signedOut, unsyncedKeptLocal }
 
 /// Spec bölüm 18 artan bekleme süreleri: 30 sn, 2 dk, 10 dk, en çok 1 saat.
 const List<Duration> kSyncBackoffSchedule = [
@@ -113,7 +115,8 @@ class SyncService {
     required AppConfig config,
     FsrsEngine? fsrsEngine,
     this.serverClockTracker,
-  })  : _fsrs = fsrsEngine ?? FsrsEngine(),
+  })  : _config = config,
+        _fsrs = fsrsEngine ?? FsrsEngine(),
         _calculator = WordStateCalculator(
           config: config,
           fsrsEngine: fsrsEngine ?? FsrsEngine(),
@@ -127,7 +130,106 @@ class SyncService {
   static const String keyLastPushedEntitiesMs =
       'son_yuklenen_kayit_guncelleme_zamani';
 
+  /// Tek bir Firestore ayar belgesinde saklanacak azami karakter sayısı.
+  /// `firestore.rules` üst sınırının (500.000) ve 1 MiB belge sınırının
+  /// güvenli biçimde altındadır; bunu aşan değerler parçalara bölünerek saklanır
+  /// (hiçbir ayar uzunluğu yüzünden sessizce atlanmaz).
+  static const int maxSettingChunkChars = 250000;
+  static const String _chunkPartSeparator = '__part_';
+  static const String _chunkMarkerKey = '__dillia_chunked__';
+
+  /// Bir ayar kaydını Firestore'a güvenli boyutta 1 veya N belge olarak kodlar.
+  static List<Map<String, Object?>> encodeSettingPayloads({
+    required String key,
+    required String value,
+    required int updatedAtMs,
+  }) {
+    if (value.length <= maxSettingChunkChars) {
+      return [
+        {
+          'anahtar': key,
+          'deger': value,
+          'guncelleme_zamani': updatedAtMs,
+        },
+      ];
+    }
+    final payloads = <Map<String, Object?>>[];
+    var partIndex = 0;
+    for (var offset = 0; offset < value.length; offset += maxSettingChunkChars) {
+      final end = math.min(offset + maxSettingChunkChars, value.length);
+      payloads.add({
+        'anahtar': '$key$_chunkPartSeparator$partIndex',
+        'deger': value.substring(offset, end),
+        'guncelleme_zamani': updatedAtMs,
+      });
+      partIndex++;
+    }
+    payloads.add({
+      'anahtar': key,
+      'deger': jsonEncode({_chunkMarkerKey: true, 'parts': partIndex}),
+      'guncelleme_zamani': updatedAtMs,
+    });
+    return payloads;
+  }
+
+  /// Buluttan indirilen ayar belgelerini (varsa parçalı kayıtları birleştirerek) çözer.
+  static List<Map<String, Object?>> decodeRemoteSettingPayloads(
+    List<Map<String, Object?>> rawPayloads,
+  ) {
+    if (rawPayloads.isEmpty) return const [];
+    final partValues = <String, String>{};
+    final rootItems = <Map<String, Object?>>[];
+
+    for (final m in rawPayloads) {
+      final key = m['anahtar'];
+      final val = m['deger'];
+      if (key is! String || val is! String) continue;
+      if (key.contains(_chunkPartSeparator)) {
+        partValues[key] = val;
+      } else {
+        rootItems.add(m);
+      }
+    }
+
+    final decoded = <Map<String, Object?>>[];
+    for (final m in rootItems) {
+      final key = m['anahtar'] as String;
+      final val = m['deger'] as String;
+      if (val.startsWith('{"$_chunkMarkerKey":')) {
+        try {
+          final meta = jsonDecode(val);
+          if (meta is Map && meta[_chunkMarkerKey] == true) {
+            final count = meta['parts'];
+            if (count is int && count > 0) {
+              final buf = StringBuffer();
+              var allFound = true;
+              for (var i = 0; i < count; i++) {
+                final part = partValues['$key$_chunkPartSeparator$i'];
+                if (part == null) {
+                  allFound = false;
+                  break;
+                }
+                buf.write(part);
+              }
+              if (allFound) {
+                decoded.add({
+                  'anahtar': key,
+                  'deger': buf.toString(),
+                  'guncelleme_zamani': m['guncelleme_zamani'],
+                });
+              }
+              continue;
+            }
+          }
+        } catch (_) {}
+      }
+      decoded.add(m);
+    }
+    return decoded;
+  }
+
   final CloudSyncStore cloud;
+  final AppConfig _config;
   final FsrsEngine _fsrs;
   final ServerClockTracker? serverClockTracker;
   final WordStateCalculator _calculator;
@@ -361,13 +463,14 @@ class SyncService {
         if (!SettingsRepository.syncableSettingKeys.contains(s.anahtar)) {
           continue;
         }
-        if (s.deger.length > 500) continue;
         maxPushedMs = math.max(maxPushedMs, s.guncellemeZamani);
-        settingPayloads.add({
-          'anahtar': s.anahtar,
-          'deger': s.deger,
-          'guncelleme_zamani': s.guncellemeZamani,
-        });
+        settingPayloads.addAll(
+          encodeSettingPayloads(
+            key: s.anahtar,
+            value: s.deger,
+            updatedAtMs: s.guncellemeZamani,
+          ),
+        );
       }
       await cloud.putSettingsBatch(uid, settingPayloads);
 
@@ -378,30 +481,175 @@ class SyncService {
       allUploaded = false;
     }
 
+    // 5. Çevrimdışıyken birikmiş geri bildirim kuyruğu varsa onları da gönder.
+    await flushPendingFeedback(db: db);
+    final remainingFeedback =
+        await SettingsRepository(db, _config).getPendingFeedbackQueue();
+    if (remainingFeedback.isNotEmpty) {
+      allUploaded = false;
+    }
+
     return allUploaded;
   }
 
-  /// Hesapsız yerel ilerlemeyi (`localDb`) giriş yapılan hesabın dosyasına
-  /// (`accountDb`) ve buluta birleştirir (spec bölüm 22).
+  /// Yerel kuyrukta bekleyen geri bildirimleri buluta gönderir ve gönderilenleri
+  /// kuyruktan düşer. Ağ yoksa kalan öğeler kuyrukta korunur.
+  Future<int> flushPendingFeedback({
+    required UserDatabase db,
+    NetworkChecker? networkChecker,
+  }) async {
+    final settings = SettingsRepository(db, _config);
+    final pending = await settings.getPendingFeedbackQueue();
+    if (pending.isEmpty) return 0;
+
+    if (cloud is FirestoreCloudSyncStore) {
+      if (Firebase.apps.isEmpty) return 0;
+      if (networkChecker != null &&
+          !(await networkChecker.hasInternetAccess())) {
+        return 0;
+      }
+    }
+
+    var sentCount = 0;
+    for (final item in pending) {
+      final id = item['id'] as String?;
+      if (id == null || id.isEmpty) continue;
+      try {
+        final ok = await cloud.submitFeedback(item);
+        if (!ok) break;
+        await settings.removePendingFeedback(id);
+        sentCount++;
+      } catch (_) {
+        break;
+      }
+    }
+    return sentCount;
+  }
+
+  /// Hesapsız yerel ilerlemeyi (`localDb`) ve varsa önceki çevrimdışı çıkıştan
+  /// korunmuş hesap verisini (`accountDb`) giriş yapılan hesabın dosyasına
+  /// ve buluta birleştirir (spec bölüm 22).
   ///
   /// - Her adım tekrar çalıştırılabilir (idempotent).
   /// - Yarıda kesilirse çift kayıt oluşmaz.
   /// - Giriş yapılan hesabın buluttaki mevcut ayarları korunur, telefondaki
-  ///   varsayılan ayarlar onu ezmez (spec bölüm 22).
+  ///   misafir varsayılan ayarları onu ezmez (spec bölüm 22); ancak aynı hesapta
+  ///   çevrimdışı çıkıştan korunmuş gönderilmemiş ayar/kelime/liste/olaylar
+  ///   eksiksiz buluta yüklenir.
   Future<bool> mergeLocalIntoAccount({
     required String uid,
     required UserDatabase localDb,
     required UserDatabase accountDb,
   }) async {
     final nowMs = DateTime.now().toUtc().millisecondsSinceEpoch;
-    final localEvents = await localDb.select(localDb.tekrarOlaylari).get();
-    final localLists = await localDb.select(localDb.userLists).get();
-    final localWords = await localDb.select(localDb.userWords).get();
+    final sameDb = identical(localDb, accountDb);
+
+    // 0. Önceki çevrimdışı çıkıştan accountDb'de bekleyen bulut sıfırlaması varsa uygula.
+    final accountPendingResetMs = await _getIntSetting(
+      accountDb,
+      UserDatabase.pendingCloudResetAtSettingKey,
+    );
+    if (accountPendingResetMs != null) {
+      await cloud.resetCloudProgress(uid, resetAtMs: accountPendingResetMs);
+      await _deleteSetting(
+        accountDb,
+        UserDatabase.pendingCloudResetAtSettingKey,
+      );
+    }
+
+    final accountEffectiveResetMs = await _getIntSetting(
+      accountDb,
+      UserDatabase.progressResetAtSettingKey,
+    );
+    final accountLastPushed =
+        await _getIntSetting(accountDb, keyLastPushedEntitiesMs) ?? 0;
+
+    final accountPendingQueue = await (accountDb.select(accountDb.syncQueue)
+          ..where((t) => t.durum.equals('bekliyor')))
+        .get();
+    final accountUnpushedLists = await (accountDb.select(accountDb.userLists)
+          ..where(
+            (t) => t.guncellemeZamani.isBiggerThanValue(accountLastPushed),
+          ))
+        .get();
+    final accountUnpushedWords = await (accountDb.select(accountDb.userWords)
+          ..where(
+            (t) => t.guncellemeZamani.isBiggerThanValue(accountLastPushed),
+          ))
+        .get();
+    final rawAccountUnpushedSettings =
+        await (accountDb.select(accountDb.appSettings)
+              ..where(
+                (t) => t.guncellemeZamani.isBiggerThanValue(accountLastPushed),
+              ))
+            .get();
+    final accountUnpushedSettings = <AppSettingRow>[
+      for (final s in rawAccountUnpushedSettings)
+        if (SettingsRepository.syncableSettingKeys.contains(s.anahtar)) s,
+    ];
+
+    final localEvents = sameDb
+        ? const <TekrarOlayiRow>[]
+        : await localDb.select(localDb.tekrarOlaylari).get();
+    final localLists = sameDb
+        ? const <UserListRow>[]
+        : await localDb.select(localDb.userLists).get();
+    final localWords = sameDb
+        ? const <UserWordRow>[]
+        : await localDb.select(localDb.userWords).get();
 
     int? latestServerMs;
 
-    // 1. Önce yerel olayları paralel gruplar halinde buluta yükle (olay_id belge kimliği -> çift olmaz).
+    // 1a. accountDb içinde çevrimdışı çıkıştan kalmış bekleyen olayları buluta yükle.
     const eventChunkSize = 8;
+    final accountEventsToUpload = <TekrarOlayiRow>[];
+    final finalizedQueueIds = <String>[];
+    for (final q in accountPendingQueue) {
+      final ev = await (accountDb.select(accountDb.tekrarOlaylari)
+            ..where((t) => t.olayId.equals(q.olayId)))
+          .getSingleOrNull();
+      if (ev == null) {
+        await (accountDb.delete(accountDb.syncQueue)
+              ..where((t) => t.olayId.equals(q.olayId)))
+            .go();
+        continue;
+      }
+      if (accountEffectiveResetMs != null &&
+          ev.cihazZamani <= accountEffectiveResetMs) {
+        finalizedQueueIds.add(q.olayId);
+        continue;
+      }
+      accountEventsToUpload.add(ev);
+    }
+
+    for (var i = 0; i < accountEventsToUpload.length; i += eventChunkSize) {
+      final end = math.min(i + eventChunkSize, accountEventsToUpload.length);
+      final chunk = accountEventsToUpload.sublist(i, end);
+      final times = await Future.wait<int>([
+        for (final e in chunk) cloud.putEvent(uid, _eventToMap(e)),
+      ]);
+      for (final sMs in times) {
+        if (sMs > 0) {
+          latestServerMs = math.max(latestServerMs ?? 0, sMs);
+        }
+      }
+      for (final e in chunk) {
+        finalizedQueueIds.add(e.olayId);
+      }
+    }
+
+    for (final olayId in finalizedQueueIds) {
+      await (accountDb.update(accountDb.syncQueue)
+            ..where((t) => t.olayId.equals(olayId)))
+          .write(
+        SyncQueueCompanion(
+          durum: const Value('gonderildi'),
+          sonDeneme: Value(nowMs),
+        ),
+      );
+    }
+
+    // 1b. Misafir (localDb) olaylarını paralel gruplar halinde buluta yükle (olay_id belge kimliği -> çift olmaz).
     for (var i = 0; i < localEvents.length; i += eventChunkSize) {
       final end = math.min(i + eventChunkSize, localEvents.length);
       final chunk = localEvents.sublist(i, end);
@@ -415,43 +663,7 @@ class SyncService {
       }
     }
 
-    await Future.wait<void>([
-      if (localLists.isNotEmpty)
-        cloud.putUserListsBatch(
-          uid,
-          [
-            for (final l in localLists)
-              {
-                'id': l.id,
-                'ad': l.ad,
-                'olusturma_zamani': l.olusturmaZamani,
-                'guncelleme_zamani': l.guncellemeZamani,
-                'silindi': l.silindi,
-              },
-          ],
-        ),
-      if (localWords.isNotEmpty)
-        cloud.putUserWordsBatch(
-          uid,
-          [
-            for (final w in localWords)
-              {
-                'id': w.id,
-                'liste_id': w.listeId,
-                'en': w.en,
-                'tr': w.tr,
-                'ornek_en': w.ornekEn,
-                'ornek_tr': w.ornekTr,
-                if (w.notMetni != null) 'not_metni': w.notMetni,
-                'olusturma_zamani': w.olusturmaZamani,
-                'guncelleme_zamani': w.guncellemeZamani,
-                'silindi': w.silindi,
-              },
-          ],
-        ),
-    ]);
-
-    // 2. Hesabın tüm bulut verisini tek paralel turda indirip accountDb'ye birleştir.
+    // 2. Hesabın mevcut bulut verisini tek paralel turda indir.
     final remoteResults = await Future.wait<Object?>([
       cloud.fetchProgressResetTimestamp(uid),
       cloud.fetchEvents(uid),
@@ -465,10 +677,87 @@ class SyncService {
     final remoteWords = remoteResults[3]! as List<Map<String, Object?>>;
     final remoteSettings = remoteResults[4]! as List<Map<String, Object?>>;
 
+    // 3. Hem accountDb'deki gönderilmemiş liste/kelimeleri hem de localDb'deki
+    // liste/kelimeleri LWW kuralıyla buluta yükle ve accountDb'ye birleştir.
+    final remoteListUpdatedById = <String, int>{
+      for (final m in remoteLists)
+        if (m['id'] is String)
+          m['id'] as String: (m['guncelleme_zamani'] as int?) ?? 0,
+    };
+    final candidateListsById = <String, UserListRow>{};
+    for (final l in localLists) {
+      candidateListsById[l.id] = l;
+    }
+    for (final l in accountUnpushedLists) {
+      final prev = candidateListsById[l.id];
+      if (prev == null || l.guncellemeZamani >= prev.guncellemeZamani) {
+        candidateListsById[l.id] = l;
+      }
+    }
+    final listsToUpload = <Map<String, Object?>>[];
+    for (final l in candidateListsById.values) {
+      final remoteUpdated = remoteListUpdatedById[l.id];
+      if (remoteUpdated == null || l.guncellemeZamani >= remoteUpdated) {
+        listsToUpload.add({
+          'id': l.id,
+          'ad': l.ad,
+          'olusturma_zamani': l.olusturmaZamani,
+          'guncelleme_zamani': l.guncellemeZamani,
+          'silindi': l.silindi,
+        });
+      }
+    }
+
+    final remoteWordUpdatedById = <String, int>{
+      for (final m in remoteWords)
+        if (m['id'] is String)
+          m['id'] as String: (m['guncelleme_zamani'] as int?) ?? 0,
+    };
+    final candidateWordsById = <String, UserWordRow>{};
+    for (final w in localWords) {
+      candidateWordsById[w.id] = w;
+    }
+    for (final w in accountUnpushedWords) {
+      final prev = candidateWordsById[w.id];
+      if (prev == null || w.guncellemeZamani >= prev.guncellemeZamani) {
+        candidateWordsById[w.id] = w;
+      }
+    }
+    final wordsToUpload = <Map<String, Object?>>[];
+    for (final w in candidateWordsById.values) {
+      final remoteUpdated = remoteWordUpdatedById[w.id];
+      if (remoteUpdated == null || w.guncellemeZamani >= remoteUpdated) {
+        wordsToUpload.add({
+          'id': w.id,
+          'liste_id': w.listeId,
+          'en': w.en,
+          'tr': w.tr,
+          'ornek_en': w.ornekEn,
+          'ornek_tr': w.ornekTr,
+          if (w.notMetni != null) 'not_metni': w.notMetni,
+          'olusturma_zamani': w.olusturmaZamani,
+          'guncelleme_zamani': w.guncellemeZamani,
+          'silindi': w.silindi,
+        });
+      }
+    }
+
+    await Future.wait<void>([
+      if (listsToUpload.isNotEmpty)
+        cloud.putUserListsBatch(uid, listsToUpload),
+      if (wordsToUpload.isNotEmpty)
+        cloud.putUserWordsBatch(uid, wordsToUpload),
+    ]);
+
+    final effectiveIgnoreResetMs = (remoteResetMs != null &&
+            accountEffectiveResetMs != null)
+        ? math.max(remoteResetMs, accountEffectiveResetMs)
+        : (remoteResetMs ?? accountEffectiveResetMs);
+
     final maxEventServerMs = await _mergeRemoteEvents(
       accountDb,
       remoteEvents,
-      ignoreBeforeOrAtMs: remoteResetMs,
+      ignoreBeforeOrAtMs: effectiveIgnoreResetMs,
     );
     if (maxEventServerMs != null && maxEventServerMs > 0) {
       await _setIntSetting(
@@ -480,8 +769,14 @@ class SyncService {
       latestServerMs = math.max(latestServerMs ?? 0, maxEventServerMs);
     }
 
-    await _mergeRemoteLists(accountDb, remoteLists);
-    await _mergeRemoteWords(accountDb, remoteWords);
+    await _mergeRemoteLists(accountDb, [
+      ...remoteLists,
+      ...listsToUpload,
+    ]);
+    await _mergeRemoteWords(accountDb, [
+      ...remoteWords,
+      ...wordsToUpload,
+    ]);
 
     // Yerel medya yollarını aynı kelime id'si için koru.
     for (final w in localWords) {
@@ -499,32 +794,181 @@ class SyncService {
     }
 
     // Spec bölüm 22: "Ayarlar: giriş yapılan hesabın ayarları korunur,
-    // telefondaki ayarlar onu ezmez." Yalnızca bulutta olmayan ayarlar yüklenir.
-    final remoteSettingKeys = {
-      for (final m in remoteSettings) m['anahtar'] as String,
+    // telefondaki ayarlar onu ezmez."
+    // - Önce accountDb'de çevrimdışı çıkıştan kalmış gönderilmemiş hesap ayarları
+    //   bulutla LWW / birleşim kuralına göre eşitlenir.
+    // - Ardından misafir (localDb) ayarlarından yalnızca bulutta/hesapta olmayanlar
+    //   yüklenir; bilinen kelimeler ve özel tekrar klasörleri birleştirilir.
+    final decodedRemoteSettings = decodeRemoteSettingPayloads(remoteSettings);
+    final remoteSettingsByKey = <String, Map<String, Object?>>{
+      for (final m in decodedRemoteSettings) m['anahtar'] as String: m,
     };
-    final localSettings = await localDb.select(localDb.appSettings).get();
-    final missingOnCloud = <Map<String, Object?>>[];
+    final settingsToUpload = <Map<String, Object?>>[];
+    final mergedRemoteForLocalApply = <Map<String, Object?>>[
+      ...decodedRemoteSettings,
+    ];
+
+    for (final s in accountUnpushedSettings) {
+      final remoteEntry = remoteSettingsByKey[s.anahtar];
+      if (s.anahtar == SettingsRepository.keyKnownSystemWords &&
+          remoteEntry != null) {
+        final mergedVal = _unionJsonStringLists(
+          remoteEntry['deger'] as String? ?? '[]',
+          s.deger,
+        );
+        if (mergedVal != null && mergedVal != remoteEntry['deger']) {
+          final ts = math.max(
+            nowMs,
+            math.max(
+              (remoteEntry['guncelleme_zamani'] as int?) ?? 0,
+              s.guncellemeZamani,
+            ),
+          );
+          settingsToUpload.addAll(
+            encodeSettingPayloads(
+              key: s.anahtar,
+              value: mergedVal,
+              updatedAtMs: ts,
+            ),
+          );
+          final entry = {
+            'anahtar': s.anahtar,
+            'deger': mergedVal,
+            'guncelleme_zamani': ts,
+          };
+          remoteSettingsByKey[s.anahtar] = entry;
+          mergedRemoteForLocalApply.add(entry);
+        }
+      } else if (s.anahtar == SettingsRepository.keyCustomReviewFolders &&
+          remoteEntry != null) {
+        final mergedFolders = _unionCustomFoldersJson(
+          remoteEntry['deger'] as String? ?? '[]',
+          s.deger,
+        );
+        if (mergedFolders != null && mergedFolders != remoteEntry['deger']) {
+          final ts = math.max(
+            nowMs,
+            math.max(
+              (remoteEntry['guncelleme_zamani'] as int?) ?? 0,
+              s.guncellemeZamani,
+            ),
+          );
+          settingsToUpload.addAll(
+            encodeSettingPayloads(
+              key: s.anahtar,
+              value: mergedFolders,
+              updatedAtMs: ts,
+            ),
+          );
+          final entry = {
+            'anahtar': s.anahtar,
+            'deger': mergedFolders,
+            'guncelleme_zamani': ts,
+          };
+          remoteSettingsByKey[s.anahtar] = entry;
+          mergedRemoteForLocalApply.add(entry);
+        }
+      } else {
+        final remoteUpdated = (remoteEntry?['guncelleme_zamani'] as int?) ?? 0;
+        if (remoteEntry == null || s.guncellemeZamani >= remoteUpdated) {
+          settingsToUpload.addAll(
+            encodeSettingPayloads(
+              key: s.anahtar,
+              value: s.deger,
+              updatedAtMs: s.guncellemeZamani,
+            ),
+          );
+          final entry = {
+            'anahtar': s.anahtar,
+            'deger': s.deger,
+            'guncelleme_zamani': s.guncellemeZamani,
+          };
+          remoteSettingsByKey[s.anahtar] = entry;
+          mergedRemoteForLocalApply.add(entry);
+        }
+      }
+    }
+
+    final localSettings = sameDb
+        ? const <AppSettingRow>[]
+        : await localDb.select(localDb.appSettings).get();
     for (final s in localSettings) {
       if (!SettingsRepository.syncableSettingKeys.contains(s.anahtar)) continue;
-      if (s.deger.length > 500) continue;
-      if (remoteSettingKeys.contains(s.anahtar)) continue;
-      missingOnCloud.add({
-        'anahtar': s.anahtar,
-        'deger': s.deger,
-        'guncelleme_zamani': s.guncellemeZamani,
-      });
+      final remoteEntry = remoteSettingsByKey[s.anahtar];
+      if (remoteEntry == null) {
+        settingsToUpload.addAll(
+          encodeSettingPayloads(
+            key: s.anahtar,
+            value: s.deger,
+            updatedAtMs: s.guncellemeZamani,
+          ),
+        );
+        mergedRemoteForLocalApply.add({
+          'anahtar': s.anahtar,
+          'deger': s.deger,
+          'guncelleme_zamani': s.guncellemeZamani,
+        });
+      } else if (s.anahtar == SettingsRepository.keyKnownSystemWords) {
+        final mergedVal = _unionJsonStringLists(
+          remoteEntry['deger'] as String? ?? '[]',
+          s.deger,
+        );
+        if (mergedVal != null && mergedVal != remoteEntry['deger']) {
+          final ts = math.max(
+            nowMs,
+            math.max(
+              (remoteEntry['guncelleme_zamani'] as int?) ?? 0,
+              s.guncellemeZamani,
+            ),
+          );
+          settingsToUpload.addAll(
+            encodeSettingPayloads(
+              key: s.anahtar,
+              value: mergedVal,
+              updatedAtMs: ts,
+            ),
+          );
+          mergedRemoteForLocalApply.add({
+            'anahtar': s.anahtar,
+            'deger': mergedVal,
+            'guncelleme_zamani': ts,
+          });
+        }
+      } else if (s.anahtar == SettingsRepository.keyCustomReviewFolders) {
+        final mergedFolders = _unionCustomFoldersJson(
+          remoteEntry['deger'] as String? ?? '[]',
+          s.deger,
+        );
+        if (mergedFolders != null && mergedFolders != remoteEntry['deger']) {
+          final ts = math.max(
+            nowMs,
+            math.max(
+              (remoteEntry['guncelleme_zamani'] as int?) ?? 0,
+              s.guncellemeZamani,
+            ),
+          );
+          settingsToUpload.addAll(
+            encodeSettingPayloads(
+              key: s.anahtar,
+              value: mergedFolders,
+              updatedAtMs: ts,
+            ),
+          );
+          mergedRemoteForLocalApply.add({
+            'anahtar': s.anahtar,
+            'deger': mergedFolders,
+            'guncelleme_zamani': ts,
+          });
+        }
+      }
     }
-    await cloud.putSettingsBatch(uid, missingOnCloud);
-    await _mergeRemoteSettings(
-      accountDb,
-      [...missingOnCloud, ...remoteSettings],
-    );
+    await cloud.putSettingsBatch(uid, settingsToUpload);
+    await _mergeRemoteSettings(accountDb, mergedRemoteForLocalApply);
 
     final mergedLists = await accountDb.select(accountDb.userLists).get();
     final mergedWords = await accountDb.select(accountDb.userWords).get();
     final mergedSettings = await accountDb.select(accountDb.appSettings).get();
-    var maxMergedEntityMs = nowMs;
+    var maxMergedEntityMs = 0;
     for (final l in mergedLists) {
       maxMergedEntityMs = math.max(maxMergedEntityMs, l.guncellemeZamani);
     }
@@ -542,6 +986,19 @@ class SyncService {
       maxMergedEntityMs,
       nowMs,
     );
+
+    // Misafir veritabanında bekleyen geri bildirim varsa hesap veritabanına taşı ve gönder.
+    if (!sameDb) {
+      final localFeedbacks =
+          await SettingsRepository(localDb, _config).getPendingFeedbackQueue();
+      if (localFeedbacks.isNotEmpty) {
+        final accountSettings = SettingsRepository(accountDb, _config);
+        for (final item in localFeedbacks) {
+          await accountSettings.enqueuePendingFeedback(item);
+        }
+      }
+    }
+    await flushPendingFeedback(db: accountDb);
 
     if (latestServerMs != null && latestServerMs > 0) {
       await _recordVerifiedServerTime(
@@ -581,16 +1038,15 @@ class SyncService {
 
   /// Çıkış öncesi yalnızca henüz buluta yüklenmemiş yerel değişiklikler varsa
   /// onları göndermeyi dener; zaten her şey eşitlenmişse ağ çağrısı yapmaz.
-  /// `force == false` iken eşitlenmemiş tekrar olayı kalırsa
-  /// [SignOutOutcome.blockedUnsynced] döner.
+  /// Bekleyen herhangi bir veri (tekrar olayı, liste, kelime, ayar veya ilerleme
+  /// sıfırlama) yüklenemezse [SignOutOutcome.unsyncedKeptLocal] döner ve hesabın
+  /// yerel veritabanı silinmez (tekrar aynı hesapla giriş yapınca buluta yüklenir).
   Future<SignOutOutcome> prepareSignOut({
     required String uid,
     required UserDatabase db,
-    bool force = false,
+    NetworkChecker? networkChecker,
   }) async {
-    if (force) {
-      return SignOutOutcome.signedOut;
-    }
+    await flushPendingFeedback(db: db, networkChecker: networkChecker);
 
     final pendingResetMs = await _getIntSetting(
       db,
@@ -613,9 +1069,7 @@ class SyncService {
         .get();
     final unpushedSettings = [
       for (final s in rawSettings)
-        if (SettingsRepository.syncableSettingKeys.contains(s.anahtar) &&
-            s.deger.length <= 500)
-          s,
+        if (SettingsRepository.syncableSettingKeys.contains(s.anahtar)) s,
     ];
 
     final hasAnythingToPush = pendingResetMs != null ||
@@ -628,8 +1082,15 @@ class SyncService {
       return SignOutOutcome.signedOut;
     }
 
+    if (cloud is FirestoreCloudSyncStore &&
+        networkChecker != null &&
+        !(await networkChecker.hasInternetAccess())) {
+      return SignOutOutcome.unsyncedKeptLocal;
+    }
+
     final nowMs = DateTime.now().toUtc().millisecondsSinceEpoch;
     var networkAborted = false;
+    var anyPushFailed = false;
 
     if (pendingResetMs != null) {
       try {
@@ -637,6 +1098,7 @@ class SyncService {
         await _deleteSetting(db, UserDatabase.pendingCloudResetAtSettingKey);
       } catch (_) {
         networkAborted = true;
+        anyPushFailed = true;
       }
     }
 
@@ -678,6 +1140,7 @@ class SyncService {
             ),
           );
         } catch (e) {
+          anyPushFailed = true;
           await (db.update(db.syncQueue)
                 ..where((t) => t.olayId.equals(q.olayId)))
               .write(
@@ -694,80 +1157,113 @@ class SyncService {
       }
     }
 
-    if (!networkAborted) {
-      try {
-        await Future.wait<void>([
-          if (unpushedLists.isNotEmpty)
-            cloud.putUserListsBatch(
-              uid,
-              [
-                for (final l in unpushedLists)
-                  {
-                    'id': l.id,
-                    'ad': l.ad,
-                    'olusturma_zamani': l.olusturmaZamani,
-                    'guncelleme_zamani': l.guncellemeZamani,
-                    'silindi': l.silindi,
-                  },
-              ],
-            ),
-          if (unpushedWords.isNotEmpty)
-            cloud.putUserWordsBatch(
-              uid,
-              [
-                for (final w in unpushedWords)
-                  {
-                    'id': w.id,
-                    'liste_id': w.listeId,
-                    'en': w.en,
-                    'tr': w.tr,
-                    'ornek_en': w.ornekEn,
-                    'ornek_tr': w.ornekTr,
-                    if (w.notMetni != null) 'not_metni': w.notMetni,
-                    'olusturma_zamani': w.olusturmaZamani,
-                    'guncelleme_zamani': w.guncellemeZamani,
-                    'silindi': w.silindi,
-                  },
-              ],
-            ),
-          if (unpushedSettings.isNotEmpty)
-            cloud.putSettingsBatch(
-              uid,
-              [
-                for (final s in unpushedSettings)
-                  {
-                    'anahtar': s.anahtar,
-                    'deger': s.deger,
-                    'guncelleme_zamani': s.guncellemeZamani,
-                  },
-              ],
-            ),
-        ]);
-      } catch (_) {}
+    final hasUnpushedEntities = unpushedLists.isNotEmpty ||
+        unpushedWords.isNotEmpty ||
+        unpushedSettings.isNotEmpty;
+
+    if (hasUnpushedEntities) {
+      if (networkAborted) {
+        anyPushFailed = true;
+      } else {
+        try {
+          var maxPushedMs = lastPushed;
+          for (final l in unpushedLists) {
+            maxPushedMs = math.max(maxPushedMs, l.guncellemeZamani);
+          }
+          for (final w in unpushedWords) {
+            maxPushedMs = math.max(maxPushedMs, w.guncellemeZamani);
+          }
+          final settingPayloads = <Map<String, Object?>>[];
+          for (final s in unpushedSettings) {
+            maxPushedMs = math.max(maxPushedMs, s.guncellemeZamani);
+            settingPayloads.addAll(
+              encodeSettingPayloads(
+                key: s.anahtar,
+                value: s.deger,
+                updatedAtMs: s.guncellemeZamani,
+              ),
+            );
+          }
+
+          await Future.wait<void>([
+            if (unpushedLists.isNotEmpty)
+              cloud.putUserListsBatch(
+                uid,
+                [
+                  for (final l in unpushedLists)
+                    {
+                      'id': l.id,
+                      'ad': l.ad,
+                      'olusturma_zamani': l.olusturmaZamani,
+                      'guncelleme_zamani': l.guncellemeZamani,
+                      'silindi': l.silindi,
+                    },
+                ],
+              ),
+            if (unpushedWords.isNotEmpty)
+              cloud.putUserWordsBatch(
+                uid,
+                [
+                  for (final w in unpushedWords)
+                    {
+                      'id': w.id,
+                      'liste_id': w.listeId,
+                      'en': w.en,
+                      'tr': w.tr,
+                      'ornek_en': w.ornekEn,
+                      'ornek_tr': w.ornekTr,
+                      if (w.notMetni != null) 'not_metni': w.notMetni,
+                      'olusturma_zamani': w.olusturmaZamani,
+                      'guncelleme_zamani': w.guncellemeZamani,
+                      'silindi': w.silindi,
+                    },
+                ],
+              ),
+            if (settingPayloads.isNotEmpty)
+              cloud.putSettingsBatch(uid, settingPayloads),
+          ]);
+
+          if (maxPushedMs > lastPushed) {
+            await _setIntSetting(db, keyLastPushedEntitiesMs, maxPushedMs, nowMs);
+          }
+        } catch (_) {
+          anyPushFailed = true;
+        }
+      }
     }
 
     final remainingPending = await (db.select(db.syncQueue)
           ..where((t) => t.durum.equals('bekliyor')))
         .get();
-    if (remainingPending.isNotEmpty) {
-      return SignOutOutcome.blockedUnsynced;
+    final remainingReset = await _getIntSetting(
+      db,
+      UserDatabase.pendingCloudResetAtSettingKey,
+    );
+    if (anyPushFailed || remainingPending.isNotEmpty || remainingReset != null) {
+      return SignOutOutcome.unsyncedKeptLocal;
     }
     return SignOutOutcome.signedOut;
   }
 
-  /// Çıkış akışı (spec bölüm 22):
-  /// Önce bekleyen kuyruğu eşitlemeyi dener. Eşitlenmemiş olay kalırsa ve
-  /// `force == false` ise hiçbir şey silmeden [SignOutOutcome.blockedUnsynced]
-  /// döner. Onaylı veya temiz çıkışta yerel veritabanı dosyasını siler.
+  /// Çıkış akışı:
+  /// Önce bekleyen değişiklikleri eşitlemeyi dener. Gönderilmemiş veri kalırsa
+  /// hesabın yerel veritabanı dosyasını SİLMEDEN bağlantıyı kapatır ve
+  /// [SignOutOutcome.unsyncedKeptLocal] döner; tüm veriler eşitlenmişse yerel
+  /// hesap veritabanı dosyasını kapatıp siler ([SignOutOutcome.signedOut]).
   Future<SignOutOutcome> signOut({
     required String uid,
     required UserDatabase db,
     required File dbFile,
-    bool force = false,
+    NetworkChecker? networkChecker,
   }) async {
-    final outcome = await prepareSignOut(uid: uid, db: db, force: force);
-    if (outcome == SignOutOutcome.blockedUnsynced) {
-      return SignOutOutcome.blockedUnsynced;
+    final outcome = await prepareSignOut(
+      uid: uid,
+      db: db,
+      networkChecker: networkChecker,
+    );
+    if (outcome == SignOutOutcome.unsyncedKeptLocal) {
+      await db.closeForRemoval();
+      return SignOutOutcome.unsyncedKeptLocal;
     }
 
     await db.closeForRemoval(dbFile);
@@ -1041,28 +1537,79 @@ class SyncService {
     UserDatabase db,
     List<Map<String, Object?>> remoteSettings,
   ) async {
-    if (remoteSettings.isEmpty) return;
+    final decoded = decodeRemoteSettingPayloads(remoteSettings);
+    if (decoded.isEmpty) return;
     await db.transaction(() async {
       final existing = {
         for (final row in await db.select(db.appSettings).get())
           row.anahtar: row,
       };
-      for (final m in remoteSettings) {
+      for (final m in decoded) {
         final key = m['anahtar'] as String;
         if (!SettingsRepository.syncableSettingKeys.contains(key)) continue;
         final remoteUpdated = m['guncelleme_zamani'] as int;
         final local = existing[key];
         if (local != null && local.guncellemeZamani >= remoteUpdated) continue;
 
+        final row = AppSettingRow(
+          anahtar: key,
+          deger: m['deger'] as String,
+          guncellemeZamani: remoteUpdated,
+        );
+        existing[key] = row;
         await db.into(db.appSettings).insertOnConflictUpdate(
               AppSettingsCompanion.insert(
                 anahtar: key,
-                deger: m['deger'] as String,
+                deger: row.deger,
                 guncellemeZamani: remoteUpdated,
               ),
             );
       }
     });
+  }
+
+  static String? _unionJsonStringLists(String jsonA, String jsonB) {
+    try {
+      final listA = (jsonDecode(jsonA) as List<dynamic>)
+          .whereType<String>()
+          .toList();
+      final listB = (jsonDecode(jsonB) as List<dynamic>)
+          .whereType<String>()
+          .toList();
+      final seen = <String>{...listA};
+      final merged = <String>[...listA];
+      for (final id in listB) {
+        if (seen.add(id)) merged.add(id);
+      }
+      return jsonEncode(merged);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static String? _unionCustomFoldersJson(String remoteJson, String localJson) {
+    try {
+      final remoteList = (jsonDecode(remoteJson) as List<dynamic>)
+          .whereType<Map<String, dynamic>>()
+          .map(CustomReviewFolder.fromJson)
+          .where((f) => f.id.isNotEmpty && f.name.isNotEmpty)
+          .toList();
+      final localList = (jsonDecode(localJson) as List<dynamic>)
+          .whereType<Map<String, dynamic>>()
+          .map(CustomReviewFolder.fromJson)
+          .where((f) => f.id.isNotEmpty && f.name.isNotEmpty)
+          .toList();
+      final seenIds = <String>{for (final f in remoteList) f.id};
+      final merged = <CustomReviewFolder>[...remoteList];
+      for (final f in localList) {
+        if (seenIds.add(f.id)) {
+          merged.add(f);
+        }
+      }
+      return jsonEncode([for (final f in merged) f.toJson()]);
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<int?> _getIntSetting(UserDatabase db, String key) async {

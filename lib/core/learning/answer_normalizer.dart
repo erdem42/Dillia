@@ -32,6 +32,70 @@ String normalizeEnglishAnswer(String raw) {
 bool isExactTypingMatch({required String input, required String expected}) =>
     normalizeEnglishAnswer(input) == normalizeEnglishAnswer(expected);
 
+/// Türkçe metin karşılaştırmaları (Eşleştirme ve Zıpla tekillik kontrolleri) için
+/// Türkçe büyük/küçük harf (`İ -> i`, `I -> ı`) duyarlı normalizasyon.
+String normalizeTurkishText(String raw) {
+  final trimmed = raw.trim();
+  if (trimmed.isEmpty) return '';
+
+  final buf = StringBuffer();
+  for (final rune in trimmed.runes) {
+    if (rune == 0x0307) continue; // Combining dot above
+    final ch = String.fromCharCode(rune);
+    switch (ch) {
+      case '\u0130': // İ
+        buf.write('i');
+      case 'I':
+        buf.write('\u0131'); // ı
+      case '\u2019':
+      case '\u2018':
+        buf.write("'");
+      default:
+        buf.write(ch.toLowerCase());
+    }
+  }
+  return buf.toString().replaceAll(RegExp(r'\s+'), ' ').trim();
+}
+
+/// Konuşma tanıma ("Söyle") metnini kelime listesine ayırır.
+List<String> tokenizeSpokenWords(String raw) {
+  final normalized = normalizeEnglishAnswer(raw)
+      .replaceAll(RegExp(r"[^a-z0-9'\s]+"), ' ')
+      .trim();
+  if (normalized.isEmpty) return const [];
+  return normalized
+      .split(RegExp(r'\s+'))
+      .map((w) => w.replaceAll(RegExp(r"^'+|'+$"), ''))
+      .where((w) => w.isNotEmpty)
+      .toList();
+}
+
+/// "Söyle" egzersizi eşleşme kuralı:
+/// - Parça / alt-dize eşleşmesi yoktur (`"coff"` veya `"pineapple"` kabul edilmez).
+/// - Karşılaştırma kelime kelime yapılır.
+/// - Hedefin tamamı (tüm kelimeleri sırasıyla) söylenmiş olmalıdır; fazladan
+///   söylenen kelimeler kabul edilir.
+bool isSpokenTargetMatched({
+  required String heard,
+  required String target,
+}) {
+  final targetWords = tokenizeSpokenWords(target);
+  final heardWords = tokenizeSpokenWords(heard);
+  if (targetWords.isEmpty || heardWords.isEmpty) return false;
+  if (heardWords.length < targetWords.length) return false;
+
+  var targetIndex = 0;
+  for (final word in heardWords) {
+    if (word == targetWords[targetIndex]) {
+      targetIndex++;
+      if (targetIndex == targetWords.length) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 /// Cümleyi kelime parçalarına böler (Cümle kur egzersizi için).
 List<String> tokenizeSentence(String sentence) =>
     sentence.trim().split(RegExp(r'\s+')).where((t) => t.isNotEmpty).toList();
@@ -69,23 +133,56 @@ bool isSentenceOrderAccepted({
   return false;
 }
 
+String _normalizeApostrophesKeepLength(String input) =>
+    input.replaceAll('\u2019', "'").replaceAll('\u2018', "'");
+
+RegExpMatch? _findExactTargetWordMatch({
+  required String sentence,
+  required String targetWord,
+}) {
+  final cleanTarget = _normalizeApostrophesKeepLength(targetWord.trim());
+  final cleanSentence = _normalizeApostrophesKeepLength(sentence);
+  if (cleanTarget.isEmpty || cleanSentence.trim().isEmpty) return null;
+
+  // Tam kelime sınırı: çekimli ekleri ("apples"), kısaltmaları ("can't" içinde "can")
+  // ve tireli birleşik kelimeleri ("well-known" içinde "well") reddeder.
+  final pattern = RegExp(
+    r"(?<![A-Za-z0-9_])(?<![A-Za-z0-9]['-])(" +
+        RegExp.escape(cleanTarget) +
+        r")(?![A-Za-z0-9_])(?!['-][A-Za-z0-9])",
+    caseSensitive: false,
+  );
+  return pattern.firstMatch(cleanSentence);
+}
+
+/// Hedef kelimenin örnek cümlede ek almamış tam kelime olarak aynen geçip
+/// geçmediğini döner (`cumledeBosluk` uygunluk kontrolü).
+bool sentenceContainsExactTargetWord({
+  required String? sentence,
+  required String targetWord,
+}) {
+  if (sentence == null || sentence.trim().isEmpty) return false;
+  return _findExactTargetWordMatch(
+        sentence: sentence,
+        targetWord: targetWord,
+      ) !=
+      null;
+}
+
 /// Cümlede boşluk egzersizi için cümleyi `(before, after)` parçalarına böler.
 ({String before, String after}) splitSentenceForBlank({
   required String sentence,
   required String targetWord,
 }) {
-  final pattern = RegExp(
-    r'(^|[^A-Za-z0-9_])(' + RegExp.escape(targetWord) + r')($|[^A-Za-z0-9_])',
-    caseSensitive: false,
+  final match = _findExactTargetWordMatch(
+    sentence: sentence,
+    targetWord: targetWord,
   );
-  final match = pattern.firstMatch(sentence);
   if (match == null) {
     return (before: sentence, after: '');
   }
-  final wordStart = match.start + (match.group(1)?.length ?? 0);
-  final wordEnd = wordStart + (match.group(2)?.length ?? 0);
   return (
-    before: sentence.substring(0, wordStart),
-    after: sentence.substring(wordEnd),
+    before: sentence.substring(0, match.start),
+    after: sentence.substring(match.end),
   );
 }

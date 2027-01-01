@@ -244,7 +244,10 @@ class AppLocalizationsTr extends AppLocalizations {
   String get exerciseSpeakOptionalNote => 'İsteğe bağlı, puan vermez';
 
   @override
-  String get exerciseSpeakSkip => 'Atla';
+  String get exerciseSpeakSkip => 'Geç';
+
+  @override
+  String get exerciseSpeakCheckInternet => 'İnternet bağlantını kontrol et';
 
   @override
   String get exerciseSpeakUnderstood => 'Anlaşıldı';
@@ -819,7 +822,11 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get profileUnsyncedWarningBody =>
-      'Önce internete bağlan, sonra çık. Şimdi çıkarsan bu cevaplar kaybolur.';
+      'Önce internete bağlan, sonra çık. Şimdi çıkarsan henüz eşitlenmemiş verilerin kaybolur.';
+
+  @override
+  String get profileUnsyncedKeptNotice =>
+      'Kaydedilmemiş verilerin bu telefonda duruyor, tekrar giriş yapınca yüklenecek.';
 
   @override
   String get profileForceSignOutButton => 'Yine de çık';
@@ -1694,6 +1701,9 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get feedbackEmailFallbackNotice =>
       'Önerin kaydedildi ve e-posta uygulaması açıldı.';
+
+  @override
+  String get feedbackQueuedOfflineNotice => 'İnternet gelince gönderilecek.';
 
   @override
   String get addOrEditNoteTooltip => 'Not ekle / düzenle';

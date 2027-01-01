@@ -163,13 +163,8 @@ class _ReviewSessionScreenState extends ConsumerState<ReviewSessionScreen> {
   bool get _effectiveScoreOnlyWhenDue =>
       widget.scoreOnlyWhenDue || _session.scoreOnlyWhenDue;
 
-  WordCapabilities _capabilitiesFor(ContentWord word) => WordCapabilities(
-        hasVisual: word.gorsel != null && word.gorsel!.isNotEmpty,
-        hasAudio: word.sesKelime.isNotEmpty,
-        hasExample: word.ornekEn != null && word.ornekEn!.trim().isNotEmpty,
-        hasOrnekForm:
-            word.ornekForm != null && word.ornekForm!.trim().isNotEmpty,
-      );
+  WordCapabilities _capabilitiesFor(ContentWord word) =>
+      WordCapabilities.fromContentWord(word);
 
   Future<void> _handleAnswer({
     required String wordId,

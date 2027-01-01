@@ -7,6 +7,43 @@
   "client": [
     {
       "client_info": {
+        "mobilesdk_app_id": "1:146539801263:android:4c3e474b0b973c03d9425a",
+        "android_client_info": {
+          "package_name": "com.dillia.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "146539801263-jkb120hdvlrqbei9r000b84fk00e0413.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.dillia.app",
+            "certificate_hash": "5d664be997441d184655c97024755d0590ae3a1a"
+          }
+        },
+        {
+          "client_id": "146539801263-g5422sicaenl7j7r0i0qdleraiqacf56.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC76-acrhGiRJaj4HdetWlO7lQg8AtQyK4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "146539801263-g5422sicaenl7j7r0i0qdleraiqacf56.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
         "mobilesdk_app_id": "1:146539801263:android:71c99bc43e2d8230d9425a",
         "android_client_info": {
           "package_name": "com.dillia.dillia"

@@ -514,8 +514,14 @@ abstract class AppLocalizations {
   /// No description provided for @exerciseSpeakSkip.
   ///
   /// In tr, this message translates to:
-  /// **'Atla'**
+  /// **'Geç'**
   String get exerciseSpeakSkip;
+
+  /// No description provided for @exerciseSpeakCheckInternet.
+  ///
+  /// In tr, this message translates to:
+  /// **'İnternet bağlantını kontrol et'**
+  String get exerciseSpeakCheckInternet;
 
   /// No description provided for @exerciseSpeakUnderstood.
   ///
@@ -1534,8 +1540,14 @@ abstract class AppLocalizations {
   /// No description provided for @profileUnsyncedWarningBody.
   ///
   /// In tr, this message translates to:
-  /// **'Önce internete bağlan, sonra çık. Şimdi çıkarsan bu cevaplar kaybolur.'**
+  /// **'Önce internete bağlan, sonra çık. Şimdi çıkarsan henüz eşitlenmemiş verilerin kaybolur.'**
   String get profileUnsyncedWarningBody;
+
+  /// No description provided for @profileUnsyncedKeptNotice.
+  ///
+  /// In tr, this message translates to:
+  /// **'Kaydedilmemiş verilerin bu telefonda duruyor, tekrar giriş yapınca yüklenecek.'**
+  String get profileUnsyncedKeptNotice;
 
   /// No description provided for @profileForceSignOutButton.
   ///
@@ -3072,6 +3084,12 @@ abstract class AppLocalizations {
   /// In tr, this message translates to:
   /// **'Önerin kaydedildi ve e-posta uygulaması açıldı.'**
   String get feedbackEmailFallbackNotice;
+
+  /// No description provided for @feedbackQueuedOfflineNotice.
+  ///
+  /// In tr, this message translates to:
+  /// **'İnternet gelince gönderilecek.'**
+  String get feedbackQueuedOfflineNotice;
 
   /// No description provided for @addOrEditNoteTooltip.
   ///

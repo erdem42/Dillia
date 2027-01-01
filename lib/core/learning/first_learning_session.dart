@@ -134,6 +134,83 @@ class FirstLearningProgress {
 
   bool get isCompleted => round == FirstLearningRound.completed;
 
+  /// Devam eden oturumdan artık mevcut olmayan (silinmiş veya içerikten kalkmış)
+  /// kelime kimliklerini çıkarır.
+  /// - Hiç kelime kalmazsa `groupWordIds` boş ve `round == completed` döner
+  ///   (çağıran katman oturum kaydını siler).
+  /// - Aktif turun kuyruğundaki tüm kelimeler çıkarıldıysa otomatik olarak
+  ///   kalan geçerli kelimelerle bir sonraki tura ilerler.
+  FirstLearningProgress pruneAvailableWords(Set<String> availableWordIds) {
+    final validGroup =
+        groupWordIds.where(availableWordIds.contains).toList(growable: false);
+    if (validGroup.isEmpty) {
+      return FirstLearningProgress(
+        groupWordIds: const [],
+        round: FirstLearningRound.completed,
+        roundQueue: const [],
+        retriedInRound: const {},
+        speechAvailable: speechAvailable,
+        exampleWordIds: const [],
+        speakWordIds: const [],
+        kaynak: kaynak,
+      );
+    }
+
+    final validGroupSet = validGroup.toSet();
+    final validQueue =
+        roundQueue.where(validGroupSet.contains).toList(growable: false);
+    final validRetried =
+        retriedInRound.where(validGroupSet.contains).toSet();
+    final validExamples =
+        exampleWordIds.where(validGroupSet.contains).toList(growable: false);
+    final validSpeak = speakWordIds
+        ?.where(validGroupSet.contains)
+        .toList(growable: false);
+
+    final unchanged = validGroup.length == groupWordIds.length &&
+        validQueue.length == roundQueue.length &&
+        validRetried.length == retriedInRound.length &&
+        validExamples.length == exampleWordIds.length &&
+        (speakWordIds == null || validSpeak!.length == speakWordIds!.length);
+    if (unchanged) return this;
+
+    if (round == FirstLearningRound.tur0Flashcards) {
+      return FirstLearningProgress(
+        groupWordIds: List<String>.unmodifiable(validGroup),
+        round: FirstLearningRound.tur0Flashcards,
+        roundQueue: List<String>.unmodifiable(
+          validQueue.isNotEmpty ? validQueue : validGroup,
+        ),
+        retriedInRound: const {},
+        speechAvailable: speechAvailable,
+        exampleWordIds: List<String>.unmodifiable(validExamples),
+        speakWordIds:
+            validSpeak != null ? List<String>.unmodifiable(validSpeak) : null,
+        kaynak: kaynak,
+      );
+    }
+
+    final candidate = FirstLearningProgress(
+      groupWordIds: List<String>.unmodifiable(validGroup),
+      round: round,
+      roundQueue: List<String>.unmodifiable(validQueue),
+      retriedInRound: Set<String>.unmodifiable(validRetried),
+      speechAvailable: speechAvailable,
+      exampleWordIds: List<String>.unmodifiable(validExamples),
+      speakWordIds:
+          validSpeak != null ? List<String>.unmodifiable(validSpeak) : null,
+      kaynak: kaynak,
+    );
+
+    if (round == FirstLearningRound.finalExamples && validExamples.isEmpty) {
+      return candidate._advanceToNextRound(FirstLearningRound.finalExamples);
+    }
+    if (!candidate.isCompleted && candidate.roundQueue.isEmpty) {
+      return candidate._advanceToNextRound(candidate.round);
+    }
+    return candidate;
+  }
+
   String? get currentWordId => roundQueue.isEmpty ? null : roundQueue.first;
 
   int get currentStepIndex =>

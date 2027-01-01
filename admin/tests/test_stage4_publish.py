@@ -291,6 +291,87 @@ class Stage4PublishAndRollbackTests(unittest.TestCase):
         )
         self.assertEqual(w0002_reassign.status_code, 400)
 
+    def test_publish_stops_when_admin_state_missing_or_behind_r2_manifest(self) -> None:
+        # Senaryo 1: R2'de zaten v5 manifest.json var ama yerel admin_state.json YOK!
+        self.fake_r2.objects["manifest.json"] = json.dumps(
+            {
+                "version": 5,
+                "wordCount": 1,
+                "contentDb": {"name": "content_v5.db", "size": 10, "sha256": "a" * 64},
+                "packages": [],
+            }
+        ).encode("utf-8")
+        self.assertFalse(self.state_path.exists())
+
+        plan_missing = self.client.get("/api/publish/plan").json()
+        self.assertFalse(plan_missing["can_publish_data"])
+        self.assertTrue(
+            any("admin_state.json bulunamadı" in r for r in plan_missing["block_reasons"])
+        )
+
+        self.fake_r2.put_history.clear()
+        res_missing = self.client.post(
+            "/api/publish/execute",
+            json={"confirmed": True, "note": "State yokken deneme"},
+        )
+        self.assertEqual(res_missing.status_code, 400)
+        self.assertIn("admin_state.json bulunamadı", res_missing.json()["detail"])
+        # R2'ye tek bir bayt bile yüklenmemiş olmalı!
+        self.assertEqual(self.fake_r2.put_history, [])
+
+        # Senaryo 2: Yerel admin_state.json var ama R2'nin gerisinde (v3 < v5)!
+        self.state_path.write_text(
+            json.dumps(
+                {
+                    "current_version": 3,
+                    "published_words": {"w0001": {"en": "coffee", "first_version": 1}},
+                    "releases": [],
+                }
+            ),
+            encoding="utf-8",
+        )
+        plan_behind = self.client.get("/api/publish/plan").json()
+        self.assertFalse(plan_behind["can_publish_data"])
+        self.assertTrue(any("gerisinde" in r for r in plan_behind["block_reasons"]))
+
+        res_behind = self.client.post(
+            "/api/publish/execute",
+            json={"confirmed": True, "note": "Gerideyken deneme"},
+        )
+        self.assertEqual(res_behind.status_code, 400)
+        self.assertIn("gerisinde", res_behind.json()["detail"])
+        self.assertEqual(self.fake_r2.put_history, [])
+
+        # Rollback de gerideki admin_state ile durdurulmalı
+        rb_behind = self.client.post(
+            "/api/publish/rollback",
+            json={"confirmed": True, "target_version": 1},
+        )
+        self.assertEqual(rb_behind.status_code, 400)
+        self.assertIn("gerisinde", rb_behind.json()["detail"])
+
+        # Senaryo 3: Yerel admin_state senkronize edildiğinde (v5 == R2 v5),
+        # yeni sürüm R2'deki sürümden kesin büyük (v6 > v5) olarak yayınlanır.
+        self.state_path.write_text(
+            json.dumps(
+                {
+                    "current_version": 5,
+                    "published_words": {"w0001": {"en": "coffee", "first_version": 1}},
+                    "releases": [],
+                }
+            ),
+            encoding="utf-8",
+        )
+        res_ok = self.client.post(
+            "/api/publish/execute",
+            json={"confirmed": True, "note": "Senkron yayin"},
+        )
+        self.assertEqual(res_ok.status_code, 200)
+        self.assertEqual(res_ok.json()["version"], 6)
+        live_manifest = json.loads(self.fake_r2.objects["manifest.json"].decode("utf-8"))
+        self.assertGreater(live_manifest["version"], 5)
+        self.assertEqual(live_manifest["version"], 6)
+
 
 if __name__ == "__main__":
     unittest.main()

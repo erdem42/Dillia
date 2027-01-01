@@ -37,6 +37,7 @@ class AppEnvironment {
     required this.admobRewardedIosId,
     required this.privacyPolicyUrl,
     required this.termsOfUseUrl,
+    this.kvkkUrl = 'https://dillia.web.app/kvkk',
     required this.accountDeletionWebUrl,
     required this.supportEmail,
     required this.storePackageId,
@@ -49,6 +50,7 @@ class AppEnvironment {
     this.firebaseIosBundleId = '',
     this.googleClientId = '',
     this.googleServerClientId = '',
+    this.appCheckDebugToken = '',
   });
 
   factory AppEnvironment.fromDartDefines() {
@@ -70,23 +72,27 @@ class AppEnvironment {
           const String.fromEnvironment('DILLIA_ADMOB_REWARDED_IOS_ID').trim(),
       privacyPolicyUrl: const String.fromEnvironment(
         'DILLIA_PRIVACY_POLICY_URL',
-        defaultValue: 'https://dillia.app/gizlilik',
+        defaultValue: 'https://dillia.web.app/gizlilik',
       ),
       termsOfUseUrl: const String.fromEnvironment(
         'DILLIA_TERMS_URL',
-        defaultValue: 'https://dillia.app/kullanim-kosullari',
+        defaultValue: 'https://dillia.web.app/kullanim-kosullari',
+      ),
+      kvkkUrl: const String.fromEnvironment(
+        'DILLIA_KVKK_URL',
+        defaultValue: 'https://dillia.web.app/kvkk',
       ),
       accountDeletionWebUrl: const String.fromEnvironment(
         'DILLIA_ACCOUNT_DELETE_URL',
-        defaultValue: 'https://dillia.app/hesap-sil',
+        defaultValue: 'https://dillia.web.app/hesap-sil',
       ),
       supportEmail: const String.fromEnvironment(
         'DILLIA_SUPPORT_EMAIL',
-        defaultValue: 'destek@dillia.app',
+        defaultValue: 'yuksekstudio@gmail.com',
       ),
       storePackageId: const String.fromEnvironment(
         'DILLIA_STORE_PACKAGE_ID',
-        defaultValue: 'com.dillia.dillia',
+        defaultValue: 'com.dillia.app',
       ),
       appStoreAppId: const String.fromEnvironment('DILLIA_APP_STORE_ID').trim(),
       firebaseApiKey:
@@ -102,12 +108,14 @@ class AppEnvironment {
           const String.fromEnvironment('DILLIA_FIREBASE_STORAGE_BUCKET').trim(),
       firebaseIosBundleId: const String.fromEnvironment(
         'DILLIA_FIREBASE_IOS_BUNDLE_ID',
-        defaultValue: 'com.dillia.dillia',
+        defaultValue: 'com.dillia.app',
       ).trim(),
       googleClientId:
           const String.fromEnvironment('DILLIA_GOOGLE_CLIENT_ID').trim(),
       googleServerClientId:
           const String.fromEnvironment('DILLIA_GOOGLE_SERVER_CLIENT_ID').trim(),
+      appCheckDebugToken:
+          const String.fromEnvironment('DILLIA_APP_CHECK_DEBUG_TOKEN').trim(),
     );
   }
 
@@ -126,6 +134,7 @@ class AppEnvironment {
   final String admobRewardedIosId;
   final String privacyPolicyUrl;
   final String termsOfUseUrl;
+  final String kvkkUrl;
   final String accountDeletionWebUrl;
   final String supportEmail;
   final String storePackageId;
@@ -139,6 +148,7 @@ class AppEnvironment {
   final String firebaseIosBundleId;
   final String googleClientId;
   final String googleServerClientId;
+  final String appCheckDebugToken;
 
   bool get isProduction => environment == BuildEnvironment.prod;
 

@@ -200,7 +200,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(Key('user_list_card_${list.id}')), findsOneWidget);
       expect(
-        find.text('1 / 5 · çalışmak için 4 kelime daha ekle'),
+        find.text(
+          '1 / ${config.setCalismaMinKelime} · çalışmak için ${config.setCalismaMinKelime - 1} kelime daha ekle',
+        ),
         findsOneWidget,
       );
 

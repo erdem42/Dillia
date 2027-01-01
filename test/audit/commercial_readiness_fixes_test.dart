@@ -221,11 +221,12 @@ void main() {
       revenueCatIosApiKey: '',
       admobRewardedAndroidId: AppEnvironment.googleTestRewardedAndroid,
       admobRewardedIosId: AppEnvironment.googleTestRewardedIos,
-      privacyPolicyUrl: 'https://dillia.app/gizlilik',
-      termsOfUseUrl: 'https://dillia.app/kullanim-kosullari',
-      accountDeletionWebUrl: 'https://dillia.app/hesap-sil',
-      supportEmail: 'destek@dillia.app',
-      storePackageId: 'com.dillia.dillia',
+      privacyPolicyUrl: 'https://dillia.web.app/gizlilik',
+      termsOfUseUrl: 'https://dillia.web.app/kullanim-kosullari',
+      kvkkUrl: 'https://dillia.web.app/kvkk',
+      accountDeletionWebUrl: 'https://dillia.web.app/hesap-sil',
+      supportEmail: 'yuksekstudio@gmail.com',
+      storePackageId: 'com.dillia.app',
       appStoreAppId: '',
     );
 

@@ -25,7 +25,7 @@ val configuredAdmobAppId =
         ?: ""
 
 android {
-    namespace = "com.dillia.dillia"
+    namespace = "com.dillia.app"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -46,7 +46,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.dillia.dillia"
+        applicationId = "com.dillia.app"
         // minSdk 24: purchases_flutter (Android 7.0 / API 24),
         // google_mobile_ads, flutter_tts ve Firebase eklentileri en az 24 ister.
         minSdk = 24

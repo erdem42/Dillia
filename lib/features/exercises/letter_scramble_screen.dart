@@ -87,7 +87,8 @@ class _LetterScrambleExerciseState
     final ok = isExactTypingMatch(input: built, expected: widget.target.en);
     setState(() => _isCorrect = ok);
 
-    final delay = ref.read(appConfigProvider).cevapSonrasiBekleme;
+    final cfg = ref.read(appConfigProvider);
+    final delay = ok ? cfg.cevapSonrasiBekleme : cfg.yanlisCevapBekleme;
     _advanceTimer = Timer(delay, () {
       if (mounted) widget.onCompleted(ok);
     });

@@ -1,12 +1,16 @@
 import 'dart:async';
 
+import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../analytics/analytics_service.dart';
 import '../config/app_config_provider.dart';
+import '../content_update/content_updater.dart';
 import '../database/database_providers.dart';
+import '../database/user_database.dart';
 import '../error/app_failure.dart';
 import '../error/error_reporter.dart';
+import '../network/network_checker.dart';
 import '../repositories/settings_repository.dart';
 import '../sync/sync_coordinator.dart';
 import '../sync/sync_service.dart';
@@ -18,6 +22,11 @@ class AccountSessionController {
   AccountSessionController(this._ref);
 
   final Ref _ref;
+
+  /// Bellek içi test modunda (`userDatabaseManagerProvider == null`) çevrimdışı
+  /// çıkış yapıldığında korunmuş hesap veritabanları (misafir ve başka hesaplar
+  /// bu veriyi göremez; aynı hesap tekrar giriş yaptığında buluta yüklenir).
+  final Map<String, UserDatabase> _preservedInMemoryAccountDbs = {};
 
   ErrorReporter get _reporter => _ref.read(errorReporterProvider);
   AnalyticsService get _analytics => _ref.read(analyticsServiceProvider);
@@ -31,7 +40,7 @@ class AccountSessionController {
     final created = await auth.signUpWithGoogle();
     if (!created) return false;
 
-    final uid = auth.currentUser?.uid;
+    final uid = auth.currentUserProfile?.uid ?? auth.currentUser?.uid;
     if (uid == null) throw const AppFailure(AppErrorKind.signInFailed);
 
     await _activateAccountAndMergeLocal(uid);
@@ -48,7 +57,7 @@ class AccountSessionController {
     final found = await auth.signInExistingWithGoogle();
     if (!found) return false;
 
-    final uid = auth.currentUser?.uid;
+    final uid = auth.currentUserProfile?.uid ?? auth.currentUser?.uid;
     if (uid == null) throw const AppFailure(AppErrorKind.signInFailed);
 
     await _activateAccountAndMergeLocal(uid);
@@ -71,6 +80,7 @@ class AccountSessionController {
           accountDb: accountOpen.database,
         );
         if (!ok) {
+          // Korunmuş user_{uid}.db varsa silmeden sadece bağlantıyı kapat!
           await accountOpen.database.closeForRemoval();
           await _ref.read(googleAuthServiceProvider).signOut();
           throw const AppFailure(AppErrorKind.signInFailed);
@@ -107,10 +117,48 @@ class AccountSessionController {
         _reporter.record(e, st);
       }
     } else {
-      // Bellek içi test modu: mevcut DB üzerinde eşitle.
-      await sync.syncAccount(uid: uid, db: currentDb);
-      await SettingsRepository(currentDb, config).setOnboardingCompleted(true);
+      // Bellek içi test modu: korunmuş bir hesap DB'si varsa onu açıp birleştir.
+      final preservedDb = _preservedInMemoryAccountDbs[uid];
+      final targetDb = preservedDb ?? UserDatabase(NativeDatabase.memory());
+      try {
+        final ok = await sync.mergeLocalIntoAccount(
+          uid: uid,
+          localDb: currentDb,
+          accountDb: targetDb,
+        );
+        if (!ok) {
+          if (preservedDb == null) {
+            await targetDb.closeForRemoval();
+          }
+          await _ref.read(googleAuthServiceProvider).signOut();
+          throw const AppFailure(AppErrorKind.signInFailed);
+        }
+        await SettingsRepository(targetDb, config).setOnboardingCompleted(true);
+      } catch (e, st) {
+        if (preservedDb == null) {
+          await targetDb.closeForRemoval();
+        }
+        await _ref.read(googleAuthServiceProvider).signOut();
+        if (e is AppFailure) rethrow;
+        if (GoogleAuthService.isNetworkOrOfflineError(e)) {
+          throw AppFailure(
+            AppErrorKind.noInternetWhileLearning,
+            cause: e,
+            stackTrace: st,
+          );
+        }
+        throw AppFailure(AppErrorKind.signInFailed, cause: e, stackTrace: st);
+      }
+
+      _preservedInMemoryAccountDbs.remove(uid);
+      _ref.read(activeUserDbOverrideProvider.notifier).switchDatabase(targetDb);
       _ref.read(activeAccountUidProvider.notifier).setUid(uid);
+      if (!identical(currentDb, targetDb) &&
+          !_preservedInMemoryAccountDbs.values.contains(currentDb)) {
+        try {
+          await currentDb.closeForRemoval();
+        } catch (_) {}
+      }
     }
 
     // RevenueCat'i Firebase uid ile eşle (spec bölüm 22, P15).
@@ -121,56 +169,112 @@ class AccountSessionController {
         },
       ),
     );
+
+    // Buluttan gelen öğrenilmiş sistem kelimelerinin eksik medya paketlerini arka planda indir.
+    final updater = _ref.read(contentUpdaterProvider);
+    if (updater != null) {
+      final activeDb = _ref.read(userDatabaseProvider);
+      final checker = _ref.read(networkCheckerProvider);
+      unawaited(
+        updater
+            .downloadMissingLearnedWordPackages(
+              userDb: activeDb,
+              networkChecker: checker,
+            )
+            .catchError((Object e, StackTrace st) {
+          _reporter.record(e, st);
+          return 0;
+        }),
+      );
+    }
   }
 
-  /// Çıkış yap: önce yalnızca bekleyen yerel değişiklikler varsa eşitlenir.
-  /// Eşitlenmemiş olay kalırsa ve `force == false` ise hiçbir şey silinmez
-  /// (`SignOutOutcome.blockedUnsynced`).
-  Future<SignOutOutcome> signOut({bool force = false}) async {
+  /// Çıkış yap: önce bekleyen yerel değişiklikler varsa buluta göndermeyi dener.
+  /// - Tüm veriler gönderildiyse hesabın yerel veritabanı (`user_{uid}.db`) silinir
+  ///   ve [SignOutOutcome.signedOut] döner.
+  /// - Gönderilmemiş herhangi bir veri (kelime, liste, ayar, tekrar olayı veya
+  ///   ilerleme sıfırlaması) varsa `user_{uid}.db` SİLİNMEZ; temiz misafir
+  ///   veritabanına (`user_local.db`) geçilir (misafir veya başka hesap bu veriyi
+  ///   görmez), aynı hesap tekrar giriş yaptığında buluta yüklenir ve
+  ///   [SignOutOutcome.unsyncedKeptLocal] döner.
+  Future<SignOutOutcome> signOut() async {
     final uid = _ref.read(activeAccountUidProvider);
     if (uid == null) return SignOutOutcome.signedOut;
 
     final manager = _ref.read(userDatabaseManagerProvider);
     final sync = _ref.read(syncServiceProvider);
+    final coordinator = _ref.read(syncCoordinatorProvider);
+    final checker = _ref.read(networkCheckerProvider);
     final currentDb = _ref.read(userDatabaseProvider);
     final config = _ref.read(appConfigProvider);
 
-    final outcome = await sync.prepareSignOut(
-      uid: uid,
-      db: currentDb,
-      force: force,
-    );
-    if (outcome == SignOutOutcome.blockedUnsynced) {
-      return SignOutOutcome.blockedUnsynced;
-    }
+    final outcome = await coordinator.runPaused(() async {
+      final prepOutcome = await sync.prepareSignOut(
+        uid: uid,
+        db: currentDb,
+        networkChecker: checker,
+      );
 
-    // Çıkış sırasında görsel tema/ses sıçraması olmaması için kişisel olmayan
-    // cihaz görünüm tercihlerini yeni yerel veritabanına taşı.
-    final prevSettings = SettingsRepository(currentDb, config);
-    final preservedPreset = await prevSettings.getThemePreset();
-    final preservedSound = await prevSettings.isSoundEnabled();
+      // Çıkış sırasında görsel tema/ses sıçraması olmaması için kişisel olmayan
+      // cihaz görünüm tercihlerini ve varsa henüz gönderilmemiş geri bildirim
+      // kuyruğunu yeni yerel veritabanına taşı.
+      final prevSettings = SettingsRepository(currentDb, config);
+      final preservedPreset = await prevSettings.getThemePreset();
+      final preservedSound = await prevSettings.isSoundEnabled();
+      final pendingFeedbacks = await prevSettings.getPendingFeedbackQueue();
 
-    if (manager != null) {
-      final dbFile = manager.fileForUid(uid);
-      final signOutFuture = _ref.read(googleAuthServiceProvider).signOut();
-      final openLocalFuture = manager.openForUid(null);
-      await signOutFuture;
-      final freshLocal = await openLocalFuture;
+      if (manager != null) {
+        final dbFile = manager.fileForUid(uid);
+        final signOutFuture = _ref.read(googleAuthServiceProvider).signOut();
+        final openLocalFuture = manager.openForUid(null);
+        await signOutFuture;
+        final freshLocal = await openLocalFuture;
 
-      final freshSettings = SettingsRepository(freshLocal.database, config);
-      await freshSettings.setThemePreset(preservedPreset);
-      await freshSettings.setSoundEnabled(preservedSound);
+        final freshSettings = SettingsRepository(freshLocal.database, config);
+        await freshSettings.setThemePreset(preservedPreset);
+        await freshSettings.setSoundEnabled(preservedSound);
+        for (final fb in pendingFeedbacks) {
+          await freshSettings.enqueuePendingFeedback(fb);
+        }
 
-      // Önce sağlayıcıları yeni yerel DB'ye ve hesapsız duruma geçir, ardından
-      // eski DB bağlantısını paused-stream deadlock'una girmeden kapatıp sil.
-      _ref.read(activeAccountUidProvider.notifier).setUid(null);
-      _ref
-          .read(activeUserDbOverrideProvider.notifier)
-          .switchDatabase(freshLocal.database);
-      await currentDb.closeForRemoval(dbFile);
-    } else {
-      await _ref.read(googleAuthServiceProvider).signOut();
-      _ref.read(activeAccountUidProvider.notifier).setUid(null);
+        // Önce sağlayıcıları temiz misafir DB'ye ve hesapsız duruma geçir.
+        _ref.read(activeAccountUidProvider.notifier).setUid(null);
+        _ref
+            .read(activeUserDbOverrideProvider.notifier)
+            .switchDatabase(freshLocal.database);
+
+        if (prepOutcome == SignOutOutcome.unsyncedKeptLocal) {
+          // Gönderilmemiş veri var: bağlantıyı kapat ama user_{uid}.db dosyasını SİLME!
+          await currentDb.closeForRemoval();
+        } else {
+          await currentDb.closeForRemoval(dbFile);
+        }
+      } else {
+        await _ref.read(googleAuthServiceProvider).signOut();
+        final freshMemoryDb = UserDatabase(NativeDatabase.memory());
+        final freshSettings = SettingsRepository(freshMemoryDb, config);
+        await freshSettings.setThemePreset(preservedPreset);
+        await freshSettings.setSoundEnabled(preservedSound);
+        for (final fb in pendingFeedbacks) {
+          await freshSettings.enqueuePendingFeedback(fb);
+        }
+
+        if (prepOutcome == SignOutOutcome.unsyncedKeptLocal) {
+          _preservedInMemoryAccountDbs[uid] = currentDb;
+        }
+        _ref.read(activeAccountUidProvider.notifier).setUid(null);
+        _ref
+            .read(activeUserDbOverrideProvider.notifier)
+            .switchDatabase(freshMemoryDb);
+      }
+
+      return prepOutcome;
+    });
+
+    // Kuyrukta bekleyen geri bildirim taşındıysa yeni misafir oturumunda zamanlayıcıyı kur.
+    final activeSettings = _ref.read(settingsRepositoryProvider);
+    if ((await activeSettings.getPendingFeedbackQueue()).isNotEmpty) {
+      coordinator.scheduleFeedbackRetry();
     }
 
     unawaited(
@@ -181,7 +285,7 @@ class AccountSessionController {
       ),
     );
     unawaited(_analytics.logSignOut());
-    return SignOutOutcome.signedOut;
+    return outcome;
   }
 
   /// Hesabı kalıcı olarak sil:
@@ -225,6 +329,7 @@ class AccountSessionController {
           await auth.ensureFreshAuthForDeletion();
           await sync.cloud.deleteUserTree(uid);
           await auth.deleteCurrentFirebaseUser();
+          _preservedInMemoryAccountDbs.remove(uid);
           _ref.read(activeAccountUidProvider.notifier).setUid(null);
         }
       });

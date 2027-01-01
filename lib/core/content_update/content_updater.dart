@@ -11,6 +11,8 @@ import 'package:sqlite3/sqlite3.dart' as sqlite;
 
 import '../config/app_environment.dart';
 import '../database/database_providers.dart';
+import '../database/user_database.dart';
+import '../network/network_checker.dart';
 import 'content_manifest.dart';
 import 'zip_extractor.dart';
 
@@ -280,6 +282,78 @@ class ContentUpdater {
       if (!ok) return false;
     }
     return true;
+  }
+
+  /// Verilen kelime kimliklerinin ihtiyaç duyduğu eksik medya paketlerini
+  /// sırayla indirir; ağ hatasında çökmeden veya uyarı göstermeden durur.
+  /// Başarıyla indirilen paket sayısını döner.
+  Future<int> downloadMissingPackagesForWords(Iterable<String> wordIds) async {
+    final version = getActiveVersion();
+    final manifest = getActiveManifest();
+    if (version == null || manifest == null) return 0;
+
+    final seenPackageIds = <String>{};
+    final missingPackages = <MediaPackageEntry>[];
+    for (final wordId in wordIds) {
+      final pkg = findPackageForWord(manifest, wordId);
+      if (pkg == null) continue;
+      if (!seenPackageIds.add(pkg.id)) continue;
+      if (!isPackageDownloaded(version, pkg.id)) {
+        missingPackages.add(pkg);
+      }
+    }
+
+    if (missingPackages.isEmpty) return 0;
+
+    var downloaded = 0;
+    for (final pkg in missingPackages) {
+      final ok = await _downloadSinglePackage(version: version, pkg: pkg);
+      if (!ok) break;
+      downloaded++;
+    }
+    return downloaded;
+  }
+
+  /// Kullanıcının öğrenmiş olduğu sistem kelimeleri için eksik kalan medya
+  /// paketlerini internet bağlantısı varsa arka planda sessizce tamamlar.
+  Future<int> downloadMissingLearnedWordPackages({
+    required UserDatabase userDb,
+    NetworkChecker? networkChecker,
+  }) async {
+    final version = getActiveVersion();
+    final manifest = getActiveManifest();
+    if (version == null || manifest == null) return 0;
+
+    final progressRows = await (userDb.select(userDb.wordProgress)
+          ..where((t) => t.kaynak.equals('sistem')))
+        .get();
+    final learnedIds = <String>{
+      for (final r in progressRows)
+        if (r.ilkOgrenmeBitti) r.kelimeId,
+    };
+
+    final eventRows = await (userDb.select(userDb.tekrarOlaylari)
+          ..where((t) => t.kaynak.equals('sistem')))
+        .get();
+    for (final e in eventRows) {
+      final wid = e.kelimeId;
+      if (wid != null && wid.isNotEmpty) {
+        learnedIds.add(wid);
+      }
+    }
+
+    final missingWordIds = [
+      for (final wid in learnedIds)
+        if (!isWordMediaReady(wid)) wid,
+    ];
+    if (missingWordIds.isEmpty) return 0;
+
+    if (networkChecker != null) {
+      final online = await networkChecker.hasInternetAccess();
+      if (!online) return 0;
+    }
+
+    return downloadMissingPackagesForWords(missingWordIds);
   }
 
   Future<bool> _downloadSinglePackage({

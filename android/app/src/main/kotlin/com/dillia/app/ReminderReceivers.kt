@@ -1,4 +1,4 @@
-package com.dillia.dillia
+package com.dillia.app
 
 import android.app.AlarmManager
 import android.app.Notification

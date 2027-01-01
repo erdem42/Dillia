@@ -76,7 +76,8 @@ class _SentenceBuildExerciseState extends ConsumerState<SentenceBuildExercise> {
     );
     setState(() => _isCorrect = ok);
 
-    final delay = ref.read(appConfigProvider).cevapSonrasiBekleme;
+    final cfg = ref.read(appConfigProvider);
+    final delay = ok ? cfg.cevapSonrasiBekleme : cfg.yanlisCevapBekleme;
     _advanceTimer = Timer(delay, () {
       if (mounted) widget.onCompleted(ok);
     });
@@ -160,7 +161,7 @@ class _SentenceBuildExerciseState extends ConsumerState<SentenceBuildExercise> {
                   if (answered && !_isCorrect!) ...[
                     const SizedBox(height: 12),
                     Text(
-                      widget.target.ornekEn ?? '',
+                      widget.target.ornekEn ?? widget.target.en,
                       key: const Key('sentence_correct_answer'),
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.titleMedium?.copyWith(

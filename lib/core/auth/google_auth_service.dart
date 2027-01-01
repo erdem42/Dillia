@@ -10,6 +10,7 @@ import 'package:google_sign_in/google_sign_in.dart';
 import '../config/app_environment.dart';
 import '../database/database_providers.dart';
 import '../error/app_failure.dart';
+import '../network/network_checker.dart';
 import '../sync/firestore_cloud_sync_store.dart';
 import '../sync/sync_service.dart';
 
@@ -50,9 +51,13 @@ class GoogleSignInCancelledException implements Exception {
 class GoogleAuthService {
   GoogleAuthService({
     CloudSyncStore? cloudStore,
+    NetworkChecker? networkChecker,
+    Future<UserCredential> Function()? authenticateWithGoogleOverride,
     String? clientId,
     String? serverClientId,
   })  : _cloudStore = cloudStore ?? FirestoreCloudSyncStore(),
+        _networkChecker = networkChecker ?? const DefaultNetworkChecker(),
+        _authenticateOverride = authenticateWithGoogleOverride,
         _clientId = (clientId != null && clientId.trim().isNotEmpty)
             ? clientId.trim()
             : null,
@@ -62,6 +67,8 @@ class GoogleAuthService {
                 : null;
 
   final CloudSyncStore _cloudStore;
+  final NetworkChecker _networkChecker;
+  final Future<UserCredential> Function()? _authenticateOverride;
   final String? _clientId;
   final String? _serverClientId;
 
@@ -206,7 +213,21 @@ class GoogleAuthService {
     }
   }
 
+  /// Google hesap seçme penceresini açmadan ÖNCE internet bağlantısını doğrular;
+  /// internet yoksa Google penceresi hiç açılmadan çevrimdışı uyarısı fırlatır.
+  Future<void> _ensureOnlineBeforeGooglePicker() async {
+    final hasInternet = await _networkChecker.hasInternetAccess();
+    if (!hasInternet) {
+      throw const AppFailure(AppErrorKind.noInternetWhileLearning);
+    }
+  }
+
   Future<UserCredential> _authenticateWithGoogle() async {
+    await _ensureOnlineBeforeGooglePicker();
+    final override = _authenticateOverride;
+    if (override != null) {
+      return override();
+    }
     try {
       final cred = await _obtainGoogleCredential();
       return await FirebaseAuth.instance.signInWithCredential(cred);
@@ -404,6 +425,7 @@ final googleAuthServiceProvider = Provider<GoogleAuthService>((ref) {
   final env = ref.watch(appEnvironmentProvider);
   return GoogleAuthService(
     cloudStore: ref.watch(cloudSyncStoreProvider),
+    networkChecker: ref.watch(networkCheckerProvider),
     clientId: env.googleClientId,
     serverClientId: env.googleServerClientId,
   );

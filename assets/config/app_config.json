@@ -24,6 +24,7 @@
 
   "soruGecisMs": 250,
   "cevapSonrasiBeklemeMs": 600,
+  "yanlisCevapBeklemeMs": 2000,
   "eslestirmeYanlisMs": 700,
 
   "kelimeMaxKarakter": 60,

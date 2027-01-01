@@ -69,6 +69,7 @@ r2_credentials*
 ~$*
 
 # --- Dillia Admin Paneli (Python, yedekler ve yerel durum) ---
+.firebase/
 __pycache__/
 *.py[cod]
 .venv/

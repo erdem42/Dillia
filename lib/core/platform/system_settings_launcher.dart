@@ -1,12 +1,12 @@
 import 'package:flutter/services.dart';
 
-/// Platform sistem kanalı (`com.dillia.dillia/system`):
+/// Platform sistem kanalı (`com.dillia.app/system`):
 /// - Uygulama izin ayarları sayfasını açma (`openAppSettings`)
 /// - Dış web/e-posta bağlantısı açma (`openUrl`)
 /// - Yerel paket sürüm bilgisini okuma (`getAppVersion`)
 /// Masaüstü veya test ortamında çökmeden güvenli varsayılana düşer.
 abstract final class SystemSettingsLauncher {
-  static const MethodChannel channel = MethodChannel('com.dillia.dillia/system');
+  static const MethodChannel channel = MethodChannel('com.dillia.app/system');
 
   static const String fallbackVersion = '0.1.0+1';
 

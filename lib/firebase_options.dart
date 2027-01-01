@@ -54,7 +54,7 @@ class DefaultFirebaseOptions {
 
   static const FirebaseOptions android = FirebaseOptions(
     apiKey: 'AIzaSyC76-acrhGiRJaj4HdetWlO7lQg8AtQyK4',
-    appId: '1:146539801263:android:71c99bc43e2d8230d9425a',
+    appId: '1:146539801263:android:4c3e474b0b973c03d9425a',
     messagingSenderId: '146539801263',
     projectId: 'dillia',
     storageBucket: 'dillia.firebasestorage.app',

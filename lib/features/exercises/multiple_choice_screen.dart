@@ -79,7 +79,8 @@ class _MultipleChoiceExerciseState
     final isCorrect = option.id == widget.target.id;
     setState(() => _selectedId = option.id);
 
-    final delay = ref.read(appConfigProvider).cevapSonrasiBekleme;
+    final cfg = ref.read(appConfigProvider);
+    final delay = isCorrect ? cfg.cevapSonrasiBekleme : cfg.yanlisCevapBekleme;
     _advanceTimer = Timer(delay, () {
       if (mounted) widget.onCompleted(isCorrect);
     });
@@ -237,7 +238,6 @@ class _OptionRow extends StatelessWidget {
         bg = AppColors.correct;
         fg = AppColors.onAccent;
         border = AppColors.correct;
-        trailingIcon = Icons.check;
       } else if (isSelected) {
         bg = AppColors.wrong;
         fg = AppColors.onAccent;

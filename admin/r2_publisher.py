@@ -179,6 +179,92 @@ def create_r2_client_from_env(env_path: Path = ENV_PATH) -> Boto3R2Storage:
     )
 
 
+def _read_strict_admin_state_for_publish(state_path: Path) -> tuple[bool, dict[str, Any]]:
+    """
+    Yayın öncesinde admin_state.json dosyasını katı modda okur.
+    Dosya hiç yoksa (False, varsayılan) döner; dosya var ama bozuksa ValueError fırlatır.
+    """
+    if not state_path.exists():
+        return False, load_admin_state(state_path)
+    try:
+        raw = state_path.read_text(encoding="utf-8")
+        data = json.loads(raw)
+    except Exception as exc:
+        raise ValueError(
+            f"admin_state.json okunamadı veya bozuk ({state_path}): {exc}. Yayın durduruldu."
+        ) from exc
+    if not isinstance(data, dict) or isinstance(data.get("current_version", 0), bool):
+        raise ValueError("admin_state.json yapısı geçersiz. Yayın durduruldu.")
+    try:
+        int(data.get("current_version", 0))
+    except (TypeError, ValueError) as exc:
+        raise ValueError("admin_state.json içindeki current_version tam sayı değil. Yayın durduruldu.") from exc
+    return True, load_admin_state(state_path)
+
+
+def _read_remote_manifest_version(client: R2StorageClient) -> int | None:
+    """
+    R2 kökündeki canlı manifest.json dosyasını okur.
+    - Henüz manifest.json yoksa (ilk yayın öncesi boş bucket) None döner.
+    - Dosya varsa ancak bozuksa veya geçerli pozitif tam sayı 'version' içermiyorsa ValueError fırlatır.
+    """
+    raw_manifest = client.get_bytes("manifest.json")
+    if raw_manifest is None:
+        return None
+    try:
+        parsed = json.loads(raw_manifest.decode("utf-8"))
+    except Exception as exc:
+        raise ValueError(
+            f"R2 üzerindeki canlı manifest.json bozuk veya okunamadı; yayın durduruldu: {exc}"
+        ) from exc
+    if not isinstance(parsed, dict):
+        raise ValueError("R2 üzerindeki canlı manifest.json geçerli bir JSON nesnesi değil; yayın durduruldu.")
+    ver = parsed.get("version")
+    if isinstance(ver, bool) or not isinstance(ver, int) or ver < 0:
+        raise ValueError(
+            f"R2 üzerindeki canlı manifest.json geçersiz 'version' alanı içeriyor ({ver!r}); yayın durduruldu."
+        )
+    return ver
+
+
+def verify_publish_version_guard(
+    client: R2StorageClient,
+    state_path: Path = ADMIN_STATE_PATH,
+) -> tuple[dict[str, Any], int | None, int]:
+    """
+    Yayınlamadan önce R2'deki canlı manifest.json sürümünü ve yerel admin_state'i doğrular:
+    - admin_state yoksa (R2'de canlı sürüm varken veya ilk yayından sonra silinmişse)
+      veya R2'deki manifest.json sürümünün gerisindeyse yayını durdurur ve uyarır.
+    - Üretilecek yeni sürümün R2'deki canlı sürümden kesin olarak büyük olmasını zorunlu kılar.
+    """
+    state_exists, state = _read_strict_admin_state_for_publish(state_path)
+    local_version = int(state.get("current_version", 0))
+    remote_version = _read_remote_manifest_version(client)
+
+    if remote_version is not None:
+        if not state_exists:
+            raise ValueError(
+                f"admin_state.json bulunamadı! R2 üzerinde canlı sürüm (v{remote_version}) mevcut. "
+                f"Yayınlanmış kelime kilitlerinin ve sürüm geçmişinin bozulmaması için yayın durduruldu."
+            )
+        if local_version < remote_version:
+            raise ValueError(
+                f"Yerel admin_state sürümü (v{local_version}), R2'deki canlı manifest.json sürümünün "
+                f"(v{remote_version}) gerisinde! Yayın durduruldu; lütfen admin_state.json dosyasını güncelleyin."
+            )
+        new_version = max(local_version, remote_version) + 1
+        if new_version <= remote_version:
+            raise ValueError(
+                f"Yeni sürüm (v{new_version}), R2'deki canlı sürümden (v{remote_version}) büyük olmalıdır."
+            )
+    else:
+        new_version = local_version + 1
+        if new_version <= 0:
+            raise ValueError(f"Geçersiz yeni sürüm numarası: v{new_version}")
+
+    return state, remote_version, new_version
+
+
 def test_r2_connection(
     storage: R2StorageClient | None = None,
     env_path: Path = ENV_PATH,
@@ -348,12 +434,14 @@ def prepare_release_plan(
     gorsel_dir: Path = GORSEL_DIR,
     state_path: Path = ADMIN_STATE_PATH,
     env_path: Path = ENV_PATH,
+    storage: R2StorageClient | None = None,
 ) -> dict[str, Any]:
     """
     Yayınla ekranı için mevcut durumu, önceki sürüme göre farkları,
     yayınlanacak ve yayın dışı kalacak kelimeleri özetler.
     """
     rows = read_words_csv(csv_path)
+    state_exists = state_path.exists()
     state = load_admin_state(state_path)
     published_words: dict[str, dict[str, Any]] = state.get("published_words", {})
     current_version = int(state.get("current_version", 0))
@@ -471,6 +559,30 @@ def prepare_release_plan(
 
     r2_cfg = load_r2_config(env_path)
     r2_status = {k: v for k, v in r2_cfg.items() if k != "_secrets"}
+
+    remote_version: int | None = None
+    if storage is not None:
+        try:
+            remote_version = _read_remote_manifest_version(storage)
+            if remote_version is not None:
+                if not state_exists:
+                    block_reasons.append(
+                        f"admin_state.json bulunamadı; R2'de canlı sürüm (v{remote_version}) mevcut."
+                    )
+                elif current_version < remote_version:
+                    block_reasons.append(
+                        f"Yerel admin_state sürümü (v{current_version}), R2'deki canlı manifest.json sürümünün (v{remote_version}) gerisinde."
+                    )
+                next_version = max(current_version, remote_version) + 1
+        except ValueError as exc:
+            block_reasons.append(str(exc))
+
+    can_publish_data = (
+        len(publishable) > 0
+        and len(active_errors) == 0
+        and len(report["missing_published_ids"]) == 0
+        and len(block_reasons) == 0
+    )
 
     # Sürüm geçmişini en yeniden eskiye sırala
     releases_view = [
@@ -631,8 +743,10 @@ def publish_new_release(
     5) Yayınlanan tüm kelime ID'leri kalıcı olarak kilitlenir ve sürüm artırılır.
     """
     client = storage or create_r2_client_from_env(env_path)
-    state = load_admin_state(state_path)
-    new_version = int(state.get("current_version", 0)) + 1
+    state, remote_version, new_version = verify_publish_version_guard(
+        client=client,
+        state_path=state_path,
+    )
 
     bundle = build_release_bundle(
         version=new_version,
@@ -735,7 +849,10 @@ def rollback_to_release(
       (eksikse yerel builds_root yedeğinden tamamlanır), en son manifest.json yazılır.
     """
     client = storage or create_r2_client_from_env(env_path)
-    state = load_admin_state(state_path)
+    state, remote_version, guarded_next_version = verify_publish_version_guard(
+        client=client,
+        state_path=state_path,
+    )
     current_version = int(state.get("current_version", 0))
     releases: list[dict[str, Any]] = state.get("releases", [])
 
@@ -784,7 +901,7 @@ def rollback_to_release(
             )
 
     # 3) Yeni sürüm numaralı manifest oluştur ve önce arşiv kopyasını, en son kök manifest.json'ı yükle
-    new_version = current_version + 1
+    new_version = guarded_next_version
     published_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     new_manifest = {
         "version": new_version,

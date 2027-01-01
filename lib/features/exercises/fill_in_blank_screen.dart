@@ -48,7 +48,8 @@ class _FillInBlankExerciseState extends ConsumerState<FillInBlankExercise> {
     final isCorrect = option.id == widget.target.id;
     setState(() => _selectedId = option.id);
 
-    final delay = ref.read(appConfigProvider).cevapSonrasiBekleme;
+    final cfg = ref.read(appConfigProvider);
+    final delay = isCorrect ? cfg.cevapSonrasiBekleme : cfg.yanlisCevapBekleme;
     _advanceTimer = Timer(delay, () {
       if (mounted) widget.onCompleted(isCorrect);
     });
@@ -113,17 +114,28 @@ class _FillInBlankExerciseState extends ConsumerState<FillInBlankExercise> {
                             alignment: PlaceholderAlignment.baseline,
                             baseline: TextBaseline.alphabetic,
                             child: Container(
-                              width: 88,
+                              constraints: const BoxConstraints(minWidth: 88),
                               margin: const EdgeInsets.symmetric(horizontal: 4),
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 6),
                               decoration: BoxDecoration(
                                 border: Border(
                                   bottom: BorderSide(
-                                    color: AppColors.accent,
+                                    color: _selectedId != null
+                                        ? AppColors.correct
+                                        : AppColors.accent,
                                     width: 3,
                                   ),
                                 ),
                               ),
-                              child: const Text(' '),
+                              child: Text(
+                                _selectedId != null ? widget.target.en : ' ',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: AppColors.correct,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
                             ),
                           ),
                           TextSpan(text: parts.after),

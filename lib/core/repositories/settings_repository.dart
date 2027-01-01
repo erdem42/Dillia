@@ -47,6 +47,15 @@ class SettingsRepository {
 
   final UserDatabase _db;
   final AppConfig _config;
+  static int _lastIssuedMs = 0;
+
+  static int _resolveNowMs(DateTime? nowUtc) {
+    if (nowUtc != null) return nowUtc.millisecondsSinceEpoch;
+    final wallMs = DateTime.now().toUtc().millisecondsSinceEpoch;
+    final nextMs = wallMs > _lastIssuedMs ? wallMs : _lastIssuedMs + 1;
+    _lastIssuedMs = nextMs;
+    return nextMs;
+  }
 
   static const String keySoundEnabled = 'ses_acik';
   static const String keyReminderEnabled = 'hatirlatma_acik';
@@ -64,6 +73,10 @@ class SettingsRepository {
   static const String keySystemWordNotes = 'sistem_kelime_notlari';
   static const String keyCustomReviewFolders = 'ozel_tekrar_klasorleri';
   static const String keyFeedbackHistory = 'iyilestirme_onerileri_gecmisi';
+  static const String keyPendingFeedbackQueue = 'bekleyen_geribildirim_kuyrugu';
+  static const String keyZiplaLevel = 'zipla_seviye';
+  static const String keyZiplaBestLevel = 'zipla_en_iyi_seviye';
+  static const String keyZiplaBestScore = 'zipla_en_iyi_skor';
   static const String keyBackupCardDismissedMs = 'yedekle_karti_kapatildi_ms';
   static const String keyLocalMediaNoticeShown =
       'yerel_medya_uyarisi_gosterildi';
@@ -83,9 +96,12 @@ class SettingsRepository {
     keyDailyWordGoal,
     keyPreferredNewWordsCount,
     keyPreferredReviewWordsCount,
+    keyKnownSystemWords,
     keyMarkedDifficultWords,
+    keyUnmarkedAutoDifficultWords,
     keyDeletedLearnedSystemWords,
     keySystemWordNotes,
+    keyCustomReviewFolders,
   };
 
   Future<String?> getString(String key) async {
@@ -102,7 +118,7 @@ class SettingsRepository {
       .distinct();
 
   Future<void> setString(String key, String value, {DateTime? nowUtc}) async {
-    final ms = (nowUtc ?? DateTime.now().toUtc()).millisecondsSinceEpoch;
+    final ms = _resolveNowMs(nowUtc);
     await _db.into(_db.appSettings).insertOnConflictUpdate(
           AppSettingsCompanion.insert(
             anahtar: key,
@@ -468,6 +484,86 @@ class SettingsRepository {
       history.removeRange(30, history.length);
     }
     await setString(keyFeedbackHistory, jsonEncode(history));
+  }
+
+  /// Çevrimdışıyken gönderilemeyen geri bildirimlerin yerel kuyruğunu döner.
+  Future<List<Map<String, Object?>>> getPendingFeedbackQueue() async {
+    final raw = await getString(keyPendingFeedbackQueue);
+    if (raw == null || raw.isEmpty) return const [];
+    try {
+      final decoded = jsonDecode(raw) as List<dynamic>;
+      return [
+        for (final item in decoded)
+          if (item is Map<String, dynamic> &&
+              (item['id'] as String?)?.isNotEmpty == true)
+            Map<String, Object?>.from(item),
+      ];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// Gönderilemeyen geri bildirimi yerel kuyruğa ekler (aynı `id` varsa tekilleştirir).
+  Future<void> enqueuePendingFeedback(Map<String, Object?> record) async {
+    final id = record['id'] as String?;
+    if (id == null || id.isEmpty) return;
+    final current = List<Map<String, Object?>>.from(
+      await getPendingFeedbackQueue(),
+    );
+    current.removeWhere((item) => item['id'] == id);
+    current.add(Map<String, Object?>.from(record));
+    if (current.length > 50) {
+      current.removeRange(0, current.length - 50);
+    }
+    await setString(keyPendingFeedbackQueue, jsonEncode(current));
+  }
+
+  /// Başarıyla gönderilen geri bildirimi yerel kuyruktan çıkarır.
+  Future<void> removePendingFeedback(String id) async {
+    final current = List<Map<String, Object?>>.from(
+      await getPendingFeedbackQueue(),
+    );
+    final before = current.length;
+    current.removeWhere((item) => item['id'] == id);
+    if (current.length != before) {
+      await setString(keyPendingFeedbackQueue, jsonEncode(current));
+    }
+  }
+
+  /// Zıpla oyununun yerelde kayıtlı seviye ve rekor bilgisini okur.
+  Future<({int level, int bestLevel, int bestScore})> getZiplaProgress() async {
+    final lvl = int.tryParse((await getString(keyZiplaLevel)) ?? '') ?? 1;
+    final bestLvl =
+        int.tryParse((await getString(keyZiplaBestLevel)) ?? '') ?? 1;
+    final bestScore =
+        int.tryParse((await getString(keyZiplaBestScore)) ?? '') ?? 0;
+    final safeLevel = lvl < 1 ? 1 : lvl;
+    final safeBestLevel = bestLvl < safeLevel ? safeLevel : bestLvl;
+    final safeBestScore = bestScore < 0 ? 0 : bestScore;
+    return (
+      level: safeLevel,
+      bestLevel: safeBestLevel,
+      bestScore: safeBestScore,
+    );
+  }
+
+  /// Zıpla oyununun seviye ve rekorunu yerelde kaydeder.
+  Future<void> saveZiplaProgress({
+    required int level,
+    required int bestLevel,
+    int? bestScore,
+  }) async {
+    final safeLevel = level < 1 ? 1 : level;
+    final safeBest = bestLevel < safeLevel ? safeLevel : bestLevel;
+    await setString(keyZiplaLevel, '$safeLevel');
+    await setString(keyZiplaBestLevel, '$safeBest');
+    if (bestScore != null) {
+      final prev =
+          int.tryParse((await getString(keyZiplaBestScore)) ?? '') ?? 0;
+      if (bestScore > prev) {
+        await setString(keyZiplaBestScore, '$bestScore');
+      }
+    }
   }
 
   /// "İlerlemeni yedekle" kartı kapatılınca zamanını kaydeder (spec bölüm 21, P15).

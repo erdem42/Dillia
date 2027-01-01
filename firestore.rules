@@ -131,14 +131,18 @@ service cloud.firestore {
         allow create, update: if isOwner(uid) && isValidUserList(request.resource.data);
       }
 
-      // Ayarlar
+      // Ayarlar (bilinen kelimeler, özel tekrar klasörleri ve notlar 500 karakteri aşabilir)
       match /ayarlar/{key} {
         allow read, delete: if isOwner(uid);
         allow create, update: if isOwner(uid)
             && request.resource.data.keys().hasOnly(['anahtar', 'deger', 'guncelleme_zamani'])
             && hasNoForbiddenFields(request.resource.data)
+            && request.resource.data.anahtar is string
+            && request.resource.data.anahtar.size() > 0
+            && request.resource.data.anahtar.size() <= 128
+            && request.resource.data.guncelleme_zamani is int
             && request.resource.data.deger is string
-            && request.resource.data.deger.size() <= 500;
+            && request.resource.data.deger.size() <= 500000;
       }
     }
 

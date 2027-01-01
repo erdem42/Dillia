@@ -396,13 +396,14 @@ def api_media_cancel(req: CancelMediaRequest) -> dict[str, Any]:
 @app.get("/api/publish/plan")
 def api_publish_plan() -> dict[str, Any]:
     csv_path, ses_dir, gorsel_dir, _, state_path = _get_paths()
-    env_path, _, _ = _get_publish_deps()
+    env_path, _, storage = _get_publish_deps()
     return prepare_release_plan(
         csv_path=csv_path,
         ses_dir=ses_dir,
         gorsel_dir=gorsel_dir,
         state_path=state_path,
         env_path=env_path,
+        storage=storage,
     )
 
 

@@ -70,7 +70,10 @@ class _TypingExerciseState extends ConsumerState<TypingExercise> {
       _emptyWarning = false;
       _result = result;
     });
-    final delay = ref.read(appConfigProvider).cevapSonrasiBekleme;
+    final cfg = ref.read(appConfigProvider);
+    final delay = result == AnswerResult.dogru
+        ? cfg.cevapSonrasiBekleme
+        : cfg.yanlisCevapBekleme;
     _advanceTimer = Timer(delay, () {
       if (mounted) widget.onCompleted(result);
     });

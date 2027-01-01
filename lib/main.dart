@@ -15,7 +15,9 @@ import 'package:path_provider/path_provider.dart';
 
 import 'app/app.dart';
 import 'core/analytics/analytics_service.dart';
+import 'core/auth/app_check_service.dart';
 import 'core/auth/crashlytics_reporter.dart';
+import 'core/network/network_checker.dart';
 import 'firebase_options.dart';
 import 'core/config/app_config.dart';
 import 'core/config/app_config_provider.dart';
@@ -55,6 +57,10 @@ Future<void> main() async {
   }
 
   if (firebaseReady) {
+    // Firebase App Check: yayın modunda Android Play Integrity, geliştirme
+    // modunda Debug sağlayıcısı ile etkinleştirilir (Enforce konsoldan yönetilir).
+    await const AppCheckService().initialize(environment: env);
+
     // Tek çevrimdışı gerçek kaynak SQLite + sync_queue'dur; Firestore'un
     // disk üzerinde ikinci bir kalıcı yazma kuyruğu tutması kapatılır.
     try {
@@ -191,7 +197,8 @@ Future<void> _runPostStartupTasks(
     reporter.record(e, st);
   }
 
-  // 4. R2 adresi tanımlıysa arka planda yeni içerik sürümünü kontrol et
+  // 4. R2 adresi tanımlıysa arka planda yeni içerik sürümünü kontrol et ve
+  // öğrenilmiş sistem kelimelerinin eksik medya paketlerini tamamla.
   if (env.r2BaseUrl.isNotEmpty) {
     try {
       final updater = container.read(contentUpdaterProvider);
@@ -205,9 +212,20 @@ Future<void> _runPostStartupTasks(
                 .switchFile(updatedDbFile);
           }
         }
+        await updater.downloadMissingLearnedWordPackages(
+          userDb: container.read(userDatabaseProvider),
+          networkChecker: container.read(networkCheckerProvider),
+        );
       }
     } catch (e, st) {
       reporter.record(e, st);
     }
+  }
+
+  // 5. Çevrimdışıyken kuyrukta kalmış geri bildirimleri internet varsa gönder.
+  try {
+    await container.read(syncCoordinatorProvider).flushAuxiliaryQueues();
+  } catch (e, st) {
+    reporter.record(e, st);
   }
 }

@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dillia — Kalıcı İngilizce Kelime Öğrenme</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+    }
+    .wrap { max-width: 760px; margin: 0 auto; padding: 48px 20px 64px; }
+    h1 { font-size: 2rem; margin: 0 0 8px; letter-spacing: -0.02em; }
+    .sub { color: var(--muted); font-size: 1.05rem; margin: 0 0 32px; }
+    .grid { display: grid; gap: 14px; }
+    a.card {
+      display: block;
+      padding: 20px 22px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      color: var(--text);
+      text-decoration: none;
+      transition: border-color .15s ease;
+    }
+    a.card:hover { border-color: var(--accent); }
+    .card-title { font-weight: 700; font-size: 1.08rem; margin-bottom: 4px; color: var(--accent); }
+    .card-desc { color: var(--muted); font-size: 0.94rem; }
+    footer { margin-top: 40px; color: var(--muted); font-size: 0.9rem; }
+    footer a { color: var(--accent); text-decoration: none; }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <h1>Dillia</h1>
+    <p class="sub">Çevrimdışı öncelikli, aralıklı tekrar (FSRS) destekli İngilizce kelime öğrenme uygulaması.</p>
+    <div class="grid">
+      <a class="card" href="/gizlilik">
+        <div class="card-title">Gizlilik Politikası</div>
+        <div class="card-desc">Çevrimdışı veri saklama, bulut yedeği, mikrofon kullanımı ve veri güvenliği ilkeleri.</div>
+      </a>
+      <a class="card" href="/kullanim-kosullari">
+        <div class="card-title">Kullanım Koşulları</div>
+        <div class="card-desc">Hizmet kapsamı, abonelik yenileme/iptal kuralları ve fikri mülkiyet hakları.</div>
+      </a>
+      <a class="card" href="/kvkk">
+        <div class="card-title">KVKK Aydınlatma Metni</div>
+        <div class="card-desc">6698 sayılı Kanun kapsamında işlenen veri kategorileri, hukuki sebepler ve haklarınız.</div>
+      </a>
+      <a class="card" href="/hesap-sil">
+        <div class="card-title">Hesap ve Veri Silme</div>
+        <div class="card-desc">Uygulama içinden veya web üzerinden kalıcı hesap ve veri silme adımları.</div>
+      </a>
+    </div>
+    <footer>
+      Destek ve iletişim: <a href="mailto:yuksekstudio@gmail.com">yuksekstudio@gmail.com</a>
+    </footer>
+  </main>
+</body>
+</html>

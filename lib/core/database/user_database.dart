@@ -266,7 +266,6 @@ class UserDatabase extends _$UserDatabase {
         '''
         DELETE FROM app_settings
         WHERE anahtar IN (
-          'bilinen_sistem_kelimeleri',
           'aktif_ilk_ogrenme_oturumu',
           'aktif_tekrar_oturumu',
           'son_esitleme_olay_sunucu_zamani'
@@ -274,6 +273,13 @@ class UserDatabase extends _$UserDatabase {
         ''',
         updates: {appSettings},
         updateKind: UpdateKind.delete,
+      );
+      await into(appSettings).insertOnConflictUpdate(
+        AppSettingsCompanion.insert(
+          anahtar: 'bilinen_sistem_kelimeleri',
+          deger: '[]',
+          guncellemeZamani: nowMs,
+        ),
       );
       await into(appSettings).insertOnConflictUpdate(
         AppSettingsCompanion.insert(

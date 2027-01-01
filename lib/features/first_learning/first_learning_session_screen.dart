@@ -8,6 +8,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/analytics/analytics_service.dart';
 import '../../core/database/content_database.dart';
 import '../../core/database/database_providers.dart';
+import '../../core/database/user_database.dart';
+import '../../core/error/app_failure.dart';
+import '../../core/error/error_reporter.dart';
 import '../../core/learning/distractor_picker.dart';
 import '../../core/learning/first_learning_session.dart';
 import '../../core/repositories/review_repository.dart';
@@ -51,12 +54,15 @@ class _FirstLearningSessionScreenState
     extends ConsumerState<FirstLearningSessionScreen> {
   late FirstLearningProgress _progress;
   late final Map<String, ContentWord> _wordMap;
+  Set<String>? _knownLiveOwnIds;
   final Random _rng = Random();
   int _stepNonce = 0;
   int _flashcardActiveIndex = 0;
   int _examplePageIndex = 0;
   bool _savingCompletion = false;
   bool _showSummary = false;
+  bool _sessionClearedEmpty = false;
+  String? _completionErrorMessage;
 
   /// Aktif soru adımı için kilitlenmiş şıklar (ekran yeniden çizilse de şıklar değişmez).
   String? _lockedOptionsKey;
@@ -65,17 +71,91 @@ class _FirstLearningSessionScreenState
   @override
   void initState() {
     super.initState();
-    _progress = widget.initialProgress;
     _wordMap = {for (final w in widget.allWords) w.id: w};
-    if (_progress.round == FirstLearningRound.tur3Matching) {
-      _progress = _progress.advance(wasCorrect: true);
+    var initial = widget.initialProgress;
+    if (initial.round == FirstLearningRound.tur3Matching) {
+      initial = initial.advance(wasCorrect: true);
     }
+    _progress = initial.pruneAvailableWords(_wordMap.keys.toSet());
+
+    if (_progress.groupWordIds.isEmpty) {
+      _sessionClearedEmpty = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _clearEmptySessionAndExit();
+      });
+      return;
+    }
+
     if (_progress.round == FirstLearningRound.tur0Flashcards &&
         _progress.currentWordId != null) {
       final idx = _progress.groupWordIds.indexOf(_progress.currentWordId!);
       if (idx >= 0) _flashcardActiveIndex = idx;
     }
-    _persistProgress();
+
+    if (_progress.isCompleted) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _finishSession();
+      });
+    } else {
+      _persistProgress();
+    }
+  }
+
+  Future<void> _clearEmptySessionAndExit() async {
+    try {
+      await ref.read(firstLearningRepositoryProvider).clearInProgress();
+    } catch (_) {}
+    if (!mounted) return;
+    final nav = Navigator.maybeOf(context);
+    if (nav != null && nav.canPop()) {
+      nav.pop();
+    }
+  }
+
+  void _applyLiveAvailableWordIds(Set<String> removedIds) {
+    if (removedIds.isEmpty || _showSummary || _sessionClearedEmpty) return;
+    var removedAny = false;
+    for (final id in removedIds) {
+      if (_wordMap.remove(id) != null) {
+        removedAny = true;
+      }
+    }
+    if (!removedAny) return;
+
+    final pruned = _progress.pruneAvailableWords(_wordMap.keys.toSet());
+    if (identical(pruned, _progress)) return;
+
+    setState(() {
+      _progress = pruned;
+      _lockedOptionsKey = null;
+      _lockedOptions = null;
+      if (_progress.groupWordIds.isNotEmpty) {
+        _flashcardActiveIndex = _flashcardActiveIndex.clamp(
+          0,
+          _progress.groupWordIds.length - 1,
+        );
+      }
+      if (_progress.exampleWordIds.isNotEmpty) {
+        _examplePageIndex = _examplePageIndex.clamp(
+          0,
+          _progress.exampleWordIds.length - 1,
+        );
+      } else {
+        _examplePageIndex = 0;
+      }
+      _stepNonce++;
+      if (_progress.groupWordIds.isEmpty) {
+        _sessionClearedEmpty = true;
+      }
+    });
+
+    if (_progress.groupWordIds.isEmpty) {
+      unawaited(_clearEmptySessionAndExit());
+    } else if (_progress.isCompleted) {
+      unawaited(_finishSession());
+    } else {
+      unawaited(_persistProgress());
+    }
   }
 
   Future<void> _persistProgress() async {
@@ -158,14 +238,38 @@ class _FirstLearningSessionScreenState
 
   Future<void> _finishSession() async {
     if (_savingCompletion) return;
-    setState(() => _savingCompletion = true);
+    if (_progress.groupWordIds.isEmpty) {
+      await _clearEmptySessionAndExit();
+      return;
+    }
+    setState(() {
+      _savingCompletion = true;
+      _completionErrorMessage = null;
+    });
 
-    await ref.read(firstLearningRepositoryProvider).completeGroup(
-          groupWordIds: _progress.groupWordIds,
-          kaynak: widget.kaynak,
-          cihazId: ref.read(deviceIdProvider),
-          nowLocal: DateTime.now(),
-        );
+    try {
+      await ref.read(firstLearningRepositoryProvider).completeGroup(
+            groupWordIds: _progress.groupWordIds,
+            kaynak: widget.kaynak,
+            cihazId: ref.read(deviceIdProvider),
+            nowLocal: DateTime.now(),
+          );
+    } catch (e, st) {
+      try {
+        ref.read(errorReporterProvider).record(e, st);
+      } catch (_) {}
+      if (mounted) {
+        final l10n = AppLocalizations.of(context);
+        final msg = (e is AppFailure ? e.userMessage(l10n) : null) ??
+            l10n.errorSaveFailed;
+        setState(() {
+          _savingCompletion = false;
+          _completionErrorMessage = msg;
+        });
+      }
+      return;
+    }
+
     ref.read(wordSelectionProvider.notifier).clear();
     unawaited(
       ref.read(analyticsServiceProvider).logFirstLearningCompleted(
@@ -177,6 +281,7 @@ class _FirstLearningSessionScreenState
     if (mounted) {
       setState(() {
         _savingCompletion = false;
+        _completionErrorMessage = null;
         _showSummary = true;
       });
     }
@@ -213,6 +318,49 @@ class _FirstLearningSessionScreenState
 
   @override
   Widget build(BuildContext context) {
+    if (widget.kaynak == WordSource.kendi) {
+      ref.listen<AsyncValue<List<UserWordRow>>>(
+        allActiveOwnWordsStreamProvider,
+        (prev, next) {
+          if (!next.hasValue) return;
+          final currentIds = {for (final w in next.value!) w.id};
+          final prevIds = _knownLiveOwnIds;
+          _knownLiveOwnIds = currentIds;
+          if (prevIds != null) {
+            final removed = prevIds.difference(currentIds);
+            if (removed.isNotEmpty) {
+              _applyLiveAvailableWordIds(removed);
+            }
+          }
+        },
+      );
+      final liveOwn = ref.watch(allActiveOwnWordsStreamProvider);
+      if (_knownLiveOwnIds == null && liveOwn.hasValue) {
+        _knownLiveOwnIds = {for (final w in liveOwn.value!) w.id};
+      }
+    } else {
+      ref.listen<AsyncValue<List<ContentWord>>>(
+        contentWordsProvider,
+        (prev, next) {
+          if (!next.hasValue) return;
+          final liveIds = {for (final w in next.value!) w.id};
+          final missingFromGroup = _progress.groupWordIds
+              .where((id) => !liveIds.contains(id))
+              .toSet();
+          if (missingFromGroup.isNotEmpty) {
+            _applyLiveAvailableWordIds(missingFromGroup);
+          }
+        },
+      );
+    }
+
+    if (_sessionClearedEmpty || _progress.groupWordIds.isEmpty) {
+      return const Scaffold(
+        key: Key('screen_first_learning_empty'),
+        body: SizedBox.shrink(),
+      );
+    }
+
     if (_showSummary) {
       return SessionSummaryScreen(
         totalWorked: _progress.groupWordIds.length,
@@ -228,6 +376,61 @@ class _FirstLearningSessionScreenState
     }
 
     final l10n = AppLocalizations.of(context);
+
+    if (_completionErrorMessage != null) {
+      return Scaffold(
+        key: const Key('screen_first_learning'),
+        appBar: AppBar(
+          leading: IconButton(
+            key: const Key('session_pause_button'),
+            tooltip: l10n.sessionPauseLater,
+            onPressed: () => Navigator.of(context).maybePop(),
+            icon: Icon(Icons.close, color: AppColors.textPrimary),
+          ),
+        ),
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Spacer(),
+                Center(
+                  child: Container(
+                    width: 88,
+                    height: 88,
+                    decoration: BoxDecoration(
+                      color: AppColors.wrong.withValues(alpha: 0.14),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      Icons.error_outline_rounded,
+                      size: 40,
+                      color: AppColors.wrong,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 20),
+                Text(
+                  _completionErrorMessage!,
+                  key: const Key('first_learning_complete_error_message'),
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                ),
+                const Spacer(),
+                FilledButton(
+                  key: const Key('first_learning_complete_retry_button'),
+                  onPressed: _finishSession,
+                  child: Text(l10n.actionRetry),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     final difficultIds = ref.watch(effectiveDifficultWordIdsProvider);
     final wordNotes = ref.watch(effectiveWordNotesMapProvider);
     final n = _progress.groupWordIds.length;
@@ -434,7 +637,9 @@ class _FirstLearningSessionScreenState
         );
 
       case FirstLearningRound.tur1Choice2:
-        final word = _wordMap[_progress.currentWordId]!;
+        final currentId = _progress.currentWordId;
+        final word = currentId != null ? _wordMap[currentId] : null;
+        if (word == null) return const SizedBox.shrink();
         final options = _optionsForCurrentStep(
           target: word,
           distractorCount: 1,
@@ -451,7 +656,9 @@ class _FirstLearningSessionScreenState
         );
 
       case FirstLearningRound.tur2Choice3:
-        final word = _wordMap[_progress.currentWordId]!;
+        final currentId = _progress.currentWordId;
+        final word = currentId != null ? _wordMap[currentId] : null;
+        if (word == null) return const SizedBox.shrink();
         final options = _optionsForCurrentStep(
           target: word,
           distractorCount: 2,
@@ -471,7 +678,9 @@ class _FirstLearningSessionScreenState
         return const SizedBox.shrink();
 
       case FirstLearningRound.tur4Speak:
-        final word = _wordMap[_progress.currentWordId]!;
+        final currentId = _progress.currentWordId;
+        final word = currentId != null ? _wordMap[currentId] : null;
+        if (word == null) return const SizedBox.shrink();
         return SpeakExercise(
           promptText: word.en,
           autoSkipWhenUnavailable: true,

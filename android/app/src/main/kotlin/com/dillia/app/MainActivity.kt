@@ -1,4 +1,4 @@
-package com.dillia.dillia
+package com.dillia.app
 
 import android.Manifest
 import android.content.Intent
@@ -23,7 +23,7 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
-            "com.dillia.dillia/system",
+            "com.dillia.app/system",
         ).setMethodCallHandler { call, result ->
             when (call.method) {
                 "openAppSettings" -> {

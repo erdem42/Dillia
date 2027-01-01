@@ -75,9 +75,10 @@ class Stage1CsvAndValidationTests(unittest.TestCase):
         shutil.rmtree(self.tmp_dir, ignore_errors=True)
 
     def test_real_100_words_csv_passes_validation(self) -> None:
-        """Gerçek content_src/words.csv dosyasındaki 100 kelimenin tamamı hatasız ve yayına hazır olmalı."""
-        rows = read_words_csv(WORDS_CSV_PATH)
-        self.assertEqual(len(rows), 100)
+        """Gerçek content_src/words.csv dosyasındaki ilk 100 başlangıç kelimesinin tamamı hatasız ve yayına hazır olmalı."""
+        all_rows = read_words_csv(WORDS_CSV_PATH)
+        self.assertGreaterEqual(len(all_rows), 100)
+        rows = all_rows[:100]
         report = evaluate_dataset(rows, ses_dir=SES_DIR)
         self.assertEqual(report["counts"]["total"], 100)
         self.assertEqual(report["counts"]["publish_ready"], 100)

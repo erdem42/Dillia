@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/config/app_config_provider.dart';
 import '../../core/database/content_database.dart';
 import '../../core/database/database_providers.dart';
+import '../../core/learning/answer_normalizer.dart';
 import '../../core/theme/app_colors.dart';
 import '../../l10n/app_localizations.dart';
 import '../word_selection/pronunciation_player.dart';
@@ -37,7 +38,8 @@ class MatchingExercise extends ConsumerStatefulWidget {
 class _MatchingExerciseState extends ConsumerState<MatchingExercise> {
   late final List<ContentWord> _leftWords;
   late final List<ContentWord> _rightWords;
-  final Set<String> _matchedIds = {};
+  final Set<String> _matchedLeftIds = {};
+  final Set<String> _matchedRightIds = {};
 
   String? _selectedLeftId;
   String? _selectedRightId;
@@ -51,7 +53,13 @@ class _MatchingExerciseState extends ConsumerState<MatchingExercise> {
     super.initState();
     final rng = widget.random ?? Random();
     final maxPairs = ref.read(appConfigProvider).eslestirmeMaxCift;
-    final subset = widget.words.take(maxPairs).toList();
+    final List<ContentWord> subset;
+    if (widget.words.length <= maxPairs) {
+      subset = List<ContentWord>.from(widget.words);
+    } else {
+      final pool = List<ContentWord>.from(widget.words)..shuffle(rng);
+      subset = pool.take(maxPairs).toList();
+    }
     _leftWords = List<ContentWord>.from(subset)..shuffle(rng);
     _rightWords = List<ContentWord>.from(subset)..shuffle(rng);
   }
@@ -64,7 +72,7 @@ class _MatchingExerciseState extends ConsumerState<MatchingExercise> {
   }
 
   void _tapLeft(ContentWord word) {
-    if (_matchedIds.contains(word.id) || _wrongLeftId != null) return;
+    if (_matchedLeftIds.contains(word.id) || _wrongLeftId != null) return;
     final soundOn = ref.read(soundEnabledProvider).asData?.value ?? true;
     if (widget.audioEnabled && soundOn) {
       ref.read(pronunciationPlayerProvider).playWord(word);
@@ -74,9 +82,22 @@ class _MatchingExerciseState extends ConsumerState<MatchingExercise> {
   }
 
   void _tapRight(ContentWord word) {
-    if (_matchedIds.contains(word.id) || _wrongRightId != null) return;
+    if (_matchedRightIds.contains(word.id) || _wrongRightId != null) return;
     setState(() => _selectedRightId = word.id);
     _checkPair();
+  }
+
+  static bool _areCardsEquivalent(
+    ContentWord leftWord,
+    ContentWord rightWord,
+  ) {
+    if (leftWord.id == rightWord.id) return true;
+    final leftTr = normalizeTurkishText(leftWord.tr);
+    final rightTr = normalizeTurkishText(rightWord.tr);
+    if (leftTr.isNotEmpty && leftTr == rightTr) return true;
+    final leftEn = normalizeEnglishAnswer(leftWord.en);
+    final rightEn = normalizeEnglishAnswer(rightWord.en);
+    return leftEn.isNotEmpty && leftEn == rightEn;
   }
 
   void _checkPair() {
@@ -84,13 +105,18 @@ class _MatchingExerciseState extends ConsumerState<MatchingExercise> {
     final right = _selectedRightId;
     if (left == null || right == null) return;
 
-    if (left == right) {
+    final leftWord = _leftWords.where((w) => w.id == left).firstOrNull;
+    final rightWord = _rightWords.where((w) => w.id == right).firstOrNull;
+    if (leftWord == null || rightWord == null) return;
+
+    if (_areCardsEquivalent(leftWord, rightWord)) {
       setState(() {
-        _matchedIds.add(left);
+        _matchedLeftIds.add(left);
+        _matchedRightIds.add(right);
         _selectedLeftId = null;
         _selectedRightId = null;
       });
-      if (_matchedIds.length == _leftWords.length) {
+      if (_matchedLeftIds.length == _leftWords.length) {
         _doneTimer = Timer(const Duration(milliseconds: 350), () {
           if (mounted) widget.onCompleted();
         });
@@ -116,9 +142,9 @@ class _MatchingExerciseState extends ConsumerState<MatchingExercise> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final remaining = _leftWords.length - _matchedIds.length;
+    final remaining = _leftWords.length - _matchedLeftIds.length;
     final ratio = _leftWords.isNotEmpty
-        ? (_matchedIds.length / _leftWords.length).clamp(0.0, 1.0)
+        ? (_matchedLeftIds.length / _leftWords.length).clamp(0.0, 1.0)
         : 1.0;
 
     return Padding(
@@ -162,7 +188,7 @@ class _MatchingExerciseState extends ConsumerState<MatchingExercise> {
                         text: leftWord.en,
                         showSpeaker: widget.audioEnabled,
                         checkmarkTrailing: false,
-                        isMatched: _matchedIds.contains(leftWord.id),
+                        isMatched: _matchedLeftIds.contains(leftWord.id),
                         isSelected: _selectedLeftId == leftWord.id,
                         isWrong: _wrongLeftId == leftWord.id,
                         onTap: () => _tapLeft(leftWord),
@@ -175,7 +201,7 @@ class _MatchingExerciseState extends ConsumerState<MatchingExercise> {
                         text: rightWord.tr,
                         showSpeaker: false,
                         checkmarkTrailing: true,
-                        isMatched: _matchedIds.contains(rightWord.id),
+                        isMatched: _matchedRightIds.contains(rightWord.id),
                         isSelected: _selectedRightId == rightWord.id,
                         isWrong: _wrongRightId == rightWord.id,
                         onTap: () => _tapRight(rightWord),

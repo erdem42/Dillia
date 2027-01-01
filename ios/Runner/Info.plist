@@ -60,7 +60,7 @@
 			<string>Editor</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>com.dillia.dillia</string>
+				<string>com.dillia.app</string>
 			</array>
 		</dict>
 	</array>

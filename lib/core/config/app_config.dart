@@ -24,6 +24,7 @@ class AppConfig {
     required this.setCalismaMinKelime,
     required this.soruGecis,
     required this.cevapSonrasiBekleme,
+    this.yanlisCevapBekleme = const Duration(seconds: 2),
     required this.eslestirmeYanlis,
     required this.kelimeMaxKarakter,
     required this.cumleMaxKarakter,
@@ -81,6 +82,7 @@ class AppConfig {
   /// Bölüm 3, 7: animasyon ve bekleme süreleri.
   final Duration soruGecis;
   final Duration cevapSonrasiBekleme;
+  final Duration yanlisCevapBekleme;
   final Duration eslestirmeYanlis;
 
   /// Bölüm 20-21: kullanıcı metni uzunluk sınırları.
@@ -113,6 +115,7 @@ class AppConfig {
         setCalismaMinKelime: setCalismaMinKelime,
         soruGecis: soruGecis,
         cevapSonrasiBekleme: cevapSonrasiBekleme,
+        yanlisCevapBekleme: yanlisCevapBekleme,
         eslestirmeYanlis: eslestirmeYanlis,
         kelimeMaxKarakter: kelimeMaxKarakter,
         cumleMaxKarakter: cumleMaxKarakter,
@@ -149,6 +152,9 @@ class AppConfig {
       setCalismaMinKelime: oku('setCalismaMinKelime'),
       soruGecis: Duration(milliseconds: oku('soruGecisMs')),
       cevapSonrasiBekleme: Duration(milliseconds: oku('cevapSonrasiBeklemeMs')),
+      yanlisCevapBekleme: Duration(
+        milliseconds: (json['yanlisCevapBeklemeMs'] as int?) ?? 2000,
+      ),
       eslestirmeYanlis: Duration(milliseconds: oku('eslestirmeYanlisMs')),
       kelimeMaxKarakter: oku('kelimeMaxKarakter'),
       cumleMaxKarakter: oku('cumleMaxKarakter'),

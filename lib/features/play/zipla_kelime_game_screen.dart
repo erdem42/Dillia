@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/scheduler.dart';
@@ -7,9 +8,54 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/database/content_database.dart';
 import '../../core/database/database_providers.dart';
+import '../../core/learning/answer_normalizer.dart';
 import '../../core/theme/app_colors.dart';
 import '../../l10n/app_localizations.dart';
 import '../word_selection/pronunciation_player.dart';
+
+/// Zıpla oyununda diğer platform için hedef kelimeyle aynı İngilizce veya aynı
+/// Türkçe anlama sahip olmayan bir çeldirici kelime seçer.
+@visibleForTesting
+ContentWord pickZiplaDistractor({
+  required ContentWord target,
+  required List<ContentWord> pool,
+  List<ContentWord> fallbackPool = const [],
+  math.Random? random,
+}) {
+  final rng = random ?? math.Random();
+  final targetEn = normalizeEnglishAnswer(target.en);
+  final targetTr = normalizeTurkishText(target.tr);
+
+  bool isDistinct(ContentWord candidate) {
+    if (candidate.id == target.id) return false;
+    if (normalizeEnglishAnswer(candidate.en) == targetEn) return false;
+    if (normalizeTurkishText(candidate.tr) == targetTr) return false;
+    return true;
+  }
+
+  final distinctInPool = pool.where(isDistinct).toList();
+  if (distinctInPool.isNotEmpty) {
+    return distinctInPool[rng.nextInt(distinctInPool.length)];
+  }
+
+  final distinctInFallback = fallbackPool.where(isDistinct).toList();
+  if (distinctInFallback.isNotEmpty) {
+    return distinctInFallback[rng.nextInt(distinctInFallback.length)];
+  }
+
+  // Tüm havuz aynı anlamlı kelimelerden oluşsa dahi aynı EN/TR gösterilmez.
+  final altEn = targetEn == 'other' ? 'different' : 'other';
+  final altTr = targetTr == 'diğer' ? 'farklı' : 'diğer';
+  return ContentWord(
+    id: '__zipla_fallback_${target.id}',
+    en: altEn,
+    tr: altTr,
+    pos: target.pos,
+    kategori: target.kategori,
+    seviye: target.seviye,
+    sesKelime: '',
+  );
+}
 
 /// Zıpla Kelime 3D — `docs/Zıpla Kelime 3D.html` oyununun tam çevrimdışı,
 /// izometrik 3B projeksiyonlu yerel Flutter uyarlaması.
@@ -19,9 +65,11 @@ class ZiplaKelimeGameScreen extends ConsumerStatefulWidget {
   const ZiplaKelimeGameScreen({
     super.key,
     required this.words,
+    this.random,
   });
 
   final List<ContentWord> words;
+  final math.Random? random;
 
   @override
   ConsumerState<ZiplaKelimeGameScreen> createState() =>
@@ -107,7 +155,7 @@ class _ZiplaKelimeGameScreenState extends ConsumerState<ZiplaKelimeGameScreen>
     Color(0xFF118AB2),
   ];
 
-  final math.Random _rng = math.Random();
+  late final math.Random _rng;
   late final Ticker _ticker;
   Duration _lastTick = Duration.zero;
 
@@ -131,6 +179,7 @@ class _ZiplaKelimeGameScreenState extends ConsumerState<ZiplaKelimeGameScreen>
   _GameState _state = _GameState.idle;
   int _lvl = 1;
   int _best = 1;
+  int _bestScore = 0;
   int _score = 0;
   int _baseScore = 0;
   int _combo = 0;
@@ -149,10 +198,54 @@ class _ZiplaKelimeGameScreenState extends ConsumerState<ZiplaKelimeGameScreen>
   @override
   void initState() {
     super.initState();
+    _rng = widget.random ?? math.Random();
     _muted = !(ref.read(soundEnabledProvider).asData?.value ?? true);
     _qa = widget.words.first;
     _resetLevel();
     _ticker = createTicker(_onTick)..start();
+    unawaited(_loadPersistedProgress());
+  }
+
+  Future<void> _loadPersistedProgress() async {
+    try {
+      final saved =
+          await ref.read(settingsRepositoryProvider).getZiplaProgress();
+      if (!mounted) return;
+      final untouchedStart =
+          _state == _GameState.idle && _got == 0 && _score == 0;
+      setState(() {
+        _best = math.max(_best, saved.bestLevel);
+        _bestScore = math.max(_bestScore, saved.bestScore);
+        if (untouchedStart && saved.level > 1) {
+          _lvl = saved.level;
+          _resetLevel();
+        }
+      });
+    } catch (_) {
+      // Yalıtılmış widget testlerinde veritabanı override edilmemiş olabilir.
+    }
+  }
+
+  void _persistProgress({required int levelToSave}) {
+    if (_score > _bestScore) {
+      _bestScore = _score;
+    }
+    if (levelToSave > _best) {
+      _best = levelToSave;
+    }
+    final lvl = levelToSave;
+    final bestLvl = _best;
+    final bestSc = _bestScore;
+    try {
+      final settings = ref.read(settingsRepositoryProvider);
+      unawaited(
+        settings.saveZiplaProgress(
+          level: lvl,
+          bestLevel: bestLvl,
+          bestScore: bestSc,
+        ),
+      );
+    } catch (_) {}
   }
 
   @override
@@ -199,12 +292,17 @@ class _ZiplaKelimeGameScreenState extends ConsumerState<ZiplaKelimeGameScreen>
         .toList();
     final targetPool = unreinforced.isNotEmpty ? unreinforced : pool;
     final a = targetPool[_rng.nextInt(targetPool.length)];
-    var b = a;
-    if (pool.length > 1) {
-      while (b.id == a.id) {
-        b = pool[_rng.nextInt(pool.length)];
-      }
-    }
+    List<ContentWord> fallbackSystemWords = const [];
+    try {
+      fallbackSystemWords =
+          ref.read(contentWordsProvider).asData?.value ?? const [];
+    } catch (_) {}
+    final b = pickZiplaDistractor(
+      target: a,
+      pool: pool,
+      fallbackPool: fallbackSystemWords,
+      random: _rng,
+    );
     _qa = a;
     _reverse = _lvl >= 3 && _rng.nextDouble() < 0.35;
     final okIndex = _rng.nextBool() ? 0 : 1;
@@ -233,8 +331,9 @@ class _ZiplaKelimeGameScreenState extends ConsumerState<ZiplaKelimeGameScreen>
     }
 
     _opts = [makeOpt(1, 0, 0), makeOpt(0, 1, 1)];
-    if (_reverse && !_muted) {
-      ref.read(pronunciationPlayerProvider).speakEnglish(a.en);
+    final soundOn = ref.read(soundEnabledProvider).asData?.value ?? true;
+    if (_reverse && !_muted && soundOn) {
+      ref.read(pronunciationPlayerProvider).playWord(a);
     }
   }
 
@@ -332,6 +431,7 @@ class _ZiplaKelimeGameScreenState extends ConsumerState<ZiplaKelimeGameScreen>
       if (allWordsReinforced || _got >= _goalOf(_lvl)) {
         _state = _GameState.won;
         if (_lvl + 1 > _best) _best = _lvl + 1;
+        _persistProgress(levelToSave: _lvl + 1);
         _burst(_px, _pz, const Color(0xFFFFD166), 30);
       } else {
         _spawnPair();
@@ -360,6 +460,7 @@ class _ZiplaKelimeGameScreenState extends ConsumerState<ZiplaKelimeGameScreen>
     _lives--;
     if (_lives <= 0) {
       _state = _GameState.over;
+      _persistProgress(levelToSave: _lvl);
     } else {
       _px = _current.x;
       _py = 0;
@@ -467,6 +568,7 @@ class _ZiplaKelimeGameScreenState extends ConsumerState<ZiplaKelimeGameScreen>
         _lvl++;
         _baseScore = _score;
       }
+      _persistProgress(levelToSave: _lvl);
       _resetLevel();
     });
   }
